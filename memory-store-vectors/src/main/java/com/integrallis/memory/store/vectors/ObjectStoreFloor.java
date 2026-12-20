@@ -33,8 +33,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -191,6 +189,7 @@ public final class ObjectStoreFloor implements DurableStorage {
   private final Duration commitInterval;
   private final Duration ledgerCommitWait;
   private final int retainGenerations;
+  private final boolean incrementalVectors;
   private final Duration vectorsWait;
   private final boolean ownsBackend;
   private final String backendName;
@@ -221,6 +220,7 @@ public final class ObjectStoreFloor implements DurableStorage {
   private final long restoredGeneration;
   private final long restoreMillis;
   private final long vectorsGenerationAtOpen;
+  private final long vectorsPublishedAtOpen;
 
   private final Object markerLock = new Object();
 
@@ -291,6 +291,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     private Duration commitInterval = Duration.ofSeconds(1);
     private Duration ledgerCommitWait = Duration.ofSeconds(5);
     private int retainGenerations = 2;
+    private boolean incrementalVectors;
     private Path ledgerFile;
     private boolean lockLocalCache = true;
     private boolean ownsBackend;
@@ -330,6 +331,16 @@ public final class ObjectStoreFloor implements DurableStorage {
         throw new IllegalArgumentException("retain at least one generation: " + generations);
       }
       this.retainGenerations = generations;
+      return this;
+    }
+
+    /**
+     * Reuse immutable vector chunks, retaining generations according to this floor's descriptors.
+     * Off by default. Requires a new empty prefix or an existing incremental store; it does not
+     * migrate a legacy store. Local generation rewriting is unchanged.
+     */
+    public Builder incrementalVectors(boolean enabled) {
+      this.incrementalVectors = enabled;
       return this;
     }
 
@@ -455,6 +466,8 @@ public final class ObjectStoreFloor implements DurableStorage {
     this.ledgerCommitWait = builder.ledgerCommitWait;
     this.retryWithBackoff = builder.retryWithBackoff;
     this.retainGenerations = builder.retainGenerations;
+    this.incrementalVectors = builder.incrementalVectors;
+    VectorCollectionIndex.verifyShippingMode(backend, prefix + VECTORS, incrementalVectors);
     this.vectorsWait = VECTORS_WAIT;
     this.ownsBackend = builder.ownsBackend;
     this.backendName =
@@ -529,6 +542,8 @@ public final class ObjectStoreFloor implements DurableStorage {
       this.restoredGeneration = restoredLogs ? current.generation() : -1;
       this.restoreMillis = restoredLogs ? (System.nanoTime() - started) / 1_000_000 : -1;
       this.vectorsGenerationAtOpen = current == null ? -1 : current.vectorsGeneration();
+      this.vectorsPublishedAtOpen =
+          com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix + VECTORS);
       if (current != null) {
         this.lastVectorsGeneration = current.vectorsGeneration();
         loadRetained(current);
@@ -632,12 +647,27 @@ public final class ObjectStoreFloor implements DurableStorage {
             .identity()
             .map(
                 id ->
-                    VectorCollectionIndex.persistentIn(
-                        backend, prefix + VECTORS, root, EmbeddingRecipes.of(id, dimension), at))
+                    incrementalVectors
+                        ? VectorCollectionIndex.persistentIn(
+                            backend,
+                            prefix + VECTORS,
+                            root,
+                            EmbeddingRecipes.of(id, dimension),
+                            at,
+                            true)
+                        : VectorCollectionIndex.persistentIn(
+                            backend,
+                            prefix + VECTORS,
+                            root,
+                            EmbeddingRecipes.of(id, dimension),
+                            at))
             .orElseGet(
                 () ->
-                    VectorCollectionIndex.persistentIn(
-                        backend, prefix + VECTORS, root, dimension, at));
+                    incrementalVectors
+                        ? VectorCollectionIndex.persistentIn(
+                            backend, prefix + VECTORS, root, dimension, at, true)
+                        : VectorCollectionIndex.persistentIn(
+                            backend, prefix + VECTORS, root, dimension, at));
     return Optional.of(vectors);
   }
 
@@ -723,6 +753,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     out.put("generation", String.valueOf(currentGeneration()));
     out.put("generations", String.join(",", generations().stream().map(String::valueOf).toList()));
     out.put("retainGenerations", String.valueOf(retainGenerations));
+    out.put("vectorShipping", incrementalVectors ? "incremental" : "full");
     out.put("commitInterval", commitInterval.toString());
     out.put("restoredFromBucket", String.valueOf(restored));
     out.put("restoredGeneration", String.valueOf(restoredGeneration));
@@ -904,6 +935,14 @@ public final class ObjectStoreFloor implements DurableStorage {
     // Read before the logs: a vectors generation shipped before the logs are read holds no record
     // the logs do not, so a restore never brings vectors back ahead of their records.
     var vectorsGeneration = vectorsCurrent();
+    if (incrementalVectors
+        && vectorsGeneration > vectorsGenerationAtOpen
+        && vectorsGeneration <= vectorsPublishedAtOpen) {
+      // Uploads beyond the restored descriptor can belong to an interrupted floor commit.
+      // Keep naming the committed snapshot until this producer publishes a fresh generation
+      // beyond the observed remote range; never adopt those orphan snapshots into new logs.
+      vectorsGeneration = vectorsGenerationAtOpen;
+    }
     // The writes this attempt carries are those appended before it reads the logs.
     var carried = unshippedSince;
     unshippedSince = 0;
@@ -1601,7 +1640,19 @@ public final class ObjectStoreFloor implements DurableStorage {
   }
 
   private void deleteVectorsBelow(long oldest) throws IOException {
-    if (oldest <= 0) {
+    if (oldest < 0) {
+      return;
+    }
+    if (incrementalVectors) {
+      if (vectors != null) {
+        vectors.pruneRemoteBefore(oldest);
+      } else {
+        try (var maintenance =
+            com.integrallis.vectors.db.GenerationShippingSubscriber
+                .incrementalWithExternalRetention(backend, prefix + VECTORS)) {
+          maintenance.pruneBefore(oldest);
+        }
+      }
       return;
     }
     for (var key : backend.list(prefix + VECTORS + FileFormat.GENERATION_DIR_PREFIX)) {
@@ -1633,11 +1684,7 @@ public final class ObjectStoreFloor implements DurableStorage {
   /** The bucket's vectors {@code CURRENT}, or -1 when nothing has been shipped. */
   private long vectorsCurrent() {
     try {
-      var bytes = backend.get(prefix + VECTORS + FileFormat.CURRENT_FILE);
-      if (bytes == null || bytes.length < Long.BYTES) {
-        return -1;
-      }
-      return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getLong();
+      return com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix + VECTORS);
     } catch (IOException e) {
       throw new UncheckedIOException("cannot read the floor's vectors CURRENT", e);
     }

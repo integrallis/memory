@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Object-store floors can opt into immutable vector chunks with
+  `MEMORY_STORAGE_INCREMENTAL_VECTORS=true` (#339). Restores use the vector generation named by
+  the committed floor descriptor; retention keeps snapshots needed by retained descriptors,
+  and recovered producers allocate above previously uploaded generations. The default remains
+  full-generation shipping. Existing remote formats cannot be switched in place. See
+  `docs/incremental-vector-storage.md` for configuration and recovery limits.
+
 - File-citation validation checks resolved paths against the resolved configured root (#767).
   Escaping symlinks and malformed or unreadable paths return `UNRESOLVABLE`; internal links still
   work. Reading the resolved file refuses a final symlink substituted after the check.

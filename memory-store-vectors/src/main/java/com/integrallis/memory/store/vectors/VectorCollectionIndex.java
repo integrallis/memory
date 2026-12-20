@@ -221,6 +221,8 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   private final int retainedGenerations;
 
+  private final Shipping shipping;
+
   private VectorCollectionIndex(VectorCollection collection, int dimension, OpenReport opened) {
     this(collection, dimension, opened, false, RETAINED_GENERATIONS);
   }
@@ -231,6 +233,17 @@ public final class VectorCollectionIndex implements VectorIndex {
       OpenReport opened,
       boolean writeLog,
       int retainedGenerations) {
+    this(collection, dimension, opened, writeLog, retainedGenerations, null);
+  }
+
+  private VectorCollectionIndex(
+      VectorCollection collection,
+      int dimension,
+      OpenReport opened,
+      boolean writeLog,
+      int retainedGenerations,
+      Shipping shipping) {
+    this.shipping = shipping;
     this.retainedGenerations = retainedGenerations;
     this.collection = Objects.requireNonNull(collection, "collection");
     this.dimension = dimension;
@@ -511,7 +524,7 @@ public final class VectorCollectionIndex implements VectorIndex {
           null);
     }
     return new VectorCollectionIndex(
-        collection, dimension, opening.report(), shipping == null, retain);
+        collection, dimension, opening.report(), shipping == null, retain, shipping);
   }
 
   /**
@@ -570,7 +583,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (stored.isPresent()) {
       if (stored.get().recipeHash().equals(recipe.recipeHash())) {
         return new VectorCollectionIndex(
-            probe, dimension, opening.report(), shipping == null, retain);
+            probe, dimension, opening.report(), shipping == null, retain, shipping);
       }
       probe.close();
       throw new EmbeddingSpaceMismatchException(
@@ -675,7 +688,17 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   public static VectorCollectionIndex persistentIn(
       StorageBackend backend, String keyPrefix, Path localCache, int dimension, long generation) {
-    var shipping = Shipping.of(backend, keyPrefix);
+    return persistentIn(backend, keyPrefix, localCache, dimension, generation, false);
+  }
+
+  static VectorCollectionIndex persistentIn(
+      StorageBackend backend,
+      String keyPrefix,
+      Path localCache,
+      int dimension,
+      long generation,
+      boolean incremental) {
+    var shipping = Shipping.of(backend, keyPrefix, incremental);
     Objects.requireNonNull(localCache, "localCache");
     shipping.hydrate(localCache, generation);
     return openAt(localCache, dimension, shipping, RETAINED_GENERATIONS);
@@ -704,7 +727,17 @@ public final class VectorCollectionIndex implements VectorIndex {
       Path localCache,
       EmbeddingRecipe recipe,
       long generation) {
-    var shipping = Shipping.of(backend, keyPrefix);
+    return persistentIn(backend, keyPrefix, localCache, recipe, generation, false);
+  }
+
+  static VectorCollectionIndex persistentIn(
+      StorageBackend backend,
+      String keyPrefix,
+      Path localCache,
+      EmbeddingRecipe recipe,
+      long generation,
+      boolean incremental) {
+    var shipping = Shipping.of(backend, keyPrefix, incremental);
     Objects.requireNonNull(localCache, "localCache");
     Objects.requireNonNull(recipe, "recipe");
     shipping.hydrate(localCache, generation);
@@ -721,16 +754,32 @@ public final class VectorCollectionIndex implements VectorIndex {
   /**
    * Where a collection's generations are shipped, and how a fresh local copy is hydrated from it.
    */
-  private record Shipping(StorageBackend backend, String prefix) {
+  private static final class Shipping {
+    private final StorageBackend backend;
+    private final String prefix;
+    private final boolean incremental;
+    private com.integrallis.vectors.db.GenerationShippingSubscriber active;
 
-    static Shipping of(StorageBackend backend, String keyPrefix) {
+    private Shipping(StorageBackend backend, String prefix, boolean incremental) {
+      this.backend = backend;
+      this.prefix = prefix;
+      this.incremental = incremental;
+    }
+
+    static Shipping of(StorageBackend backend, String keyPrefix, boolean incremental) {
       Objects.requireNonNull(backend, "backend");
       Objects.requireNonNull(keyPrefix, "keyPrefix");
-      return new Shipping(backend, normalisePrefix(keyPrefix));
+      verifyShippingMode(backend, keyPrefix, incremental);
+      return new Shipping(backend, normalisePrefix(keyPrefix), incremental);
     }
 
     com.integrallis.vectors.db.GenerationSubscriber subscriber() {
-      return new com.integrallis.vectors.db.GenerationShippingSubscriber(backend, prefix);
+      active =
+          incremental
+              ? com.integrallis.vectors.db.GenerationShippingSubscriber
+                  .incrementalWithExternalRetention(backend, prefix)
+              : new com.integrallis.vectors.db.GenerationShippingSubscriber(backend, prefix);
+      return active;
     }
 
     /**
@@ -766,26 +815,7 @@ public final class VectorCollectionIndex implements VectorIndex {
      * atomic write. Refuses when the bucket no longer holds that generation.
      */
     private void pullGeneration(Path localCache, long generation) throws IOException {
-      var name = FileFormat.generationDirName(generation);
-      var keys = backend.list(prefix + name + "/");
-      if (keys.isEmpty()) {
-        throw new IOException(
-            "the object store holds no vectors generation "
-                + generation
-                + " under '"
-                + prefix
-                + "', which the floor's descriptor names");
-      }
-      var target = localCache.resolve(name);
-      Files.createDirectories(target);
-      for (var key : keys) {
-        var data = backend.get(key);
-        if (data == null) {
-          throw new IOException("vectors object " + key + " vanished during the restore");
-        }
-        Files.write(target.resolve(key.substring(key.lastIndexOf('/') + 1)), data);
-      }
-      GenerationDirectory.writeCurrentAtomic(localCache, generation);
+      com.integrallis.vectors.db.GenerationSync.pull(backend, prefix, localCache, generation);
     }
 
     /** Ships the local recipe sidecar, if any, unless the bucket already holds the same bytes. */
@@ -800,6 +830,31 @@ public final class VectorCollectionIndex implements VectorIndex {
         backend.put(prefix + FileFormat.RECIPE_FILE, bytes);
       }
     }
+  }
+
+  static void verifyShippingMode(StorageBackend backend, String keyPrefix, boolean incremental) {
+    String prefix = normalisePrefix(keyPrefix);
+    try {
+      byte[] current = backend.get(prefix + FileFormat.CURRENT_FILE);
+      if (current != null) {
+        com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix);
+        if (incremental != (current.length != Long.BYTES)) {
+          throw new IllegalStateException(
+              "vector shipping mode differs from the existing object-store format under '"
+                  + prefix
+                  + "'; use the original mode or a new empty prefix");
+        }
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot validate remote vector shipping format", e);
+    }
+  }
+
+  void pruneRemoteBefore(long oldest) throws IOException {
+    if (shipping == null || !shipping.incremental || shipping.active == null) {
+      throw new IllegalStateException("no incremental vector shipper for this index");
+    }
+    shipping.active.pruneBefore(oldest);
   }
 
   /** {@code ""} or a prefix ending in {@code /}, as vectors' shipper normalises it. */
@@ -850,7 +905,8 @@ public final class VectorCollectionIndex implements VectorIndex {
         recipe.dimension(),
         earlier.then(opening.report()),
         shipping == null,
-        retain);
+        retain,
+        shipping);
   }
 
   /**
@@ -940,7 +996,21 @@ public final class VectorCollectionIndex implements VectorIndex {
       // vectors' own shipper, closed with the collection; one per collection built.
       builder.replicateTo(shipping.subscriber());
     }
-    return builder.build();
+    var built = builder.build();
+    try {
+      if (shipping != null && shipping.incremental) {
+        built.advanceGenerationPast(
+            com.integrallis.vectors.db.GenerationSync.currentGeneration(
+                shipping.backend, shipping.prefix));
+      }
+      return built;
+    } catch (IOException e) {
+      built.close();
+      throw new UncheckedIOException("cannot reserve remote vector generation numbers", e);
+    } catch (RuntimeException e) {
+      built.close();
+      throw e;
+    }
   }
 
   /**
