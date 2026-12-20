@@ -359,7 +359,7 @@ public final class ObjectStoreFloor implements DurableStorage {
       return this;
     }
 
-    /** Whether closing the floor closes the backend (when it is {@link Closeable}). */
+    /** Whether closing the floor or failing to open closes a {@link Closeable} backend. */
     public Builder ownsBackend(boolean owns) {
       this.ownsBackend = owns;
       return this;
@@ -385,7 +385,18 @@ public final class ObjectStoreFloor implements DurableStorage {
      *     be settled without losing data
      */
     public ObjectStoreFloor open() {
-      return new ObjectStoreFloor(this);
+      try {
+        return new ObjectStoreFloor(this);
+      } catch (RuntimeException | Error failure) {
+        if (ownsBackend && backend instanceof Closeable closeable) {
+          try {
+            closeable.close();
+          } catch (Exception cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+          }
+        }
+        throw failure;
+      }
     }
   }
 

@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -61,8 +63,9 @@ class S3FloorRestoreTest {
 
   @TempDir Path temp;
 
-  @Test
-  void restoresFromMinioByteForByte() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void restoresFromMinioByteForByte(boolean incremental) throws Exception {
     var docker = DockerClientFactory.instance().isDockerAvailable();
     if (!docker && System.getenv("CI") != null) {
       throw new IllegalStateException("CI must run the MinIO restore test, and Docker is missing");
@@ -90,7 +93,8 @@ class S3FloorRestoreTest {
       System.setProperty("aws.accessKeyId", USER);
       System.setProperty("aws.secretAccessKey", PASSWORD);
       try {
-        restoreRoundTrip("memory-floor", "us-east-1", endpoint, "minio/" + UUID.randomUUID() + "/");
+        restoreRoundTrip(
+            "memory-floor", "us-east-1", endpoint, "minio/" + UUID.randomUUID() + "/", incremental);
       } finally {
         System.clearProperty("aws.accessKeyId");
         System.clearProperty("aws.secretAccessKey");
@@ -111,10 +115,12 @@ class S3FloorRestoreTest {
         bucket,
         region,
         endpoint == null ? "" : endpoint,
-        "memory-floor-it/" + UUID.randomUUID() + "/");
+        "memory-floor-it/" + UUID.randomUUID() + "/",
+        false);
   }
 
-  private void restoreRoundTrip(String bucket, String region, String endpoint, String prefix)
+  private void restoreRoundTrip(
+      String bucket, String region, String endpoint, String prefix, boolean incremental)
       throws Exception {
     var storage =
         new String[] {
@@ -123,6 +129,7 @@ class S3FloorRestoreTest {
           "--memory.server.storage.region=" + region,
           "--memory.server.storage.endpoint=" + endpoint,
           "--memory.server.storage.prefix=" + prefix,
+          "--memory.server.storage.incremental-vectors=" + incremental,
           "--memory.server.storage.commit-interval=PT0.2S"
         };
     var first = temp.resolve("first");
@@ -144,6 +151,7 @@ class S3FloorRestoreTest {
       assertThat(stored.statusCode()).isEqualTo(201);
       assertThat(ObjectStorageRestoreHttpTest.config(app))
           .containsEntry("storage.backend", "s3")
+          .containsEntry("storage.vectorShipping", incremental ? "incremental" : "full")
           .containsEntry("storage.bucket", bucket)
           .containsEntry("storage.endpoint", endpoint);
     }
@@ -151,7 +159,9 @@ class S3FloorRestoreTest {
     var second = temp.resolve("second");
     try (var app = ObjectStorageRestoreHttpTest.boot(second, storage)) {
       var config = ObjectStorageRestoreHttpTest.config(app);
-      assertThat(config).containsEntry("storage.restoredFromBucket", "true");
+      assertThat(config)
+          .containsEntry("storage.restoredFromBucket", "true")
+          .containsEntry("storage.vectorShipping", incremental ? "incremental" : "full");
       System.out.println(
           "[S3FloorRestoreTest] restore from "
               + (endpoint.isBlank() ? "s3" : endpoint)

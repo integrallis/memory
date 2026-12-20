@@ -17,6 +17,7 @@ package com.integrallis.memory.store.vectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryRecord;
@@ -34,6 +35,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -158,6 +160,34 @@ class IncrementalObjectStoreFloorTest {
     return localFile
         ? new LocalFileStorageBackend(directory.resolve("bucket"))
         : new HeapStorageBackend();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void formatRefusalClosesOnlyAnOwnedBackend(boolean owned) throws Exception {
+    var backend = new ObjectStoreFloorFaultsTest.Faults(new HeapStorageBackend());
+    backend.put(VECTORS + "CURRENT", new byte[Long.BYTES]);
+    assertThatThrownBy(() -> floor(backend, "wrong", true).ownsBackend(owned).open())
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("shipping mode differs");
+    assertThat(backend.closes).isEqualTo(owned ? 1 : 0);
+    assertThat(Files.exists(directory.resolve("wrong"))).isFalse();
+  }
+
+  @Test
+  void failedBackendCleanupDoesNotMaskFormatRefusal() throws Exception {
+    var backend = new ObjectStoreFloorFaultsTest.Faults(new HeapStorageBackend());
+    backend.put(VECTORS + "CURRENT", new byte[Long.BYTES]);
+    backend.failClose = true;
+    var failure = catchThrowable(() -> floor(backend, "wrong", true).ownsBackend(true).open());
+    assertThat(failure)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("shipping mode differs");
+    assertThat(backend.closes).isEqualTo(1);
+    assertThat(failure.getSuppressed()).hasSize(1);
+    assertThat(failure.getSuppressed()[0])
+        .isInstanceOf(IOException.class)
+        .hasMessage("backend close failed");
   }
 
   private ObjectStoreFloor.Builder floor(StorageBackend backend, String name, boolean incremental) {

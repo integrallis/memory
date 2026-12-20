@@ -44,5 +44,8 @@ their own retention policies; this mechanism does not certify their physical era
 generation-number reuse prevention, descriptor-controlled retention, purge, and refusal of format
 changes. Recovery and purge run against both heap and local-file backends. Server scenario 264
 enables the setting, writes and updates records, wipes the local data directory, restores from
-the separate backend directory, and resumes writes across another restart. Real-provider
-qualification is separate from these deterministic tests.
+the separate backend directory, and resumes writes across another restart.
+`IncrementalStorageErasureHttpTest` drives the server's erasure endpoint, checks the purge
+certificate against raw local and bucket bytes, and cold-restores the surviving subject.
+`S3FloorRestoreTest` exercises both shipping modes against MinIO in CI. Qualification against a
+live provider account remains separate from these deterministic tests.

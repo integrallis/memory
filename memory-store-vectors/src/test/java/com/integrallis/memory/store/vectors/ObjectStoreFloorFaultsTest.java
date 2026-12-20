@@ -512,8 +512,10 @@ class ObjectStoreFloorFaultsTest {
   }
 
   /** A real backend with switchable faults. */
-  static final class Faults implements StorageBackend {
+  static final class Faults implements StorageBackend, java.io.Closeable {
     private final StorageBackend delegate;
+    int closes;
+    boolean failClose;
     volatile boolean down;
     volatile boolean throwAfterNextManifestPut;
     volatile boolean failNextManifestPutBeforeApplying;
@@ -529,6 +531,17 @@ class ObjectStoreFloorFaultsTest {
 
     Faults(StorageBackend delegate) {
       this.delegate = delegate;
+    }
+
+    @Override
+    public void close() throws IOException {
+      closes++;
+      if (failClose) {
+        throw new IOException("backend close failed");
+      }
+      if (delegate instanceof java.io.Closeable closeable) {
+        closeable.close();
+      }
     }
 
     private void up() throws IOException {
