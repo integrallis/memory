@@ -1,0 +1,234 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server;
+
+import static com.integrallis.memory.server.CredentialIdentityHttpTest.entry;
+import static com.integrallis.memory.server.CredentialIdentityHttpTest.fields;
+import static com.integrallis.memory.server.CredentialIdentityHttpTest.write;
+import static com.integrallis.memory.server.ScopeAndActingForHttpTest.body;
+import static com.integrallis.memory.server.ScopeAndActingForHttpTest.data;
+import static com.integrallis.memory.server.ScopeAndActingForHttpTest.send;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.server.CredentialIdentityHttpTest.Entry;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+
+/** #460 S9: record erasure must preserve the rest of a shared partition, including on restart. */
+class AuthorErasureHttpTest {
+
+  private static final String ERASED = "Willowglass731 has a private appointment at Copperwing628";
+  private static final String DECISION = "The team chose Cedarbridge491 for the invoice cutover";
+  private static final String OTHER = "Tom grows lavender at Silvermeadow852";
+  private static final String OUTSIDE = "Dana maintains the Orchidharbor394 deployment checklist";
+  private static final String NEW = "Dana owns the Juniperharbor173 follow-up after offboarding";
+  private static final String SECRET = "author-erasure-test-credential";
+  private static final String CHANNEL = "ch-offboarding";
+  private static final Entry DANA =
+      entry(
+          "s9Dana000001",
+          "dana",
+          "user",
+          Map.of("tenants", List.of("acme"), "authorities", List.of("HUMAN")));
+  private static final Entry TOM =
+      entry(
+          "s9Tom0000001",
+          "tom",
+          "user",
+          Map.of("tenants", List.of("acme"), "authorities", List.of("HUMAN")));
+  private static final Entry CONNECTOR =
+      entry(
+          "s9Slack00001",
+          "slack-connector",
+          "service",
+          Map.of(
+              "tenants", List.of("acme"),
+              "partitions", List.of("ch-*"),
+              "actsFor", List.of("dana", "tom"),
+              "capabilities", List.of("membership:admin", "erasure"),
+              "sources", List.of("slack"),
+              "authorities", List.of("HUMAN")));
+
+  @TempDir Path directory;
+
+  private Path dataDirectory() {
+    return directory.resolve("data");
+  }
+
+  private ConfigurableApplicationContext boot(Path credentials) {
+    return new SpringApplicationBuilder(
+            MemoryServerApplication.class, ErasureLeavesNoBytesOnDiskTest.SpreadEmbedder.class)
+        .profiles("test")
+        .run(
+            "--server.port=0",
+            "--server.address=127.0.0.1",
+            "--memory.server.auth=principals",
+            "--memory.server.principals.file=" + credentials,
+            "--memory.server.token=",
+            "--memory.server.index=vectors",
+            "--memory.server.data-dir=" + dataDirectory(),
+            "--memory.server.audit.journal=" + dataDirectory().resolve("journal.ndjson"),
+            "--memory.server.facts.enabled=false",
+            "--memory.server.types.verticals=src/main/resources/examples/agent-types.tsv",
+            "--memory.server.erasure.enabled=true",
+            "--memory.server.erasure.shared-secret=" + SECRET,
+            "--memory.server.erasure.purge-window=PT1H",
+            "--memory.server.erasure.purge-margin=PT0S");
+  }
+
+  private static void ok(HttpResponse<String> response, int status) {
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+  }
+
+  private static void members(ConfigurableApplicationContext app, String channel) throws Exception {
+    ok(
+        send(
+            app,
+            "PUT",
+            "/api/v1/partitions/" + channel + "/members",
+            body(
+                "namespace", "acme",
+                "kind", "SHARED",
+                "entries", Map.of("dana", "MEMBER", "tom", "MEMBER", "slack-connector", "MEMBER")),
+            CONNECTOR.token()),
+        200);
+  }
+
+  private static void remember(
+      ConfigurableApplicationContext app, String channel, String author, String type, String text)
+      throws Exception {
+    var response =
+        send(
+            app,
+            "POST",
+            "/api/v1/memories",
+            body(
+                "namespace",
+                "acme",
+                "scope",
+                channel,
+                "actingFor",
+                author,
+                "source",
+                "slack",
+                "authority",
+                "HUMAN",
+                "memoryType",
+                type,
+                "text",
+                text,
+                "metadata",
+                type.equals("decision") ? Map.of("rationale", "agreed by the team") : Map.of()),
+            CONNECTOR.token());
+    ok(response, 201);
+    assertThat(data(response).path("metadata").path("author").asString()).isEqualTo(author);
+  }
+
+  private static HttpResponse<String> erase(ConfigurableApplicationContext app, boolean dryRun)
+      throws Exception {
+    var port = StructuredServerIntegrationTest.port(app);
+    var request =
+        HttpRequest.newBuilder(
+                URI.create("http://127.0.0.1:" + port + "/api/v1/admin/erasure/records"))
+            .timeout(Duration.ofSeconds(30))
+            .header("Authorization", "Bearer " + CONNECTOR.token())
+            .header("X-Erasure-Credential", SECRET)
+            .header("Content-Type", "application/json")
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    StructuredServerIntegrationTest.JSON.writeValueAsString(
+                        body(
+                            "tenantId", "acme",
+                            "subjectId", CHANNEL,
+                            "confirmSegment", "acme/" + CHANNEL,
+                            "requestId", "S9-author-records",
+                            "issuedBy", "untrusted-body-issuer",
+                            "author", "dana",
+                            "type", "semantic",
+                            "dryRun", dryRun))))
+            .build();
+    try (var client = HttpClient.newHttpClient()) {
+      return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+  }
+
+  private static String records(ConfigurableApplicationContext app, String channel)
+      throws Exception {
+    var response =
+        send(
+            app, "GET", "/api/v1/records?namespace=acme&scope=" + channel, null, CONNECTOR.token());
+    ok(response, 200);
+    return response.body();
+  }
+
+  @Test
+  void selectedAuthorsBytesLeaveDiskWhileDecisionsAndOtherAuthorsSurviveRestart() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    write(credentials, fields(List.of(DANA, TOM, CONNECTOR)));
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      members(app, "ch-outside");
+      remember(app, CHANNEL, "dana", "semantic", ERASED);
+      remember(app, CHANNEL, "dana", "decision", DECISION);
+      remember(app, CHANNEL, "tom", "semantic", OTHER);
+      remember(app, "ch-outside", "dana", "semantic", OUTSIDE);
+      assertThat(DiskScan.find(dataDirectory(), ERASED))
+          .as("positive disk-scan control")
+          .isNotEmpty();
+
+      var preview = erase(app, true);
+      ok(preview, 200);
+      assertThat(data(preview).path("wouldEraseRecords").asLong()).isEqualTo(1);
+      assertThat(records(app, CHANNEL)).contains(ERASED, DECISION, OTHER);
+
+      var erased = erase(app, false);
+      ok(erased, 200);
+      assertThat(data(erased).path("recordsErased").asLong()).isEqualTo(1);
+      assertThat(data(erased).path("issuedBy").asString()).isEqualTo("shared-secret-holder");
+      assertThat(data(erased).path("purgeStatus").asString()).isEqualTo("PENDING");
+      assertThat(records(app, CHANNEL)).contains(DECISION, OTHER).doesNotContain(ERASED);
+      assertThat(records(app, "ch-outside")).contains(OUTSIDE);
+
+      remember(app, CHANNEL, "dana", "semantic", NEW);
+      var purged = app.getBean(Memory.class).erasurePurge().runNow();
+      assertThat(purged).hasSize(1);
+      assertThat(purged.getFirst().complete()).isTrue();
+      assertThat(DiskScan.find(dataDirectory(), ERASED)).as("selected bytes after purge").isEmpty();
+      for (var kept : List.of(DECISION, OTHER, OUTSIDE, NEW)) {
+        assertThat(DiskScan.find(dataDirectory(), kept))
+            .as("retained bytes: %s", kept)
+            .isNotEmpty();
+      }
+    }
+    try (var reopened = boot(credentials)) {
+      assertThat(records(reopened, CHANNEL)).contains(DECISION, OTHER, NEW).doesNotContain(ERASED);
+      assertThat(records(reopened, "ch-outside")).contains(OUTSIDE);
+      assertThat(DiskScan.find(dataDirectory(), ERASED)).isEmpty();
+      assertThat(reopened.getBean(Memory.class).erasurePurge().pending()).isEmpty();
+    }
+  }
+}
