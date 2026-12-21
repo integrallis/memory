@@ -29,7 +29,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -298,6 +300,65 @@ class AuthorErasureHttpTest {
       assertThat(records(reopened, "ch-outside")).contains(OUTSIDE);
       assertThat(DiskScan.find(dataDirectory(), ERASED)).isEmpty();
       assertThat(reopened.getBean(Memory.class).erasurePurge().pending()).isEmpty();
+    }
+  }
+
+  @Test
+  void preErasureBackupCannotRestoreSelectedRecordsOrEraseOtherAuthors() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    write(credentials, fields(List.of(DANA, TOM, CONNECTOR)));
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      remember(app, CHANNEL, "dana", "semantic", ERASED);
+      remember(app, CHANNEL, "dana", "decision", DECISION);
+      remember(app, CHANNEL, "tom", "semantic", OTHER);
+    }
+    var backup = directory.resolve("pre-erasure-backup");
+    copyTree(dataDirectory(), backup);
+    try (var app = boot(credentials)) {
+      ok(erase(app, false), 200);
+      var purged = app.getBean(Memory.class).erasurePurge().runNow();
+      assertThat(purged).hasSize(1);
+      assertThat(purged.getFirst().complete()).isTrue();
+      assertThat(DiskScan.find(dataDirectory(), ERASED)).isEmpty();
+    }
+    var afterErasure = directory.resolve("after-erasure-data");
+    Files.move(dataDirectory(), afterErasure);
+    copyTree(backup, dataDirectory());
+    // As for whole-segment erasure, the ledger must survive independently of the restored data.
+    assertThat(afterErasure.resolve("erasures.log")).isRegularFile();
+    Files.copy(
+        afterErasure.resolve("erasures.log"),
+        dataDirectory().resolve("erasures.log"),
+        StandardCopyOption.REPLACE_EXISTING);
+    assertThat(DiskScan.find(dataDirectory(), ERASED))
+        .as("backup restores selected bytes")
+        .isNotEmpty();
+    try (var restored = boot(credentials)) {
+      assertThat(records(restored, CHANNEL)).contains(DECISION, OTHER).doesNotContain(ERASED);
+      var purge = restored.getBean(Memory.class).erasurePurge();
+      assertThat(purge.pending()).as("restored bytes require a new purge").hasSize(1);
+      assertThat(purge.runNow()).hasSize(1);
+      assertThat(purge.pending()).isEmpty();
+      assertThat(DiskScan.find(dataDirectory(), ERASED)).isEmpty();
+      for (var kept : List.of(DECISION, OTHER)) {
+        assertThat(DiskScan.find(dataDirectory(), kept))
+            .as("retained after restore: %s", kept)
+            .isNotEmpty();
+      }
+    }
+  }
+
+  private static void copyTree(Path source, Path target) throws Exception {
+    try (var paths = Files.walk(source)) {
+      for (var path : paths.toList()) {
+        var destination = target.resolve(source.relativize(path));
+        if (Files.isDirectory(path)) {
+          Files.createDirectories(destination);
+        } else {
+          Files.copy(path, destination);
+        }
+      }
     }
   }
 }
