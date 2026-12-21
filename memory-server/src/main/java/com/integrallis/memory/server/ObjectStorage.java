@@ -64,6 +64,7 @@ public class ObjectStorage {
    * @param commitInterval how often the floor group-commits
    * @param retainGenerations how many generations the bucket keeps for point-in-time reads
    * @param maxLag how far behind the bucket may fall before readiness reports DOWN
+   * @param incrementalVectors whether vectors use immutable chunks with floor-controlled retention
    */
   public record Settings(
       String backend,
@@ -74,7 +75,32 @@ public class ObjectStorage {
       String path,
       Duration commitInterval,
       int retainGenerations,
-      Duration maxLag) {
+      Duration maxLag,
+      boolean incrementalVectors) {
+
+    /** Source-compatible settings constructor using legacy full-file vector shipping. */
+    public Settings(
+        String backend,
+        String bucket,
+        String prefix,
+        String endpoint,
+        String region,
+        String path,
+        Duration commitInterval,
+        int retainGenerations,
+        Duration maxLag) {
+      this(
+          backend,
+          bucket,
+          prefix,
+          endpoint,
+          region,
+          path,
+          commitInterval,
+          retainGenerations,
+          maxLag,
+          false);
+    }
 
     /** The default: no backend. */
     public static Settings none() {
@@ -129,7 +155,8 @@ public class ObjectStorage {
       @Value("${memory.server.storage.path:}") String path,
       @Value("${memory.server.storage.commit-interval:PT1S}") String commitInterval,
       @Value("${memory.server.storage.retain-generations:2}") int retainGenerations,
-      @Value("${memory.server.storage.max-lag:}") String maxLag) {
+      @Value("${memory.server.storage.max-lag:}") String maxLag,
+      @Value("${memory.server.storage.incremental-vectors:false}") boolean incrementalVectors) {
     var kind = backend == null || backend.isBlank() ? "none" : backend.trim();
     if (!BACKENDS.contains(kind)) {
       throw new IllegalArgumentException(
@@ -149,7 +176,8 @@ public class ObjectStorage {
             ? (interval.isZero() || interval.isNegative()
                 ? Duration.ofSeconds(5)
                 : interval.multipliedBy(5))
-            : Duration.parse(maxLag));
+            : Duration.parse(maxLag),
+        incrementalVectors);
   }
 
   /**
@@ -172,6 +200,7 @@ public class ObjectStorage {
     return ObjectStoreFloor.builder(backend, settings.prefix(), Path.of(dataDir).toAbsolutePath())
         .commitInterval(settings.commitInterval())
         .retainGenerations(settings.retainGenerations())
+        .incrementalVectors(settings.incrementalVectors())
         .ledgerFile(ledgerFile)
         .lockLocalCache(false)
         .ownsBackend(true)

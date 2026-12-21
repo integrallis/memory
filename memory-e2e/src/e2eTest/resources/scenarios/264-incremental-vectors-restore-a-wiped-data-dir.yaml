@@ -1,0 +1,42 @@
+name: incremental-vectors-restore-a-wiped-data-dir
+source: "#339; Vectors #232; ObjectStoreFloor and descriptor-pinned vector restore"
+story: >-
+  A server explicitly opts into incremental vector shipping to its object-store floor.
+  Its local working directory is lost while it is stopped. The replacement process restores
+  the committed memories and vector snapshot, keeps a correction, and continues writing to
+  the same bucket. A local-file backend exercises the object-store contract without a provider.
+server:
+  env:
+    MEMORY_STORAGE_BACKEND: local-file
+    MEMORY_STORAGE_PATH: "${dataDir}-bucket"
+    MEMORY_STORAGE_PREFIX: "e2e/incremental/"
+    MEMORY_STORAGE_COMMIT_INTERVAL: PT0.2S
+    MEMORY_STORAGE_RETAIN_GENERATIONS: "3"
+    MEMORY_STORAGE_MAX_LAG: PT30S
+    MEMORY_STORAGE_INCREMENTAL_VECTORS: "true"
+  config:
+    embedder: gemma
+    persistence: "${dataDir}"
+    index: VectorCollectionIndex
+    storage.backend: local-file
+    storage.vectorShipping: incremental
+steps:
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's dentist is Dr. Okafor on Elm Street."}
+    save: {dentist: data.id}
+  - update: {id: "${dentist}", userId: hana, authority: HUMAN, text: "Hana's dentist is now Dr. Lindqvist on Harbour Road."}
+  - restart: {wipe: true}
+  - config: {}
+    expect:
+      fields:
+        data.storage.restoredFromBucket: "true"
+        data.storage.vectorShipping: incremental
+        data.storage.commitFailures: "0"
+  - recall: {userId: hana, query: "Who is Hana's dentist?", limit: 5}
+    expect:
+      top: {k: 1, text: "Dr. Lindqvist"}
+      excludes: ["Dr. Okafor"]
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's library card number ends in 4471."}
+  - restart: {wipe: true}
+  - recall: {userId: hana, query: "Hana's library card", limit: 3}
+    expect:
+      top: {k: 1, text: "ends in 4471"}

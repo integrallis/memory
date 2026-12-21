@@ -96,6 +96,9 @@ memory:
       # Generations kept for point-in-time restores (ObjectStoreFloor.restoreAt). An erasure purge
       # deletes every generation but the newest, so no retained one holds an erased segment.
       retain-generations: ${MEMORY_STORAGE_RETAIN_GENERATIONS:2}
+      # Opt in only for a new empty prefix or an existing incremental store. Floor descriptors
+      # govern chunk retention; this does not migrate legacy vector objects or reduce local rewrites.
+      incremental-vectors: ${MEMORY_STORAGE_INCREMENTAL_VECTORS:false}
       # Readiness (/actuator/health/readiness) reports DOWN while the bucket is further behind the
       # local logs than this; empty = five commit intervals. /api/v1/config reports the lag as
       # storage.lagMillis and storage.lagBytes, and every failing commit logs a WARN with it.
