@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
@@ -150,29 +152,96 @@ class AuthorErasureHttpTest {
 
   private static HttpResponse<String> erase(ConfigurableApplicationContext app, boolean dryRun)
       throws Exception {
+    return erase(app, erasureCommand(dryRun), SECRET);
+  }
+
+  private static Map<String, Object> erasureCommand(boolean dryRun) {
+    return body(
+        "tenantId", "acme",
+        "subjectId", CHANNEL,
+        "confirmSegment", "acme/" + CHANNEL,
+        "requestId", "S9-author-records",
+        "issuedBy", "untrusted-body-issuer",
+        "author", "dana",
+        "type", "semantic",
+        "dryRun", dryRun);
+  }
+
+  private static HttpResponse<String> erase(
+      ConfigurableApplicationContext app, Map<String, Object> command, String credential)
+      throws Exception {
     var port = StructuredServerIntegrationTest.port(app);
-    var request =
+    var builder =
         HttpRequest.newBuilder(
                 URI.create("http://127.0.0.1:" + port + "/api/v1/admin/erasure/records"))
             .timeout(Duration.ofSeconds(30))
             .header("Authorization", "Bearer " + CONNECTOR.token())
-            .header("X-Erasure-Credential", SECRET)
             .header("Content-Type", "application/json")
             .POST(
                 HttpRequest.BodyPublishers.ofString(
-                    StructuredServerIntegrationTest.JSON.writeValueAsString(
-                        body(
-                            "tenantId", "acme",
-                            "subjectId", CHANNEL,
-                            "confirmSegment", "acme/" + CHANNEL,
-                            "requestId", "S9-author-records",
-                            "issuedBy", "untrusted-body-issuer",
-                            "author", "dana",
-                            "type", "semantic",
-                            "dryRun", dryRun))))
-            .build();
+                    StructuredServerIntegrationTest.JSON.writeValueAsString(command)));
+    if (credential != null) {
+      builder.header("X-Erasure-Credential", credential);
+    }
     try (var client = HttpClient.newHttpClient()) {
-      return client.send(request, HttpResponse.BodyHandlers.ofString());
+      return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "missing-credential",
+        "wrong-credential",
+        "outside-tenant",
+        "wrong-confirmation",
+        "missing-author",
+        "blank-author",
+        "unknown-type",
+        "unknown-selector"
+      })
+  void refusedSelectionNeverBecomesWholeSegmentErasure(String refusal) throws Exception {
+    var credentials = directory.resolve("principals.json");
+    write(credentials, fields(List.of(DANA, TOM, CONNECTOR)));
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      remember(app, CHANNEL, "dana", "semantic", ERASED);
+      remember(app, CHANNEL, "dana", "decision", DECISION);
+      remember(app, CHANNEL, "tom", "semantic", OTHER);
+      var command = erasureCommand(false);
+      var credential = SECRET;
+      int expected = 400;
+      switch (refusal) {
+        case "missing-credential" -> {
+          credential = null;
+          expected = 403;
+        }
+        case "wrong-credential" -> {
+          credential = "not-the-erasure-credential";
+          expected = 403;
+        }
+        case "outside-tenant" -> {
+          command.put("tenantId", "outside");
+          command.put("confirmSegment", "outside/" + CHANNEL);
+          expected = 403;
+        }
+        case "wrong-confirmation" -> command.put("confirmSegment", "acme/ch-other");
+        case "missing-author" -> command.remove("author");
+        case "blank-author" -> command.put("author", " ");
+        case "unknown-type" -> command.put("type", "not-a-registered-memory-type");
+        case "unknown-selector" -> command.put("authors", List.of("dana"));
+        default -> throw new AssertionError("unknown refusal fixture " + refusal);
+      }
+      var response = erase(app, command, credential);
+      // Check non-mutation even when the response is wrong: a status alone is not an erasure gate.
+      assertThat(records(app, CHANNEL)).contains(ERASED, DECISION, OTHER);
+      assertThat(app.getBean(Memory.class).erasurePurge().entries()).isEmpty();
+      for (var kept : List.of(ERASED, DECISION, OTHER)) {
+        assertThat(DiskScan.find(dataDirectory(), kept))
+            .as("untouched bytes: %s", kept)
+            .isNotEmpty();
+      }
+      ok(response, expected);
     }
   }
 
