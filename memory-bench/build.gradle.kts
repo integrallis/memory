@@ -614,6 +614,7 @@ tasks.register<JavaExec>("vectorCommitCadence") {
 tasks.register<JavaExec>("citationValidationSweep") {
     group = "application"
     description = "Checks labelled source citations with the shipped file validator."
+    systemProperty("citation.commit", providers.gradleProperty("citationCommit").getOrElse("unrecorded"))
     mainClass.set("com.integrallis.memory.bench.CitationValidationSweep")
     classpath = sourceSets["main"].runtimeClasspath
     doFirst {

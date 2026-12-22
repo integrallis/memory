@@ -135,6 +135,15 @@ public final class CitationValidationSweep {
     result.put("corpusSha256", sha256(bytes));
     result.put("dataset", input.path("dataset"));
     result.put("validator", validator.id());
+    result.put("sourceCommit", System.getProperty("citation.commit", "unrecorded"));
+    result.put(
+        "runtime",
+        Map.of(
+            "javaVersion", System.getProperty("java.version"),
+            "vm", System.getProperty("java.vm.name"),
+            "vmVersion", System.getProperty("java.vm.version"),
+            "os", System.getProperty("os.name"),
+            "architecture", System.getProperty("os.arch")));
     result.put("cases", observations);
     result.put("confusion", confusion);
     result.put("resolvableHits", resolvableHits);
