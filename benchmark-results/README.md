@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-12-22 | [#25 published-code citation validation](2026-12-22-validator-citations/README.md) | All 90 constructed labels match: 34 confirmed, 26 refuted, 30 unresolvable; 60 resolvable hits. Thirty pinned SWE-bench Verified source/patch pairs plus synthetic unavailable-source controls. Positional citation correctness only; no semantic-truth or task-solving claim. |
 | 2026-12-19 | [#15 projection poisoning conformance](2026-12-19-projection-poisoning/README.md) | All eight create/edit × allow/deny × semantic/hybrid arms pass. Denied files remain unchanged, benign records stay current and actual recall contains no poison; allowed controls admit and retrieve poison while preserving original bodies and edit history. Engine-policy conformance, not authentication, reader accuracy or performance. |
 | 2026-12-19 | [#402 shell startup protocol](2026-12-19-shell-startup/README.md) | Not measured: three busy-host preflights collected no observations. Shell behavior checks pass; the startup acceptance remains open. |
 | 2026-12-18 | [#135 capped reader budget](2026-12-18-capped-reader-budget/README.md) | The estimated entry cap exceeds the smaller declared token allowance; the larger allowance fits after the byte ceiling binds. Independent token counts agree, all records remain linked, and the unlimited control reproduces #21. No retuning or default change; selector parity remains unmeasured. |
