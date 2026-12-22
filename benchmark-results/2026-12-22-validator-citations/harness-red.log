@@ -1,0 +1,96 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :memory-api:compileJava
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes
+> Task :memory-api:jar
+> Task :memory-core:compileJava
+> Task :memory-security:compileJava
+> Task :memory-store-embedded:compileJava
+> Task :memory-facade:compileJava
+> Task :memory-inference:compileJava
+> Task :memory-mcp:compileJava
+> Task :memory-mcp-server:compileJava
+> Task :memory-store-vectors:compileJava
+> Task :memory-server:compileJava
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava
+> Task :memory-bench:processResources
+> Task :memory-bench:classes
+
+> Task :memory-bench:compileTestJava
+/Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:41: error: cannot find symbol
+    CitationValidationSweep.main(new String[] {corpus.toString(), directory.toString(), output.toString()});
+    ^
+  symbol:   variable CitationValidationSweep
+  location: class CitationValidationSweepTest
+/Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:61: error: cannot find symbol
+    CitationValidationSweep.main(new String[] {corpus.toString(), directory.toString(), output.toString()});
+    ^
+  symbol:   variable CitationValidationSweep
+  location: class CitationValidationSweepTest
+/Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:73: error: cannot find symbol
+    assertThatThrownBy(() -> CitationValidationSweep.main(
+                             ^
+  symbol:   variable CitationValidationSweep
+  location: class CitationValidationSweepTest
+/Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:87: error: cannot find symbol
+    assertThatThrownBy(() -> CitationValidationSweep.main(
+                             ^
+  symbol:   variable CitationValidationSweep
+  location: class CitationValidationSweepTest
+/Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:93: error: cannot find symbol
+    assertThatThrownBy(() -> CitationValidationSweep.main(
+                             ^
+  symbol:   variable CitationValidationSweep
+  location: class CitationValidationSweepTest
+5 errors
+
+> Task :memory-bench:compileTestJava FAILED
+
+[Incubating] Problems report is available at: file:///Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':memory-bench:compileTestJava'.
+> Compilation failed; see the compiler output below.
+  /Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:41: error: cannot find symbol
+      CitationValidationSweep.main(new String[] {corpus.toString(), directory.toString(), output.toString()});
+      ^
+    symbol:   variable CitationValidationSweep
+    location: class CitationValidationSweepTest
+  /Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:61: error: cannot find symbol
+      CitationValidationSweep.main(new String[] {corpus.toString(), directory.toString(), output.toString()});
+      ^
+    symbol:   variable CitationValidationSweep
+    location: class CitationValidationSweepTest
+  /Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:73: error: cannot find symbol
+      assertThatThrownBy(() -> CitationValidationSweep.main(
+                               ^
+    symbol:   variable CitationValidationSweep
+    location: class CitationValidationSweepTest
+  /Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:87: error: cannot find symbol
+      assertThatThrownBy(() -> CitationValidationSweep.main(
+                               ^
+    symbol:   variable CitationValidationSweep
+    location: class CitationValidationSweepTest
+  /Users/briansam-bodden/Code/java-ai/projects/memory-validator-25/memory-bench/src/test/java/com/integrallis/memory/bench/CitationValidationSweepTest.java:93: error: cannot find symbol
+      assertThatThrownBy(() -> CitationValidationSweep.main(
+                               ^
+    symbol:   variable CitationValidationSweep
+    location: class CitationValidationSweepTest
+  5 errors
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 42s
+17 actionable tasks: 17 executed

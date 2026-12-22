@@ -609,3 +609,18 @@ tasks.register<JavaExec>("vectorCommitCadence") {
     mainClass.set("com.integrallis.memory.bench.VectorCommitCadence")
     classpath = sourceSets["main"].runtimeClasspath
 }
+
+// #25: prepared published-code citations; no model, network or timing claim.
+tasks.register<JavaExec>("citationValidationSweep") {
+    group = "application"
+    description = "Checks labelled source citations with the shipped file validator."
+    mainClass.set("com.integrallis.memory.bench.CitationValidationSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    doFirst {
+        args(
+            providers.gradleProperty("citationCorpus").get(),
+            providers.gradleProperty("citationRoot").get(),
+            providers.gradleProperty("citationOutput").get(),
+        )
+    }
+}
