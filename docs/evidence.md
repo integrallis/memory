@@ -128,3 +128,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-18-capped-reader-budget`: fixed capped-index token-budget qualification with an independent tokenizer oracle; no reader-accuracy or latency claim
 - `benchmark-results/2026-12-19-projection-poisoning`: projection FILE_EDIT admission, version history, refused-file preservation and actual-recall conformance on the published poisoning fixture; not reader accuracy or performance
 - `benchmark-results/2026-12-19-shell-startup`: unmeasured shell startup protocol: busy-host preflights collected no observations; the two-second acceptance remains open
+- `benchmark-results/2026-12-22-validator-citations`: literal positional citation validation on pinned published source changes and unavailable-source controls; not a reader-scored arm or semantic-truth claim
