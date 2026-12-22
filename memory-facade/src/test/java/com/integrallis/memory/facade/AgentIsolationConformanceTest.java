@@ -251,6 +251,49 @@ class AgentIsolationConformanceTest {
     return new Cell(path, USER, probe);
   }
 
+  /** Selected erasure covers direct records; the common fixture also has unsupported sessions. */
+  private static boolean selectedErasure(Fixture fixture, Principal who, boolean preview) {
+    try (var memory =
+        Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T1, ZoneOffset.UTC)).build()) {
+      fixture.lines.clear();
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(fixture.lines));
+      memory.remember(PLANNER, ownedBy("planner", "selected", SECRET));
+      assertThat(memory.engine().get(JORDAN, "selected").orElseThrow().metadata())
+          .containsEntry("author", "planner");
+      memory.secured().isolation(fixture.memory.secured().isolation());
+      fixture.lines.clear();
+      var reached =
+          unlessDenied(
+              () -> {
+                if (preview) {
+                  assertThat(
+                          memory
+                              .previewRecordErasure(
+                                  who, JORDAN, "planner", java.util.Optional.empty())
+                              .recordIds())
+                      .containsExactly("selected");
+                } else {
+                  assertThat(
+                          memory
+                              .eraseRecords(
+                                  who,
+                                  JORDAN,
+                                  "planner",
+                                  java.util.Optional.empty(),
+                                  "selected-erase")
+                              .recordsErased())
+                      .isEqualTo(1);
+                }
+              });
+      assertThat(memory.engine().get(JORDAN, "selected").isPresent())
+          .isEqualTo(preview || !reached);
+      if (!reached || preview) {
+        assertThat(memory.engine().erasureLedger().entries()).isEmpty();
+      }
+      return reached;
+    }
+  }
+
   static List<Cell> cells() {
     var f = new ArrayList<Cell>();
     // ---------------------------------------------------------------- Memory: long-term writes
@@ -377,6 +420,14 @@ class AgentIsolationConformanceTest {
         userCell(
             "Memory.erase(Principal,MemoryScope,String,Consumer)",
             (x, who) -> unlessDenied(() -> x.memory.erase(who, JORDAN, "erase-1b", begun -> {}))));
+    f.add(
+        userCell(
+            "Memory.previewRecordErasure(Principal,MemoryScope,String,Optional)",
+            (x, who) -> selectedErasure(x, who, true)));
+    f.add(
+        userCell(
+            "Memory.eraseRecords(Principal,MemoryScope,String,Optional,String)",
+            (x, who) -> selectedErasure(x, who, false)));
     f.add(
         cell(
             "Memory.consolidation(Principal,MemoryScope,Summarizer,int,int)",

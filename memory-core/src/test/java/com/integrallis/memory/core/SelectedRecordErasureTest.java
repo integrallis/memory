@@ -165,4 +165,49 @@ class SelectedRecordErasureTest {
           .isInstanceOf(MemoryStore.DuplicateErasureRequestException.class);
     }
   }
+
+  @Test
+  void retryCommitsADeletionEvenWhenTheFirstAttemptAlreadyRemovedEveryLiveKey() {
+    var delegate = new BruteForceVectorIndex(2);
+    var failCommit = new java.util.concurrent.atomic.AtomicBoolean();
+    var publishedContainsSelected = new java.util.concurrent.atomic.AtomicBoolean();
+    var index =
+        (com.integrallis.memory.api.store.VectorIndex)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {com.integrallis.memory.api.store.VectorIndex.class},
+                (proxy, method, args) -> {
+                  if (method.getName().equals("commit")) {
+                    if (failCommit.getAndSet(false)) {
+                      throw new IllegalStateException("injected index commit failure");
+                    }
+                    publishedContainsSelected.set(delegate.contains(SHARED, "selected"));
+                  }
+                  try {
+                    return method.invoke(delegate, args);
+                  } catch (java.lang.reflect.InvocationTargetException failed) {
+                    throw failed.getCause();
+                  }
+                });
+    try (var store = new MemoryStore(new InMemoryDocumentStore(), index)) {
+      store.remember(record("selected", "dana"), new float[] {1, 0});
+      assertThat(publishedContainsSelected).isTrue();
+      failCommit.set(true);
+      assertThatThrownBy(
+              () -> store.eraseRecords(SHARED, "dana", Optional.empty(), "request", AT, "privacy"))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessage("injected index commit failure");
+      assertThat(store.records(SHARED)).isEmpty();
+      assertThat(delegate.contains(SHARED, "selected")).isFalse();
+      assertThat(publishedContainsSelected)
+          .as("failed commit retains the old published payload")
+          .isTrue();
+      var entry = store.erasureLedger().find("acme", "request").orElseThrow();
+      assertThat(entry.purgeStatus()).isEqualTo(PurgeStatus.BEGUN);
+      store.eraseRestored(entry);
+      assertThat(publishedContainsSelected)
+          .as("recovery must commit even when delete returns false")
+          .isFalse();
+    }
+  }
 }

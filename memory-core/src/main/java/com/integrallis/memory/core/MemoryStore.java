@@ -2054,7 +2054,10 @@ public final class MemoryStore implements AutoCloseable {
       // under an epoch this raise makes stale: they go with the segment's review items.
       queuedPlans.values().removeIf(plan -> plan.scope().segmentKey().equals(segmentKey));
       queuedPlanOrder.keySet().retainAll(queuedPlans.keySet());
-      if (!removed.isEmpty()) {
+      // A failed commit may already have removed every live key. Retry the frozen selection's
+      // lookup cleanup and index publication even when this attempt deleted nothing new.
+      var cleanupIds = selection.map(ErasureCertificate.Selection::recordIds).orElse(removed);
+      if (!cleanupIds.isEmpty()) {
         // Only this segment's entries (#496): record ids are unique within a segment, not across
         // them, so another tenant may hold the same bare id and must keep its lookups. No part of a
         // segment key may hold the separator, so the prefix names exactly this segment.
@@ -2074,18 +2077,18 @@ public final class MemoryStore implements AutoCloseable {
                     if (!entry.getKey().startsWith(segmentPrefix)) {
                       return false;
                     }
-                    entry.getValue().removeAll(removed);
+                    entry.getValue().removeAll(cleanupIds);
                     return entry.getValue().isEmpty();
                   });
         }
-        removed.forEach(id -> ownerById.remove(segmentKey + KEY_SEPARATOR + id));
+        cleanupIds.forEach(id -> ownerById.remove(segmentKey + KEY_SEPARATOR + id));
         separatorIdsBySegment.computeIfPresent(
             segmentKey,
             (unused, ids) -> {
-              ids.removeAll(removed);
+              ids.removeAll(cleanupIds);
               return ids.isEmpty() ? null : ids;
             });
-        removed.forEach(
+        cleanupIds.forEach(
             id ->
                 segmentsById.computeIfPresent(
                     id,

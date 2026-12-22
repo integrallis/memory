@@ -444,6 +444,9 @@ class AdmissionIsolationConformanceTest {
           "Memory.rebuildLegacySummaries(Principal,MemoryScope,Function)",
           "Memory.erase(Principal,MemoryScope,String)",
           "Memory.erase(Principal,MemoryScope,String,Consumer)",
+          // Selected erasure admits no record; direct isolation cells cover preview and deletion.
+          "Memory.eraseRecords(Principal,MemoryScope,String,Optional,String)",
+          "Memory.previewRecordErasure(Principal,MemoryScope,String,Optional)",
           "Memory.expireSessions(Principal,MemoryScope)",
           "Memory.exportOkf(Principal,MemoryScope)",
           "Memory.extract(Principal,MemoryScope,MemoryExtractor)",

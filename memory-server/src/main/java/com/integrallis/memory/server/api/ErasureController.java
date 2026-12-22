@@ -316,7 +316,18 @@ public class ErasureController {
   /** Author/type erasure is a separate, strict command: a typo must never widen the selection. */
   @PostMapping(value = "/records", consumes = "application/json")
   public ResponseEntity<ApiResponse<Map<String, Object>>> eraseRecords(
-      @RequestBody String json,
+      @RequestBody
+          @RequestKeys({
+            "tenantId",
+            "subjectId",
+            "requestId",
+            "issuedBy",
+            "confirmSegment",
+            "author",
+            "type",
+            "dryRun"
+          })
+          String json,
       @RequestHeader(value = "X-Erasure-Credential", required = false) String credential) {
     try {
       var command =
@@ -338,20 +349,6 @@ public class ErasureController {
       Map<String, Object> command, String credential) {
     if (!enabled) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-    }
-    var keys =
-        java.util.Set.of(
-            "tenantId",
-            "subjectId",
-            "requestId",
-            "issuedBy",
-            "confirmSegment",
-            "author",
-            "type",
-            "dryRun");
-    if (!keys.containsAll(command.keySet())) {
-      throw new org.springframework.web.server.ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "unknown record-erasure field");
     }
     var tenant = requiredText(command, "tenantId");
     var subject = requiredText(command, "subjectId");
