@@ -36,6 +36,8 @@ verifies all source hashes before and after calling the actual shipped validator
 retains every prediction, refuses existing output files and has a 300-second
 evaluation budget. `raw/evaluation.log` records the successful invocation.
 `harness-red.log` records the initial missing-harness test failure.
+Local account paths in the retained Gradle logs are scrubbed with the repository's
+`home_paths.py` utility; outcomes and diagnostic messages are otherwise unchanged.
 
 This is finite-corpus correctness for literal, positional citations. A moved
 line may be refuted even if its statement remains true elsewhere. Missing-file
