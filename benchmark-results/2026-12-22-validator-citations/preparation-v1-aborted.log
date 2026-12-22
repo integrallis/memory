@@ -1,0 +1,31 @@
+Downloading pyarrow (31.2MiB)
+ Downloaded pyarrow
+Installed 2 packages in 58ms
+prepared 1/30: django__django-16901
+prepared 2/30: sympy__sympy-19954
+prepared 3/30: pydata__xarray-3095
+prepared 4/30: scikit-learn__scikit-learn-11578
+prepared 5/30: matplotlib__matplotlib-26342
+prepared 6/30: sympy__sympy-12481
+prepared 7/30: matplotlib__matplotlib-25775
+prepared 8/30: django__django-11477
+prepared 9/30: pytest-dev__pytest-10081
+prepared 10/30: psf__requests-1724
+prepared 11/30: django__django-14765
+prepared 12/30: django__django-16527
+prepared 13/30: sympy__sympy-22080
+prepared 14/30: sphinx-doc__sphinx-9698
+prepared 15/30: django__django-13821
+prepared 16/30: django__django-13741
+prepared 17/30: astropy__astropy-14182
+prepared 18/30: sympy__sympy-22456
+prepared 19/30: django__django-15098
+prepared 20/30: sympy__sympy-18698
+prepared 21/30: psf__requests-5414
+Traceback (most recent call last):
+  File "/private/tmp/prepare_citation_corpus.py", line 140, in <module>
+    main()
+    ~~~~^^
+  File "/private/tmp/prepare_citation_corpus.py", line 88, in main
+    raise ValueError(f"published patch/source disagreement: {iid}:{relative}:{number}")
+ValueError: published patch/source disagreement: sphinx-doc__sphinx-7462:sphinx/domains/python.py:109
