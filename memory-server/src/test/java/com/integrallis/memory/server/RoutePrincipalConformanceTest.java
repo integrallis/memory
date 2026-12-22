@@ -596,6 +596,15 @@ class RoutePrincipalConformanceTest {
         "the erasure's principal: the approver of an Allowed that ErasureAuthority.decide returned"
             + " from the installed authority, after the credential check (#474); a forged approval"
             + " on this route is its own finding");
+    for (var site : java.util.List.of(1, 2)) {
+      allowed.put(
+          "minted-principal ErasureAuthority$Decision$Allowed#principalFor(Lapi/model/MemoryScope;)"
+              + "Lapi/security/Principal; at ErasureController#selectedRecords#"
+              + site,
+          "selected-record preview/deletion uses the installed authority's credential-checked"
+              + " Allowed, never a caller-supplied issuer; AuthorErasureHttpTest covers refusals"
+              + " and the authority-stamped certificate, and forged approvals remain findings");
+    }
     // #58: whether to mark records stale. A server-wide setting (exclude-stale), read to render a
     // record the route already read through the principal-checked path; reads no record itself.
     for (var site :

@@ -1476,10 +1476,16 @@ public final class MemoryStore implements AutoCloseable {
       // costs one more read of the journal, in redactBelow. Not one read per ledger entry, which
       // the ledger keeps for good.
       var lowest = lowestEpoch.get(segmentKey);
-      if (lowest == null || lowest >= entry.segmentEpoch()) {
+      if (entry.selection().isEmpty() && (lowest == null || lowest >= entry.segmentEpoch())) {
         continue;
       }
-      var hidden = installed.redactBelow(segmentKey, entry.segmentEpoch());
+      var hidden =
+          entry.selection().isPresent()
+              ? installed.redactRecords(segmentKey, entry.selection().get().recordIds())
+              : installed.redactBelow(segmentKey, entry.segmentEpoch());
+      if (entry.selection().isPresent() && hidden.isEmpty()) {
+        throw new IllegalStateException("journal cannot reapply selected-record erasure");
+      }
       if (hidden.isPresent() && hidden.getAsInt() > 0) {
         hiddenBy.put(entry, hidden.getAsInt());
       }
@@ -1543,7 +1549,8 @@ public final class MemoryStore implements AutoCloseable {
         entry.purgeDeadline(),
         entry.purgedAt(),
         entry.segmentEpoch(),
-        entry.journalRedactable());
+        entry.journalRedactable(),
+        entry.selection());
   }
 
   /** Journal lines removed on attach for erasures not yet purged, by identity, for the pass. */
@@ -1623,6 +1630,32 @@ public final class MemoryStore implements AutoCloseable {
   public void erasureLedger(com.integrallis.memory.api.erasure.ErasureLedger value) {
     this.erasureLedger = Objects.requireNonNull(value, "value");
     epochs.clear();
+    erasedRecordIds.clear();
+    value.entries().forEach(this::installSelection);
+  }
+
+  private final java.util.concurrent.ConcurrentHashMap<String, java.util.Set<String>>
+      erasedRecordIds = new java.util.concurrent.ConcurrentHashMap<>();
+
+  private void installSelection(ErasureCertificate entry) {
+    entry
+        .selection()
+        .ifPresent(
+            selection ->
+                erasedRecordIds.compute(
+                    entry.segment().segmentKey(),
+                    (key, previous) -> {
+                      var ids =
+                          new java.util.HashSet<>(
+                              previous == null ? java.util.Set.<String>of() : previous);
+                      ids.addAll(selection.recordIds());
+                      return java.util.Set.copyOf(ids);
+                    }));
+  }
+
+  /** Monotonic in-process selection revision; does not change the segment's storage epoch. */
+  public long recordErasureRevision(MemoryScope scope) {
+    return erasedRecordIds.getOrDefault(scope.segmentKey(), java.util.Set.of()).size();
   }
 
   /** The ledger erasures are recorded in. */
@@ -1781,6 +1814,7 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   private void putRecord(String key, MemoryRecord record) {
+    requireSelectedSourcesLive(record);
     rawDocuments.put(key, stamp(provenanceEpoch(record), MemoryRecordCodec.encode(record)));
   }
 
@@ -1822,11 +1856,56 @@ public final class MemoryStore implements AutoCloseable {
    * an erased record above the erasure's epoch and out of its reach.
    */
   private void rewriteRecord(String key, MemoryRecord record, String stored) {
+    requireSelectedSourcesLive(record);
     rawDocuments.put(key, stamp(stampOf(stored), MemoryRecordCodec.encode(record)));
+  }
+
+  private static java.util.Set<String> erasureSources(MemoryRecord record) {
+    var sources =
+        new java.util.HashSet<>(com.integrallis.memory.api.model.Derivation.sourceIdsOf(record));
+    for (var key :
+        List.of(
+            com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_FROM_KEY,
+            TaskRevertPlan.REINSTATES_KEY)) {
+      var id = record.metadata().get(key);
+      if (id != null && !id.isBlank()) {
+        sources.add(id);
+      }
+    }
+    return sources;
+  }
+
+  private void requireSelectedSourcesLive(MemoryRecord record) {
+    var erased = erasedRecordIds.get(record.scope().segmentKey());
+    if (erased != null
+        && (erased.contains(record.id())
+            || erasureSources(record).stream().anyMatch(erased::contains))) {
+      throw new IllegalStateException("record or its source was physically erased");
+    }
+  }
+
+  private static boolean reviewNames(
+      com.integrallis.memory.api.review.ReviewItem item, java.util.Set<String> ids) {
+    return ids.contains(item.candidateId())
+        || item.incumbentId().filter(ids::contains).isPresent()
+        || item.derivedFrom().stream().anyMatch(ids::contains)
+        || item.namedIds().stream().flatMap(List::stream).anyMatch(ids::contains);
+  }
+
+  private void requireReviewSourcesLive(String encoded) {
+    if (erasedRecordIds.isEmpty()) {
+      return;
+    }
+    var item = ReviewItemCodec.decode(encoded);
+    var ids = erasedRecordIds.get(item.segment().segmentKey());
+    if (ids != null && !ids.isEmpty() && (item.namedIds().isEmpty() || reviewNames(item, ids))) {
+      throw new IllegalStateException("review provenance is unknown or names an erased record");
+    }
   }
 
   /** Review keys are {@code review:<segment key><separator><item id>}. */
   private void putReview(String key, String encoded) {
+    requireReviewSourcesLive(encoded);
     // A rewrite (resolving, closing) keeps the item's first stamp, so it cannot lift an item
     // written before an erasure above the erasure's epoch (#317).
     var existing = rawDocuments.get(key).orElse(null);
@@ -1840,6 +1919,7 @@ public final class MemoryStore implements AutoCloseable {
 
   /** A new review item stamped with {@code epoch}: a dream run's, captured before it read. */
   private void putReviewAt(String key, String encoded, long epoch) {
+    requireReviewSourcesLive(encoded);
     rawDocuments.put(key, stamp(epoch, encoded));
   }
 
@@ -1918,15 +1998,28 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   private int deleteBelowCounting(MemoryScope segment, long epoch, boolean countReviews) {
+    return deleteCounting(segment, epoch, countReviews, Optional.empty());
+  }
+
+  private int deleteCounting(
+      MemoryScope segment,
+      long epoch,
+      boolean countReviews,
+      Optional<ErasureCertificate.Selection> selection) {
     var segmentKey = segment.segmentKey();
     var prefix = keyPrefixOf(segment);
     var removed = new java.util.HashSet<String>();
     var reviews = 0;
     synchronized (writeLock) {
-      raiseEpoch(segmentKey, epoch);
+      if (selection.isEmpty()) {
+        raiseEpoch(segmentKey, epoch);
+      }
       for (var key : rawDocuments.keysWithPrefix(prefix)) {
         var stored = rawDocuments.get(key).orElse(null);
-        if (stored != null && stampOf(stored) < epoch) {
+        if (stored != null
+            && (selection.isPresent()
+                ? selection.get().recordIds().contains(key.substring(prefix.length()))
+                : stampOf(stored) < epoch)) {
           var id = key.substring(prefix.length());
           if (rawDocuments.delete(key)) {
             index.delete(segment, id);
@@ -1935,9 +2028,25 @@ public final class MemoryStore implements AutoCloseable {
           }
         }
       }
+      // A crash can remove the document before either index. The frozen IDs must also clean
+      // orphaned index payloads; scanning only surviving documents would certify those bytes.
+      if (selection.isPresent()) {
+        for (var id : selection.get().recordIds()) {
+          var indexed = index.delete(segment, id);
+          var lexical = textIndex.map(text -> text.delete(segment, id)).orElse(false);
+          if (indexed || lexical) {
+            removed.add(id);
+          }
+        }
+      }
       for (var key : rawDocuments.keysWithPrefix(REVIEW_KEY_PREFIX + segmentKey + KEY_SEPARATOR)) {
         var stored = rawDocuments.get(key).orElse(null);
-        if (stored != null && stampOf(stored) < epoch && rawDocuments.delete(key)) {
+        if (stored != null
+            && (selection.isPresent()
+                ? reviewNames(
+                    ReviewItemCodec.decode(unstamped(stored)), selection.get().recordIds())
+                : stampOf(stored) < epoch)
+            && rawDocuments.delete(key)) {
           reviews++;
         }
       }
@@ -1945,7 +2054,10 @@ public final class MemoryStore implements AutoCloseable {
       // under an epoch this raise makes stale: they go with the segment's review items.
       queuedPlans.values().removeIf(plan -> plan.scope().segmentKey().equals(segmentKey));
       queuedPlanOrder.keySet().retainAll(queuedPlans.keySet());
-      if (!removed.isEmpty()) {
+      // A failed commit may already have removed every live key. Retry the frozen selection's
+      // lookup cleanup and index publication even when this attempt deleted nothing new.
+      var cleanupIds = selection.map(ErasureCertificate.Selection::recordIds).orElse(removed);
+      if (!cleanupIds.isEmpty()) {
         // Only this segment's entries (#496): record ids are unique within a segment, not across
         // them, so another tenant may hold the same bare id and must keep its lookups. No part of a
         // segment key may hold the separator, so the prefix names exactly this segment.
@@ -1965,18 +2077,18 @@ public final class MemoryStore implements AutoCloseable {
                     if (!entry.getKey().startsWith(segmentPrefix)) {
                       return false;
                     }
-                    entry.getValue().removeAll(removed);
+                    entry.getValue().removeAll(cleanupIds);
                     return entry.getValue().isEmpty();
                   });
         }
-        removed.forEach(id -> ownerById.remove(segmentKey + KEY_SEPARATOR + id));
+        cleanupIds.forEach(id -> ownerById.remove(segmentKey + KEY_SEPARATOR + id));
         separatorIdsBySegment.computeIfPresent(
             segmentKey,
             (unused, ids) -> {
-              ids.removeAll(removed);
+              ids.removeAll(cleanupIds);
               return ids.isEmpty() ? null : ids;
             });
-        removed.forEach(
+        cleanupIds.forEach(
             id ->
                 segmentsById.computeIfPresent(
                     id,
@@ -2007,7 +2119,10 @@ public final class MemoryStore implements AutoCloseable {
     if (current == null) {
       return java.util.OptionalInt.of(0);
     }
-    return current.redactBelow(erasure.segment().segmentKey(), erasure.segmentEpoch());
+    return erasure.selection().isPresent()
+        ? current.redactRecords(
+            erasure.segment().segmentKey(), erasure.selection().get().recordIds())
+        : current.redactBelow(erasure.segment().segmentKey(), erasure.segmentEpoch());
   }
 
   /**
@@ -3752,6 +3867,7 @@ public final class MemoryStore implements AutoCloseable {
 
   private void rememberLocked(MemoryRecord record, float[] embedding) {
     {
+      requireSelectedSourcesLive(record);
       requireOwnedSupersessionMarker(record);
       recordConstruction(record.scope(), record.validity().recordedAt());
       write(record, embedding, CandidateAccess.ALL);
@@ -3907,6 +4023,7 @@ public final class MemoryStore implements AutoCloseable {
     var writer = com.integrallis.memory.api.admission.AdmissionQuota.writerOf(candidate.scope());
     {
       synchronized (writeLock) {
+        requireSelectedSourcesLive(candidate);
         if (readEpoch != null) {
           requireEpoch(candidate.scope(), readEpoch);
         } else {
@@ -10792,6 +10909,147 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Freezes all historical and current records by this author and optional type. Refuses when
+   * unselected derived records or unknown review/journal provenance prevent a bounded erasure. The
+   * same checks run under the write lock immediately before the durable write-ahead step.
+   */
+  public ErasureCertificate.Selection selectForErasure(
+      MemoryScope scope, String author, Optional<String> typeId) {
+    synchronized (writeLock) {
+      var validated = new ErasureCertificate.Selection(author, typeId, java.util.Set.of());
+      var records = records(scope.segment());
+      var ids = new java.util.HashSet<String>();
+      records.stream()
+          .filter(
+              r ->
+                  validated
+                      .author()
+                      .equals(
+                          r.metadata()
+                              .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR)))
+          .filter(r -> typeId.isEmpty() || typeId.get().equals(r.typeId()))
+          .forEach(r -> ids.add(r.id()));
+      if (records.stream()
+          .filter(r -> ids.contains(r.id()))
+          .anyMatch(
+              r ->
+                  r.scope().sessionId().isPresent()
+                      || r.metadata().containsKey(WorkingMemorySessions.SOURCE_TURNS)
+                      || r.metadata().containsKey(WorkingMemorySessions.SOURCE_TURN_REFS))) {
+        throw new UnsupportedOperationException(
+            "selected records have session provenance requiring selective-erasure support");
+      }
+      if (records.stream()
+          .filter(r -> !ids.contains(r.id()))
+          .anyMatch(r -> erasureSources(r).stream().anyMatch(ids::contains))) {
+        throw new UnsupportedOperationException(
+            "selection has derived records outside the requested author/type");
+      }
+      if (!ids.isEmpty()) {
+        for (var key :
+            rawDocuments.keysWithPrefix(REVIEW_KEY_PREFIX + scope.segmentKey() + KEY_SEPARATOR)) {
+          var item = rawDocuments.get(key).map(MemoryStore::unstamped).map(ReviewItemCodec::decode);
+          if (item.isPresent() && item.get().namedIds().isEmpty()) {
+            throw new UnsupportedOperationException(
+                "review provenance is unknown for this partition");
+          }
+        }
+      }
+      if (journal != null && !journal.canRedactRecords(scope.segmentKey(), ids)) {
+        throw new UnsupportedOperationException("journal cannot cover this record selection");
+      }
+      return new ErasureCertificate.Selection(author, typeId, ids);
+    }
+  }
+
+  /**
+   * Selected-record erasure: freezes IDs durably before deleting, without raising a segment epoch.
+   */
+  public ErasureCertificate eraseRecords(
+      MemoryScope scope,
+      String author,
+      Optional<String> typeId,
+      String requestId,
+      Instant at,
+      String issuedBy) {
+    synchronized (writeLock) {
+      var segment = scope.segment();
+      var previous = erasureLedger.find(segment.tenantId(), requestId);
+      if (previous.isPresent()) {
+        var entry = previous.get();
+        if (!entry.segment().equals(segment)
+            || entry.selection().isEmpty()
+            || !entry.selection().get().author().equals(author)
+            || !entry.selection().get().typeId().equals(typeId)) {
+          throw new DuplicateErasureRequestException(segment.tenantId(), requestId);
+        }
+        if (entry.purgeStatus() != com.integrallis.memory.api.erasure.PurgeStatus.BEGUN) {
+          return entry; // retry never selects records written after the original request
+        }
+        return finishRecordErasure(entry);
+      }
+      var selection = selectForErasure(segment, author, typeId);
+      var begun =
+          new ErasureCertificate(
+              segment,
+              requestId,
+              at,
+              0,
+              ErasureMethod.PHYSICAL_DELETE,
+              issuedBy,
+              java.util.OptionalInt.empty(),
+              com.integrallis.memory.api.erasure.PurgeStatus.BEGUN,
+              at.plus(purgeWindow),
+              Optional.empty(),
+              0,
+              true,
+              Optional.of(selection));
+      erasureLedger.record(begun);
+      return finishRecordErasure(begun);
+    }
+  }
+
+  private ErasureCertificate finishRecordErasure(ErasureCertificate begun) {
+    installSelection(begun);
+    var redacted = reRedactJournal(begun);
+    if (redacted.isEmpty()) {
+      throw new IllegalStateException("selected journal redaction failed");
+    }
+    deleteCounting(begun.segment(), 0, false, begun.selection());
+    if (journal != null) {
+      journal.record(
+          new AdmissionJournal.Entry(
+                  nextSequence(begun.segment()),
+                  begun.erasedAt(),
+                  begun.segment().segmentKey(),
+                  begun.requestId(),
+                  AdmissionJournal.Outcome.EXCISED,
+                  Optional.empty(),
+                  Optional.empty(),
+                  Optional.empty(),
+                  "selected-record erasure for request "
+                      + begun.requestId()
+                      + " by "
+                      + begun.issuedBy())
+              .naming(List.of()));
+    }
+    return rolledForward(
+        begun,
+        begun.purgeDeadline(),
+        begun.selection().orElseThrow().recordIds().size(),
+        java.util.OptionalInt.empty());
+  }
+
+  /** Replays a frozen selection after a crash/restore, or a whole-segment epoch erasure. */
+  public int eraseRestored(ErasureCertificate entry) {
+    if (entry.selection().isEmpty()) {
+      return eraseRestored(entry.segment(), entry.segmentEpoch());
+    }
+    installSelection(entry);
+    return deleteCounting(entry.segment(), 0, true, entry.selection());
+  }
+
+  /**
    * Records an erasure whose every stage has succeeded as {@code PENDING}, the state a purge pass
    * snapshots (#317). An earlier erasure of the same segment that threw after its write-ahead entry
    * is still {@code BEGUN}; this one deleted everything in the segment, which covers it, so it
@@ -10808,7 +11066,9 @@ public final class MemoryStore implements AutoCloseable {
     erasureLedger.record(pending);
     var identity = com.integrallis.memory.api.erasure.ErasureLedger.identityOf(pending);
     for (var earlier : erasureLedger.entries()) {
-      if (earlier.segment().equals(pending.segment())
+      if (pending.selection().isEmpty()
+          && earlier.selection().isEmpty()
+          && earlier.segment().equals(pending.segment())
           && earlier.purgeStatus() == com.integrallis.memory.api.erasure.PurgeStatus.BEGUN
           && !com.integrallis.memory.api.erasure.ErasureLedger.identityOf(earlier)
               .equals(identity)) {
@@ -10851,7 +11111,8 @@ public final class MemoryStore implements AutoCloseable {
         deadline.isBefore(entry.erasedAt()) ? entry.erasedAt() : deadline,
         java.util.Optional.empty(),
         entry.segmentEpoch(),
-        entry.journalRedactable());
+        entry.journalRedactable(),
+        entry.selection());
   }
 
   /**
@@ -10879,7 +11140,7 @@ public final class MemoryStore implements AutoCloseable {
             || !entry.requestId().equals(requestId)) {
           continue;
         }
-        if (!entry.segment().equals(segment)) {
+        if (!entry.segment().equals(segment) || entry.selection().isPresent()) {
           throw new DuplicateErasureRequestException(segment.tenantId(), requestId);
         }
         if (entry.erasedAt().equals(at)) {
@@ -11709,7 +11970,20 @@ public final class MemoryStore implements AutoCloseable {
 
     private boolean hidden(String key, String value) {
       var segmentKey = segmentOf(key);
-      return segmentKey != null && stampOf(value) < epochOf(segmentKey);
+      if (segmentKey == null) {
+        return false;
+      }
+      if (stampOf(value) < epochOf(segmentKey)) {
+        return true;
+      }
+      var ids = erasedRecordIds.get(segmentKey);
+      if (ids == null || ids.isEmpty()) {
+        return false;
+      }
+      if (key.startsWith(RECORD_KEY_PREFIX)) {
+        return ids.contains(key.substring(RECORD_KEY_PREFIX.length() + segmentKey.length() + 1));
+      }
+      return reviewNames(ReviewItemCodec.decode(unstamped(value)), ids);
     }
 
     @Override

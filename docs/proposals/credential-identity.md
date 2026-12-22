@@ -523,19 +523,18 @@ writes through a connector with `actingFor`, and their roles come from their bin
 
 ### 7.4 Author-scoped forget and erasure for offboarding
 
-- **Forget by author** (retires; history keeps the text). `ForgetSelector` today is
-  `(typeId, predicate, recordedFrom, recordedTo)` (`memory-api/.../erasure/ForgetSelector.java:29-33`),
-  and the preview route accepts only those fields plus `userId`, `namespace`
-  (`ForgetController.java:66-67`). Proposed: an `author` component, and `author` on the preview's
-  accepted fields. Within one partition it needs what a forget needs today. Across partitions,
-  `scopes: "*"` for one author in one tenant needs capability `forget:author`; the preview lists per
-  partition and the apply is bound to the preview's state as today (`Memory.java:1295-1312`).
-- **Erasure by author** (removes bytes). Erasure today is whole-segment (`Memory.java:747`,
-  `:766`; "`erase` is what removes bytes", `:1297`). Nothing in the code removes one record's bytes.
-  A record-level erasure is a new erasure kind: the same purge pass, journal redaction and
-  certificate, authorised by `ErasureAuthority`, selecting records by author within the named
-  partitions. It is slice S9, after forget by author in S4 (owner decision D3). A departing person's own `PERSON`
-  segment is erased whole as today (ent-14 passes).
+- **Forget by author** (S4) is implemented. It retires records while retaining history and bytes.
+  The author selector also works across authorized partitions under `forget:author`.
+- **Erasure by author** (S9, direct-record case) is available through
+  `POST /api/v1/admin/erasure/records`, under `ErasureAuthority`, selecting an author and optional
+  type in one named partition. Exact IDs are frozen durably before deletion; the existing purge
+  pass, certificates and restore guard apply without advancing the whole partition's epoch.
+  Other authors, unselected types and membership survive. The departing person's own `PERSON`
+  partition can still be erased whole.
+- Selective coverage of sessions, tiers, deployment receipts and dependencies outside the selected
+  author/type remains outstanding. Such requests refuse before mutation, as do journals/reviews
+  whose provenance is unknown. See [the REST contract](../rest-api.md) for the precise supported
+  scope and refusal behavior. S9 is not a claim that every auxiliary store supports record erasure.
 
 ## 8. Events across segments (#461)
 

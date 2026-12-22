@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 
 /**
  * Evidence that a subject's memories were erased: what was covered, when, how, and on whose
@@ -54,6 +55,7 @@ import java.util.OptionalInt;
  * @param segmentEpoch the segment's erasure epoch this erasure opened (#317): everything the store
  *     wrote to the segment before it is stamped with a lower epoch, which is how the restore guard
  *     recognises data a restored backup brought back without trusting any clock
+ * @param selection the exact selected records for a record erasure; empty for whole-segment erasure
  */
 public record ErasureCertificate(
     MemoryScope segment,
@@ -67,7 +69,49 @@ public record ErasureCertificate(
     Instant purgeDeadline,
     Optional<Instant> purgedAt,
     long segmentEpoch,
-    boolean journalRedactable) {
+    boolean journalRedactable,
+    Optional<Selection> selection) {
+
+  /** Durable record identities, never record content. New writes by the author are not selected. */
+  public record Selection(String author, Optional<String> typeId, Set<String> recordIds) {
+    public Selection {
+      author = requireNonBlank(author, "author");
+      typeId = Objects.requireNonNull(typeId, "typeId");
+      typeId.ifPresent(value -> requireNonBlank(value, "typeId"));
+      recordIds = Set.copyOf(Objects.requireNonNull(recordIds, "recordIds"));
+      recordIds.forEach(value -> requireNonBlank(value, "recordId"));
+    }
+  }
+
+  /** The original whole-segment certificate constructor. */
+  public ErasureCertificate(
+      MemoryScope segment,
+      String requestId,
+      Instant erasedAt,
+      long recordsErased,
+      ErasureMethod method,
+      String issuedBy,
+      OptionalInt journalEntriesRedacted,
+      PurgeStatus purgeStatus,
+      Instant purgeDeadline,
+      Optional<Instant> purgedAt,
+      long segmentEpoch,
+      boolean journalRedactable) {
+    this(
+        segment,
+        requestId,
+        erasedAt,
+        recordsErased,
+        method,
+        issuedBy,
+        journalEntriesRedacted,
+        purgeStatus,
+        purgeDeadline,
+        purgedAt,
+        segmentEpoch,
+        journalRedactable,
+        Optional.empty());
+  }
 
   /**
    * A certificate whose bytes are still on primary storage, due to leave it by {@code deadline}.
@@ -113,7 +157,8 @@ public record ErasureCertificate(
         purgeDeadline,
         Optional.of(at),
         segmentEpoch,
-        journalRedactable);
+        journalRedactable,
+        selection);
   }
 
   /** Whether the purge completed after its deadline, as after a restart past it. */
@@ -134,8 +179,11 @@ public record ErasureCertificate(
     Objects.requireNonNull(purgeStatus, "purgeStatus");
     Objects.requireNonNull(purgeDeadline, "purgeDeadline");
     Objects.requireNonNull(purgedAt, "purgedAt");
-    if (segmentEpoch < 1L) {
-      throw new IllegalArgumentException("segmentEpoch must be positive: " + segmentEpoch);
+    Objects.requireNonNull(selection, "selection");
+    if (selection.isPresent() ? segmentEpoch != 0 : segmentEpoch < 1L) {
+      throw new IllegalArgumentException(
+          "segmentEpoch must be zero for selected records and positive for a segment: "
+              + segmentEpoch);
     }
     if (purgeDeadline.isBefore(erasedAt)) {
       throw new IllegalArgumentException(

@@ -307,6 +307,122 @@ public class ErasureController {
                 : "Segment erased, but the admission journal could not be redacted"));
   }
 
+  private static final tools.jackson.databind.json.JsonMapper RECORD_COMMAND_JSON =
+      tools.jackson.databind.json.JsonMapper.builder()
+          .enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+          .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+          .build();
+
+  /** Author/type erasure is a separate, strict command: a typo must never widen the selection. */
+  @PostMapping(value = "/records", consumes = "application/json")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> eraseRecords(
+      @RequestBody
+          @RequestKeys({
+            "tenantId",
+            "subjectId",
+            "requestId",
+            "issuedBy",
+            "confirmSegment",
+            "author",
+            "type",
+            "dryRun"
+          })
+          String json,
+      @RequestHeader(value = "X-Erasure-Credential", required = false) String credential) {
+    try {
+      var command =
+          RECORD_COMMAND_JSON.readValue(
+              json, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+      if (command == null) {
+        throw new IllegalArgumentException("record-erasure body must be an object");
+      }
+      return selectedRecords(command, credential);
+    } catch (tools.jackson.core.JacksonException malformed) {
+      return ResponseEntity.badRequest()
+          .body(ApiResponse.error("record-erasure body must be one JSON object with unique keys"));
+    } catch (IllegalArgumentException invalid) {
+      return ResponseEntity.badRequest().body(ApiResponse.error(invalid.getMessage()));
+    }
+  }
+
+  private ResponseEntity<ApiResponse<Map<String, Object>>> selectedRecords(
+      Map<String, Object> command, String credential) {
+    if (!enabled) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+    }
+    var tenant = requiredText(command, "tenantId");
+    var subject = requiredText(command, "subjectId");
+    com.integrallis.memory.server.access.RequestIdentity.requireSegment(tenant, subject);
+    var scope = MemoryScope.of(tenant, subject);
+    var label = tenant + "/" + subject;
+    var requestId = requiredText(command, "requestId");
+    var issuer = requiredText(command, "issuedBy");
+    var author = requiredText(command, "author");
+    var type =
+        command.containsKey("type")
+            ? Optional.of(requiredText(command, "type"))
+            : Optional.<String>empty();
+    if (!label.equals(requiredText(command, "confirmSegment"))) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "confirmSegment must equal the selected partition");
+    }
+    if (command.containsKey("dryRun") && !(command.get("dryRun") instanceof Boolean)) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "dryRun must be a boolean");
+    }
+    var decision =
+        ErasureAuthority.decide(
+            authority,
+            new ErasureAuthority.Request(
+                label,
+                requestId,
+                issuer,
+                Optional.ofNullable(credential).filter(value -> !value.isBlank())));
+    if (decision instanceof ErasureAuthority.Decision.Denied denied) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(denied.reason()));
+    }
+    var allowed = (ErasureAuthority.Decision.Allowed) decision;
+    var body = new LinkedHashMap<String, Object>();
+    body.put("segment", label);
+    body.put("requestId", requestId);
+    try {
+      if (Boolean.TRUE.equals(command.get("dryRun"))) {
+        var selection =
+            memory.previewRecordErasure(allowed.principalFor(scope), scope, author, type);
+        body.put("wouldEraseRecords", selection.recordIds().size());
+        body.put("erased", false);
+        return ResponseEntity.ok(ApiResponse.success(body, "Dry run — nothing was erased"));
+      }
+      var certificate =
+          memory.eraseRecords(allowed.principalFor(scope), scope, author, type, requestId);
+      body.put("erasedAt", certificate.erasedAt().toString());
+      body.put("recordsErased", certificate.recordsErased());
+      body.put("method", certificate.method().name());
+      body.put("issuedBy", certificate.issuedBy());
+      body.put("approvedBy", allowed.approvedBy());
+      body.put("complete", certificate.complete());
+      body.put("journal", journalState(certificate));
+      putPurge(body, certificate);
+      return ResponseEntity.ok(
+          ApiResponse.success(
+              body, "Selected records erased; purge status records physical removal"));
+    } catch (IllegalArgumentException invalid) {
+      return ResponseEntity.badRequest().body(ApiResponse.error(invalid.getMessage()));
+    } catch (com.integrallis.memory.core.MemoryStore.DuplicateErasureRequestException
+        | UnsupportedOperationException conflict) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(ApiResponse.error(conflict.getMessage()));
+    }
+  }
+
+  private static String requiredText(Map<String, Object> command, String key) {
+    if (!(command.get(key) instanceof String value) || value.isBlank()) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          HttpStatus.BAD_REQUEST, key + " must be a nonblank string");
+    }
+    return value;
+  }
+
   /**
    * Where an erasure stands (#317): {@code PENDING} until the background purge pass has removed its
    * bytes from every file-backed store, then {@code PURGED} with {@code purgedAt}.
@@ -366,6 +482,16 @@ public class ErasureController {
    */
   private void putPurge(
       Map<String, Object> body, com.integrallis.memory.api.erasure.ErasureCertificate certificate) {
+    certificate
+        .selection()
+        .ifPresent(
+            selection -> {
+              var details = new LinkedHashMap<String, Object>();
+              details.put("author", selection.author());
+              details.put("type", selection.typeId().orElse(null));
+              details.put("records", selection.recordIds().size());
+              body.put("selection", details);
+            });
     body.put("purgeStatus", certificate.purgeStatus().name());
     body.put("purgeDeadline", certificate.purgeDeadline().toString());
     body.put("purgedAt", certificate.purgedAt().map(Object::toString).orElse(null));

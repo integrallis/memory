@@ -3148,6 +3148,16 @@ public final class WorkingMemorySessions {
     return documents.delete(key);
   }
 
+  /** Whether a partition has session, task or attachment state not covered by record erasure. */
+  public boolean hasStoredState(MemoryScope scope) {
+    for (var kind : List.of(KEY_KIND, SETTLED_KIND, ATTACHMENT_KIND, LEGACY_ATTACHMENT_KIND)) {
+      if (!documents.keysWithPrefix(kind + SEP + scope.segmentKey() + SEP).isEmpty()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * The session ids stored in {@code scope}'s segment, including any that have expired and not yet
    * been read or swept; {@link #get} answers whether one is live.

@@ -31,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.ServiceLoader;
+import java.util.Set;
 
 /**
  * What the store decided about a memory, made durable.
@@ -641,6 +642,41 @@ public interface AdmissionJournal {
   OptionalInt redactBelow(String segment, long epoch);
 
   /**
+   * Whether selected records can be removed without guessing which records a line names. A present,
+   * empty namedIds list is known provenance; absent provenance is not. Unsupported journals refuse
+   * before a record erasure begins.
+   */
+  default boolean canRedactRecords(String segment, Set<String> ids) {
+    return false;
+  }
+
+  /**
+   * Hides selected records' lines and retains the selection to refuse late appends. The ledger
+   * re-installs it before reads on restart. Empty means unsupported or failed, never success.
+   */
+  default OptionalInt redactRecords(String segment, Set<String> ids) {
+    return OptionalInt.empty();
+  }
+
+  /** Whether a non-excision line names any of the selected records in this segment. */
+  static boolean namesSelected(Entry entry, String segment, Set<String> ids) {
+    return entry.scope().equals(segment)
+        && entry.outcome() != Outcome.EXCISED
+        && (ids.contains(entry.recordId())
+            || entry.otherId().filter(ids::contains).isPresent()
+            || entry.namedIds().stream().flatMap(List::stream).anyMatch(ids::contains));
+  }
+
+  /** Whether a line can be safely classified for a selective erasure. */
+  static boolean selectionCovered(Entry entry, String segment, Set<String> ids) {
+    return ids.isEmpty()
+        || !entry.scope().equals(segment)
+        || entry.outcome() == Outcome.EXCISED
+        || entry.namedIds().isPresent()
+        || namesSelected(entry, segment, ids);
+  }
+
+  /**
    * Whether this journal can remove entries at all (#317): what an erasure reports on its
    * certificate without scanning the journal. A journal that cannot ({@link #appendOnly}) makes
    * every erasure over it incomplete, truthfully.
@@ -730,6 +766,24 @@ public interface AdmissionJournal {
       }
 
       @Override
+      public boolean canRedactRecords(String segment, Set<String> ids) {
+        try {
+          return delegate.canRedactRecords(segment, ids);
+        } catch (RuntimeException failure) {
+          return false;
+        }
+      }
+
+      @Override
+      public OptionalInt redactRecords(String segment, Set<String> ids) {
+        try {
+          return delegate.redactRecords(segment, ids);
+        } catch (RuntimeException failure) {
+          return OptionalInt.empty();
+        }
+      }
+
+      @Override
       public OptionalInt redactAndRecord(
           String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
         return delegate.redactAndRecord(segment, epoch, r -> stamped(excision.apply(r)));
@@ -776,6 +830,16 @@ public interface AdmissionJournal {
       }
 
       @Override
+      public boolean canRedactRecords(String segment, Set<String> ids) {
+        return true;
+      }
+
+      @Override
+      public OptionalInt redactRecords(String segment, Set<String> ids) {
+        return OptionalInt.of(0);
+      }
+
+      @Override
       public boolean canRedact() {
         return true;
       }
@@ -812,9 +876,18 @@ public interface AdmissionJournal {
   static AdmissionJournal inMemory(List<Entry> sink) {
     Objects.requireNonNull(sink, "sink");
     return new AdmissionJournal() {
+      private final java.util.Map<String, Set<String>> selections = new java.util.HashMap<>();
+
       @Override
       public void record(Entry entry) {
-        sink.add(entry);
+        synchronized (sink) {
+          var ids = selections.getOrDefault(entry.scope(), Set.of());
+          if (!selectionCovered(entry, entry.scope(), ids)
+              || namesSelected(entry, entry.scope(), ids)) {
+            return;
+          }
+          sink.add(entry);
+        }
       }
 
       @Override
@@ -838,6 +911,28 @@ public interface AdmissionJournal {
         synchronized (sink) {
           var before = sink.size();
           sink.removeIf(entry -> erasedBelow(entry, segment, epoch));
+          return OptionalInt.of(before - sink.size());
+        }
+      }
+
+      @Override
+      public boolean canRedactRecords(String segment, Set<String> ids) {
+        synchronized (sink) {
+          return sink.stream().allMatch(e -> selectionCovered(e, segment, ids));
+        }
+      }
+
+      @Override
+      public OptionalInt redactRecords(String segment, Set<String> ids) {
+        synchronized (sink) {
+          if (!canRedactRecords(segment, ids)) {
+            return OptionalInt.empty();
+          }
+          var union = new java.util.HashSet<>(selections.getOrDefault(segment, Set.of()));
+          union.addAll(ids);
+          selections.put(segment, Set.copyOf(union));
+          var before = sink.size();
+          sink.removeIf(e -> namesSelected(e, segment, ids));
           return OptionalInt.of(before - sink.size());
         }
       }
@@ -1024,6 +1119,11 @@ public interface AdmissionJournal {
     public void record(Entry entry) {
       try {
         synchronized (lock) {
+          var ids = selections.getOrDefault(entry.scope(), Set.of());
+          if (!selectionCovered(entry, entry.scope(), ids)
+              || namesSelected(entry, entry.scope(), ids)) {
+            return;
+          }
           cutTornTailBeforeWriting();
           var line = entry.toJsonLine();
           var hook = midLine;
@@ -1049,21 +1149,7 @@ public interface AdmissionJournal {
     public Optional<List<Entry>> read() {
       synchronized (lock) {
         try {
-          writer.flush();
-          var bytes = Files.readAllBytes(file);
-          var end = bytes.length;
-          while (end > 0 && bytes[end - 1] != '\n') {
-            end--;
-          }
-          // A line is committed by its newline. Another writer's line still being written is not
-          // an entry yet; any committed line that does not parse is corruption, and throws.
-          var committed = new String(bytes, 0, end, StandardCharsets.UTF_8);
-          var lines = new ArrayList<String>();
-          for (var line : committed.split("\\R")) {
-            if (!line.isBlank()) {
-              lines.add(line);
-            }
-          }
+          var lines = committedLines();
           var out = new ArrayList<Entry>();
           for (var line : kept(lines, floors)) {
             out.add(Entry.parse(line));
@@ -1075,6 +1161,26 @@ public interface AdmissionJournal {
       }
     }
 
+    /** Called under lock. Reading a selection must not cut another writer's unfinished line. */
+    private List<String> committedLines() throws IOException {
+      writer.flush();
+      var bytes = Files.readAllBytes(file);
+      var end = bytes.length;
+      while (end > 0 && bytes[end - 1] != '\n') {
+        end--;
+      }
+      // A line is committed by its newline. Another writer's line still being written is not
+      // an entry yet; any committed line that does not parse is corruption, and throws.
+      var committed = new String(bytes, 0, end, StandardCharsets.UTF_8);
+      var lines = new ArrayList<String>();
+      for (var line : committed.split("\\R")) {
+        if (!line.isBlank()) {
+          lines.add(line);
+        }
+      }
+      return lines;
+    }
+
     /**
      * The erasure epoch each redacted segment is erased up to (#317): an entry of the segment
      * written under a lower epoch, other than an {@code EXCISED} entry, is hidden from {@link
@@ -1082,10 +1188,51 @@ public interface AdmissionJournal {
      */
     private final java.util.Map<String, Long> floors = new java.util.LinkedHashMap<>();
 
-    /** Whether {@code entry} is erased under {@code floors}. */
-    private static boolean erased(Entry entry, java.util.Map<String, Long> floors) {
+    // Immutable values allow the rewrite to inspect selections while appends continue. A selection
+    // remains after purge: a computation that read an erased record may finish arbitrarily late.
+    private final java.util.concurrent.ConcurrentHashMap<String, Set<String>> selections =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Override
+    public boolean canRedactRecords(String segment, Set<String> ids) {
+      synchronized (lock) {
+        return read()
+            .map(entries -> entries.stream().allMatch(e -> selectionCovered(e, segment, ids)))
+            .orElse(false);
+      }
+    }
+
+    @Override
+    public OptionalInt redactRecords(String segment, Set<String> ids) {
+      synchronized (lock) {
+        try {
+          writer.flush();
+          var entries = new ArrayList<Entry>();
+          for (var line : committedLines()) {
+            entries.add(Entry.parse(line));
+          }
+          if (!entries.stream()
+              .allMatch(e -> erased(e, floors) || selectionCovered(e, segment, ids))) {
+            return OptionalInt.empty();
+          }
+          var union = new java.util.HashSet<>(selections.getOrDefault(segment, Set.of()));
+          union.addAll(ids);
+          if (!union.isEmpty()) {
+            selections.put(segment, Set.copyOf(union));
+          }
+          return OptionalInt.of(
+              (int) entries.stream().filter(e -> namesSelected(e, segment, ids)).count());
+        } catch (IOException | RuntimeException failure) {
+          return OptionalInt.empty();
+        }
+      }
+    }
+
+    /** Whether {@code entry} is erased under {@code floors} or a record selection. */
+    private boolean erased(Entry entry, java.util.Map<String, Long> floors) {
       var floor = floors.get(entry.scope());
-      return floor != null && entry.outcome() != Outcome.EXCISED && entry.epoch() < floor;
+      return (floor != null && entry.outcome() != Outcome.EXCISED && entry.epoch() < floor)
+          || namesSelected(entry, entry.scope(), selections.getOrDefault(entry.scope(), Set.of()));
     }
 
     /**
@@ -1094,8 +1241,8 @@ public interface AdmissionJournal {
      * between an erasure's write-ahead entry and its deletions, or a segment erased again while a
      * purge runs all come out the same way.
      */
-    private static List<String> kept(List<String> lines, java.util.Map<String, Long> floors) {
-      if (floors.isEmpty()) {
+    private List<String> kept(List<String> lines, java.util.Map<String, Long> floors) {
+      if (floors.isEmpty() && selections.isEmpty()) {
         return lines;
       }
       var out = new ArrayList<String>(lines.size());
@@ -1133,10 +1280,9 @@ public interface AdmissionJournal {
         try {
           cutTornTailBeforeWriting();
           writer.flush();
-          var floor = java.util.Map.of(segment, epoch);
           var removed = 0;
           for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-            if (!line.isBlank() && erased(Entry.parse(line), floor)) {
+            if (!line.isBlank() && erasedBelow(Entry.parse(line), segment, epoch)) {
               removed++;
             }
           }
@@ -1188,7 +1334,7 @@ public interface AdmissionJournal {
       java.util.Map<String, Long> snapshot;
       long mark;
       synchronized (lock) {
-        if (floors.isEmpty()) {
+        if (floors.isEmpty() && selections.isEmpty()) {
           return OptionalInt.of(0);
         }
         try {
@@ -1380,6 +1526,29 @@ public interface AdmissionJournal {
       }
 
       @Override
+      public boolean canRedactRecords(String segment, Set<String> ids) {
+        return all.stream().allMatch(j -> j.canRedactRecords(segment, ids));
+      }
+
+      @Override
+      public OptionalInt redactRecords(String segment, Set<String> ids) {
+        if (!canRedactRecords(segment, ids)) {
+          return OptionalInt.empty();
+        }
+        var total = 0;
+        var complete = true;
+        for (var journal : all) {
+          var result = journal.redactRecords(segment, ids);
+          if (result.isPresent()) {
+            total += result.getAsInt();
+          } else {
+            complete = false;
+          }
+        }
+        return complete ? OptionalInt.of(total) : OptionalInt.empty();
+      }
+
+      @Override
       public boolean canRedact() {
         return all.stream().allMatch(AdmissionJournal::canRedact);
       }
@@ -1495,6 +1664,24 @@ public interface AdmissionJournal {
       @Override
       public boolean canRedact() {
         return delegate.canRedact();
+      }
+
+      @Override
+      public boolean canRedactRecords(String segment, Set<String> ids) {
+        try {
+          return delegate.canRedactRecords(segment, ids);
+        } catch (RuntimeException failure) {
+          return false;
+        }
+      }
+
+      @Override
+      public OptionalInt redactRecords(String segment, Set<String> ids) {
+        try {
+          return delegate.redactRecords(segment, ids);
+        } catch (RuntimeException failure) {
+          return OptionalInt.empty();
+        }
       }
 
       @Override

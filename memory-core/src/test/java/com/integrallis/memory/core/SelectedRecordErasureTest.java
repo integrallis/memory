@@ -1,0 +1,213 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.integrallis.memory.api.erasure.ErasureCertificate;
+import com.integrallis.memory.api.erasure.ErasureLedger;
+import com.integrallis.memory.api.erasure.ErasureMethod;
+import com.integrallis.memory.api.erasure.PurgeStatus;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class SelectedRecordErasureTest {
+  static final MemoryScope SHARED = MemoryScope.of("acme", "channel");
+  static final Instant AT = Instant.parse("2026-12-21T00:00:00Z");
+
+  static MemoryRecord record(String id, String author) {
+    return MemoryRecord.create(
+        id, SHARED, MemoryType.SEMANTIC, "private " + id, Map.of("author", author), AT);
+  }
+
+  static ErasureCertificate begun(String request, Set<String> ids) {
+    return new ErasureCertificate(
+        SHARED,
+        request,
+        AT,
+        0,
+        ErasureMethod.PHYSICAL_DELETE,
+        "privacy",
+        OptionalInt.empty(),
+        PurgeStatus.BEGUN,
+        AT.plusSeconds(60),
+        Optional.empty(),
+        0,
+        true,
+        Optional.of(new ErasureCertificate.Selection("dana", Optional.empty(), ids)));
+  }
+
+  @Test
+  void selectedIdsCannotBeReusedOrCitedAfterPurgeButOtherSegmentsCanUseThem() {
+    var vectors = new BruteForceVectorIndex(2);
+    try (var store = new MemoryStore(new InMemoryDocumentStore(), vectors)) {
+      var selected = record("same-id", "dana");
+      store.remember(selected, new float[] {1, 0});
+      var cert = store.eraseRecords(SHARED, "dana", Optional.empty(), "request", AT, "privacy");
+      store.completeErasure(cert);
+      store.purgeErasedBytes();
+      assertThat(store.erasureEpoch(SHARED)).isZero();
+      assertThatThrownBy(() -> store.remember(selected, new float[] {1, 0}))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("erased");
+      assertThatThrownBy(
+              () ->
+                  store.remember(
+                      record("derived", "tom").withMetadata("derivedFrom", "same-id"),
+                      new float[] {1, 0}))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("erased");
+      assertThat(store.records(SHARED)).isEmpty();
+      assertThat(vectors.size()).isZero();
+      var outside =
+          MemoryRecord.create(
+              "same-id",
+              MemoryScope.of("elsewhere", "channel"),
+              MemoryType.SEMANTIC,
+              "kept elsewhere",
+              Map.of("author", "dana"),
+              AT);
+      store.remember(outside, new float[] {0, 1});
+      store.remember(record("fresh", "dana"), new float[] {1, 0});
+      var retry =
+          store.eraseRecords(
+              SHARED, "dana", Optional.empty(), "request", AT.plusSeconds(5), "privacy");
+      assertThat(retry.selection().orElseThrow().recordIds()).containsExactly("same-id");
+      assertThat(store.records(SHARED)).extracting(MemoryRecord::id).containsExactly("fresh");
+      assertThat(store.get(outside.scope(), outside.id())).contains(outside);
+    }
+  }
+
+  @Test
+  void derivedRecordsOutsideSelectionRefuseBeforeAnyMutation() {
+    try (var store = new MemoryStore(new InMemoryDocumentStore(), new BruteForceVectorIndex(2))) {
+      store.remember(record("source", "dana"), new float[] {1, 0});
+      store.remember(
+          record("derived", "tom").withMetadata("derivedFrom", "source"), new float[] {0, 1});
+      assertThatThrownBy(
+              () -> store.eraseRecords(SHARED, "dana", Optional.empty(), "request", AT, "privacy"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("derived records");
+      assertThat(store.records(SHARED)).hasSize(2);
+      assertThat(store.erasureLedger().entries()).isEmpty();
+      assertThat(store.erasureEpoch(SHARED)).isZero();
+    }
+  }
+
+  @Test
+  void crashAfterDocumentDeleteStillDeletesOrphanedIndexPayload() {
+    var documents = new InMemoryDocumentStore();
+    var vectors = new BruteForceVectorIndex(2);
+    try (var store = new MemoryStore(documents, vectors)) {
+      store.remember(record("selected", "dana"), new float[] {1, 0});
+      store.remember(record("kept", "tom"), new float[] {0, 1});
+      var entry = begun("interrupted", Set.of("selected"));
+      var ledger = ErasureLedger.inMemory();
+      ledger.record(entry);
+      // A crash between document deletion and vector deletion leaves the old vector payload.
+      documents.keysWithPrefix("").stream()
+          .filter(k -> k.endsWith("selected"))
+          .forEach(documents::delete);
+      store.erasureLedger(ledger);
+      store.eraseRestored(entry);
+      assertThat(store.records(SHARED)).extracting(MemoryRecord::id).containsExactly("kept");
+      assertThat(vectors.size()).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void retryOfBegunSelectionMustFinishDeletionAndNeverPromoteAnotherSelection() {
+    var documents = new InMemoryDocumentStore();
+    var vectors = new BruteForceVectorIndex(2);
+    try (var store = new MemoryStore(documents, vectors)) {
+      store.remember(record("selected", "dana"), new float[] {1, 0});
+      var first = begun("first", Set.of("selected"));
+      var second = begun("second", Set.of("unrelated"));
+      var ledger = ErasureLedger.inMemory();
+      ledger.record(first);
+      ledger.record(second);
+      store.erasureLedger(ledger);
+      var retried =
+          store.eraseRecords(
+              SHARED, "dana", Optional.empty(), "first", AT.plusSeconds(5), "privacy");
+      store.completeErasure(retried);
+      assertThat(vectors.size()).isZero();
+      assertThat(ledger.find("acme", "second").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.BEGUN);
+      assertThat(
+              MemoryStore.pendingFrom(retried.purged(AT.plusSeconds(10)), AT.plusSeconds(60))
+                  .selection())
+          .isEqualTo(first.selection());
+      assertThatThrownBy(() -> store.beginErasure(SHARED, "first", AT, "privacy"))
+          .isInstanceOf(MemoryStore.DuplicateErasureRequestException.class);
+    }
+  }
+
+  @Test
+  void retryCommitsADeletionEvenWhenTheFirstAttemptAlreadyRemovedEveryLiveKey() {
+    var delegate = new BruteForceVectorIndex(2);
+    var failCommit = new java.util.concurrent.atomic.AtomicBoolean();
+    var publishedContainsSelected = new java.util.concurrent.atomic.AtomicBoolean();
+    var index =
+        (com.integrallis.memory.api.store.VectorIndex)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {com.integrallis.memory.api.store.VectorIndex.class},
+                (proxy, method, args) -> {
+                  if (method.getName().equals("commit")) {
+                    if (failCommit.getAndSet(false)) {
+                      throw new IllegalStateException("injected index commit failure");
+                    }
+                    publishedContainsSelected.set(delegate.contains(SHARED, "selected"));
+                  }
+                  try {
+                    return method.invoke(delegate, args);
+                  } catch (java.lang.reflect.InvocationTargetException failed) {
+                    throw failed.getCause();
+                  }
+                });
+    try (var store = new MemoryStore(new InMemoryDocumentStore(), index)) {
+      store.remember(record("selected", "dana"), new float[] {1, 0});
+      assertThat(publishedContainsSelected).isTrue();
+      failCommit.set(true);
+      assertThatThrownBy(
+              () -> store.eraseRecords(SHARED, "dana", Optional.empty(), "request", AT, "privacy"))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessage("injected index commit failure");
+      assertThat(store.records(SHARED)).isEmpty();
+      assertThat(delegate.contains(SHARED, "selected")).isFalse();
+      assertThat(publishedContainsSelected)
+          .as("failed commit retains the old published payload")
+          .isTrue();
+      var entry = store.erasureLedger().find("acme", "request").orElseThrow();
+      assertThat(entry.purgeStatus()).isEqualTo(PurgeStatus.BEGUN);
+      store.eraseRestored(entry);
+      assertThat(publishedContainsSelected)
+          .as("recovery must commit even when delete returns false")
+          .isFalse();
+    }
+  }
+}

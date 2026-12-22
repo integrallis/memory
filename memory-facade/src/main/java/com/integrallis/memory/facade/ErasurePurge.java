@@ -96,6 +96,11 @@ public final class ErasurePurge implements AutoCloseable {
      * @return how many entries it erased again; 0 when the store was not rolled back
      */
     int eraseRestored(ErasureCertificate erasure);
+
+    /** Explicit opt-in: epoch-only guards must never receive a selected-record certificate. */
+    default boolean supportsRecordErasure() {
+      return false;
+    }
   }
 
   /** What {@link #resume()} found and did. */
@@ -177,6 +182,20 @@ public final class ErasurePurge implements AutoCloseable {
   /** Adds a store's half of the restore guard, run for every ledger entry on {@link #resume()}. */
   public void addRestoreGuard(RestoreGuard guard) {
     guards.add(Objects.requireNonNull(guard, "guard"));
+  }
+
+  void requireRecordErasureSupport() {
+    if (guards.stream().anyMatch(guard -> !guard.supportsRecordErasure())) {
+      throw new UnsupportedOperationException(
+          "a deployment store does not support selected-record erasure");
+    }
+  }
+
+  void eraseRecordGuards(ErasureCertificate entry) {
+    requireRecordErasureSupport();
+    for (var guard : guards) {
+      guard.eraseRestored(entry);
+    }
   }
 
   /** The latest state of the erasure tenant {@code tenantId} made under {@code requestId}. */
@@ -343,11 +362,13 @@ public final class ErasurePurge implements AutoCloseable {
    */
   public Resume resume() {
     int restored;
+    int rechecked;
     // The guard runs between passes, never alongside one, so a pass cannot record purged an entry
     // the guard has just made pending again.
     passLock.lock();
     try {
       restored = erasing(this::guard);
+      rechecked = erasing(this::recheckPurgedSelections);
     } finally {
       passLock.unlock();
     }
@@ -364,17 +385,38 @@ public final class ErasurePurge implements AutoCloseable {
           System.Logger.Level.WARNING,
           "{0} erasures passed their purge deadline while the process was down; purging now",
           late);
+    }
+    if (late > 0 || rechecked > 0) {
       try {
         pass();
       } catch (RuntimeException failure) {
         LOG.log(
             System.Logger.Level.ERROR,
-            "the late purge on start failed; the erasures stay pending and the pass is retried",
+            "the purge on start failed; the erasures stay pending and the pass is retried",
             failure);
       }
     }
     reschedule();
     return new Resume(restored, late, ledger.pending().size());
+  }
+
+  /**
+   * Logical absence is not physical absence: a backup from between deletion and compaction can
+   * restore old log values while every selected key is already deleted. Without a storage-bound
+   * purge receipt, re-verify selected certificates in one physical pass on a writer's resume. Mark
+   * pending first so a failed rewrite cannot leave the old PURGED claim in force.
+   */
+  private int recheckPurgedSelections() {
+    var ledger = engine.erasureLedger();
+    var count = 0;
+    var deadline = clock.instant().plus(engine.purgeWindow());
+    for (var entry : ledger.entries()) {
+      if (entry.selection().isPresent() && entry.purgeStatus() == PurgeStatus.PURGED) {
+        ledger.record(MemoryStore.pendingFrom(entry, deadline));
+        count++;
+      }
+    }
+    return count;
   }
 
   private int guard() {
@@ -518,9 +560,15 @@ public final class ErasurePurge implements AutoCloseable {
   private Removed eraseBelowEpoch(ErasureCertificate entry) {
     var segment = entry.segment();
     var epoch = entry.segmentEpoch();
-    var records = engine.eraseRestored(segment, epoch);
-    var sessionCount = sessions.eraseRestored(segment, epoch);
+    if (entry.selection().isPresent()) {
+      requireRecordErasureSupport();
+    }
+    var records = engine.eraseRestored(entry);
+    var sessionCount = entry.selection().isPresent() ? 0 : sessions.eraseRestored(segment, epoch);
     var journal = engine.reRedactJournal(entry);
+    if (entry.selection().isPresent() && journal.isEmpty()) {
+      throw new IllegalStateException("selected-record journal redaction failed");
+    }
     var others = 0;
     // Every guard runs, even after one fails (fourth review): a guard that throws must not leave
     // the stores registered after it unchecked. The failures are thrown together at the end.
