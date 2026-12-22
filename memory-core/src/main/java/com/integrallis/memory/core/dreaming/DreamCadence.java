@@ -186,10 +186,14 @@ public final class DreamCadence implements AutoCloseable {
   /** The erasure epoch each kept proposal was dreamed under (#317). */
   private final Map<String, Long> proposalEpochs = new ConcurrentHashMap<>();
 
+  private final Map<String, Long> proposalRecordRevisions = new ConcurrentHashMap<>();
+
   /** Whether the proposal was dreamed before its segment's latest erasure. */
   private boolean erased(ProposedGeneration proposal) {
     return proposalEpochs.getOrDefault(proposal.id(), 0L)
-        < store.erasureEpoch(proposal.scope().segment());
+            < store.erasureEpoch(proposal.scope().segment())
+        || proposalRecordRevisions.getOrDefault(proposal.id(), 0L)
+            != store.recordErasureRevision(proposal.scope());
   }
 
   /** Proposals the retention bound dropped, whose review items are closed after the next put. */
@@ -449,6 +453,20 @@ public final class DreamCadence implements AutoCloseable {
     return gone.size();
   }
 
+  /** Discards proposals computed before a selected-record erasure, including delayed jobs. */
+  public int discardSelectedErasure(MemoryScope segment) {
+    var gone = new java.util.ArrayList<String>();
+    synchronized (proposals) {
+      for (var proposal : proposals.values()) {
+        if (proposal.scope().sameSegment(segment) && erased(proposal)) {
+          gone.add(proposal.id());
+        }
+      }
+    }
+    gone.forEach(this::discard);
+    return gone.size();
+  }
+
   /**
    * Stops keeping a proposal (#29): what rejection does, and what acceptance does once it has
    * committed. Removal is atomic, so of two callers discarding one id exactly one receives it.
@@ -458,6 +476,7 @@ public final class DreamCadence implements AutoCloseable {
   public Optional<ProposedGeneration> discard(String id) {
     Objects.requireNonNull(id, "id");
     proposalEpochs.remove(id);
+    proposalRecordRevisions.remove(id);
     return Optional.ofNullable(proposals.remove(id));
   }
 
@@ -592,9 +611,13 @@ public final class DreamCadence implements AutoCloseable {
     // The erasure epoch the run reads under, captured before it reads (#317, #340): queueing the
     // proposal is refused if an erasure ran since, and acceptance checks it again.
     var epoch = store.erasureEpoch(segment);
+    var recordRevision = store.recordErasureRevision(segment);
     var generation = Generation.of(store, segment);
     var proposal = dream.propose(segment, generation, transcripts.transcripts(segment));
     var id = proposal.id();
+    if (recordRevision != store.recordErasureRevision(segment)) {
+      throw new IllegalStateException("selected records were erased while the dream ran");
+    }
     if (!proposal.isIdentity()) {
       // Queued before it is held, so a reviewer never finds a held proposal missing its item.
       // Refused (StaleErasureEpochException) if an erasure ran since the run captured its epoch.
@@ -602,8 +625,9 @@ public final class DreamCadence implements AutoCloseable {
           segment, id, actsOn(proposal), evidenceOf(proposal), proposal.proposedAt(), epoch);
     }
     proposalEpochs.put(id, epoch);
+    proposalRecordRevisions.put(id, recordRevision);
     proposals.put(id, proposal);
-    if (epoch < store.erasureEpoch(segment)) {
+    if (erased(proposal)) {
       // An erasure's discardBelow ran before this proposal was held, and missed it.
       discard(id);
     }

@@ -288,6 +288,7 @@ caller may read, and lists what it could not read under `problems`.
 | `POST /api/v1/memories/forget/preview`, `POST /api/v1/memories/forget/apply` | Scoped forgetting in two steps: a preview by type, predicate, time window or `query` (#85: what recall answers for the text, its first `limit` memories, 1 to 100, default 10, read without recording an access; a type narrows the recall, a predicate or window is applied after it to recall's first `limit` answers, so fewer may be listed), bound to the segment's state hash, then an apply that retires exactly the previewed memories and answers with a certificate. Retires; never deletes. A preview may also select by `author` (#460): the author the server stamped on each record (`metadata.author`: the user a write was made for, the agent, or the writing principal; no request can set it). With `scopes: "*"` and an `author`, and a credential holding the capability `forget:author`, one preview covers every partition of the tenant the credential reaches, listed per partition under `partitions`. Its apply (`scopes: "*"` and the `previewId`, without `userId` or `ids`) applies each partition's dry run under that partition's own state hash, so it is not atomic across partitions: it answers per partition, `applied` with its certificate or `refused` with the reason and nothing retired there, with 200 when every partition applied and 409 otherwise. Under a derived-source policy other than `off` (#267), the preview's `derived` lists the summaries and trunks the apply would flag or retire, and the certificate's `derived` names the ones it did. With consolidation on, the apply also reaches the consolidation tier under every policy (#267): the summaries that condensed a forgotten memory are re-derived without it after the apply. That re-derivation is not listed in the preview's or the certificate's `derived`. The apply also re-derives every trunk that cited a forgotten claim, as a `DELETE` does (#267); the trunks retired and written are not listed in `derived` either. |
 | `POST /api/v1/memories/task-revert/preview`, `POST /api/v1/memories/task-revert/apply` | Undo one task's direct writes in two steps (#293). The task is named by its writer and window: `writerAgentId` when given, else the request's `agentId` (none for the user's own writes), `sessionId` when given, `since` (inclusive) and optionally `until` (exclusive), matched on each record's recordedAt; versions the engine authored are never the task's. The user may revert their own writes and any of their agents' tasks; an agent only its own (403 otherwise). Records the caller may not read and write are neither listed nor touched. The preview lists the records to retire, the earlier beliefs to reinstate (each superseded only by the task), what goes to review (a belief something other than the task superseded or closed since; a pinned task write, since a pin holds) and what is left alone (a belief retracted since), with a `fingerprint`, and changes nothing. The apply takes the same fields plus `fingerprint` and `authority`: it retires the task's current records (a RETRACTED claim at each one's own valid-from, so a read as of earlier knowledge still finds it, and an open review item on one is withdrawn), writes each reinstated belief as a new version and closes the original at its own valid-from (as known now exactly one holds), writes each held belief as a held version with a review item, and journals every line with the revert's id. 409 when the segment moved since the preview (an apply of a preview already applied answers with nothing done); 403 when the scope's policy does not let the authority admit and supersede, or a non-HUMAN authority would retire a HUMAN-authored record. Reverting twice reverts nothing. |
 | `POST /api/v1/admin/erasure` | Irreversible erasure of one segment, with a certificate. Disabled by default, and while disabled the route does not exist: every method and path variant answers exactly as an unknown path does; denied unless an erasure authority allows it. The certificate's `issuedBy` and the response's `approvedBy` are the approver the authority established from `X-Erasure-Credential` (`shared-secret-holder` under the shared secret), and the erasure runs as that approver acting for the subject; the body's `issuedBy` is an unauthenticated claim handed to the authority and never certified (#474). Until credential identity (S1, #458) brings per-caller capabilities, holding `X-Erasure-Credential` is the erasure capability: a request without one is refused (403; 404 on the status route) before the authority is asked. `/api/v1/config` reports `erasure.pending`, `erasure.oldestPurgeDeadline`, `erasure.ledgerEntries` and `erasure.purgePasses`. The segment is hidden at once; its bytes leave the disk in a background pass by `purgeDeadline`, so the answer says `purgeStatus: PENDING` (#317, below). What it reaches is listed below. |
+| `POST /api/v1/admin/erasure/records` | Physical erasure of a frozen author/type selection within one partition. Uses the same enable switch, tenant boundary, confirmation and `ErasureAuthority` as segment erasure. Requires `author`; optional `type` must name a registered type. Unknown fields and invalid selectors are 400. Coverage conflicts are 409 before mutation. See the selected-record contract below. |
 | `GET /api/v1/admin/erasure/{requestId}?tenantId=&subjectId=` | Where that erasure stands: `purgeStatus` `PENDING` with its `purgeDeadline`, or `PURGED` with `purgedAt` (#317). The erasure authority is asked about the named segment before anything is looked up, and the lookup is scoped to the tenant; a refused caller, an unknown request and a request of another segment all answer 404, so the route reveals nothing about request ids. |
 
 **What a segment erasure reaches** (`Memory.erase`, which the route calls; #300). Each covered row
@@ -313,6 +314,48 @@ has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is name
 
 The erasure runs with the segment's sessions excluded (#305), so a promotion from one of them
 finishes before it or starts after it and finds no session (`EraseVersusPromoteTest`).
+
+**Selected-record erasure** (`POST /api/v1/admin/erasure/records`, #460). For example:
+
+```json
+{"tenantId":"acme","subjectId":"ch-atlas-eng","confirmSegment":"acme/ch-atlas-eng","requestId":"dsar-dana-personal","issuedBy":"privacy-operator","author":"dana","type":"semantic","dryRun":true}
+```
+
+Send `X-Erasure-Credential` as for segment erasure. `issuedBy` remains an unauthenticated claim;
+the certificate records the authority's approver. `dryRun:true` reports `wouldEraseRecords` without
+writing anything. Repeat with `dryRun:false` to select the records present at execution time.
+Selection includes history, not just currently valid records. It preserves other authors, other
+types, other partitions and the partition ACL. Omit `type` to select all types by this author.
+Each partition requires its own authorized request; this endpoint does not accept a wildcard.
+
+Before deletion, the durable ledger freezes exact record IDs and records `BEGUN`. This is a
+separate erasure kind (`selection` on the certificate, `segmentEpoch:0` internally); it does not
+advance the partition's storage epoch. Selected records and their indexed data, known review
+references and journal lines are removed through the existing purge machinery. New records by
+the same author survive. Reusing a selected ID or deriving a record from it is refused. Repeating
+the same request ID and selector resumes or returns the original selection, even after new records
+arrive. Reusing the request ID for another segment or selector is 409.
+
+The supported case is direct records with attributable journal/review provenance. A request
+refuses before mutation when an unselected derived record depends on the selection, the selected
+records carry session provenance, the partition has session/task/upload state or live consolidation
+tiers, or a deployment restore guard has not implemented selected-record coverage. Guarded or
+structured deployments and CANTOR receipts currently fall in that last category. It also refuses
+journals that cannot redact, or relevant legacy journal/review entries with unknown provenance.
+These are coverage limits, not permission to erase the whole shared partition. After a selection
+is installed, journal appends with unknown provenance in that partition are refused as well as
+appends naming selected records.
+
+`PENDING` means the selection is hidden; `PURGED` means the configured primary stores completed
+their physical rewrite. A failed rewrite stays pending. Keep the latest erasure ledger when
+restoring an older backup: it re-applies the same IDs, including cleanup of orphaned index entries.
+A writer's resume also rechecks previously purged selections in one physical purge pass: old log
+history can return from a backup even when no selected key is live. This rewrites the stores on
+writer startup when selected-erasure certificates exist; a failed recheck leaves them pending.
+An older binary cannot read selected-record ledger entries and must not be used to open that store.
+Backups and independent external copies are not physically rewritten by this endpoint.
+The HTTP disk-scan/restart/restore tests and scenario `265-author-record-erasure.yaml` cover this
+contract; the existing whole-segment erasure coverage below is broader for auxiliary stores.
 
 **Erasure is two steps: hidden at once, purged by a deadline** (#317). A deletion only makes a
 key unreadable: a file log keeps the value behind a deletion record, and the vector collection keeps

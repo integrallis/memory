@@ -262,7 +262,19 @@ public final class Memory implements AutoCloseable {
             builder.purgeScheduling);
     // Kept dreaming proposals are erased by epoch on the roll-forward path too (#317).
     erasurePurge.addRestoreGuard(
-        erasure -> dreaming.discardBelow(erasure.segment(), erasure.segmentEpoch()));
+        new ErasurePurge.RestoreGuard() {
+          @Override
+          public boolean supportsRecordErasure() {
+            return true;
+          }
+
+          @Override
+          public int eraseRestored(ErasureCertificate erasure) {
+            return erasure.selection().isPresent()
+                ? dreaming.discardSelectedErasure(erasure.segment())
+                : dreaming.discardBelow(erasure.segment(), erasure.segmentEpoch());
+          }
+        });
     // Durable storage that keeps older copies removes them in every pass, after the stores were
     // compacted and before anything is certified PURGED (#61). Registered before the resume below,
     // so a purge on build cannot certify over copies it never reached.
@@ -2235,6 +2247,72 @@ public final class Memory implements AutoCloseable {
                     }));
     erasurePurge.erased();
     return certificate;
+  }
+
+  /**
+   * Previews the exact author/type selection, including history. Auxiliary stores whose selective
+   * coverage is not implemented refuse before mutation; a preview is advisory, not a reservation.
+   */
+  public ErasureCertificate.Selection previewRecordErasure(
+      Principal who, MemoryScope scope, String author, java.util.Optional<String> typeId) {
+    requireRecordErasureAuthority(who, scope, typeId);
+    erasurePurge.requireRecordErasureSupport();
+    if (sessions.hasStoredState(scope) || !tiersOf(scope).isEmpty()) {
+      throw new UnsupportedOperationException(
+          "partition has session or tier state requiring selective-erasure support");
+    }
+    return engine.selectForErasure(scope, author, typeId);
+  }
+
+  private void requireRecordErasureAuthority(
+      Principal who, MemoryScope scope, java.util.Optional<String> typeId) {
+    requireActsFor(who, scope, "erase selected records");
+    secured.requireNotIsolatedAgent(who, scope, "erase selected records");
+    typeId.ifPresent(
+        type -> {
+          if (types.spec(type).isEmpty()) {
+            throw new IllegalArgumentException("unknown memory type");
+          }
+        });
+  }
+
+  /**
+   * Erases a frozen author/type selection while retaining partition membership and other records.
+   */
+  public ErasureCertificate eraseRecords(
+      Principal who,
+      MemoryScope scope,
+      String author,
+      java.util.Optional<String> typeId,
+      String requestId) {
+    if (sessions.holdsExclusive(scope.segment())) {
+      throw new IllegalStateException(
+          "record erasure must acquire the purge lock before session exclusion");
+    }
+    var result =
+        erasurePurge.erasing(
+            () ->
+                sessions.exclusive(
+                    scope.segment(),
+                    () -> {
+                      requireRecordErasureAuthority(who, scope, typeId);
+                      if (engine.erasureLedger().find(scope.tenantId(), requestId).isEmpty()) {
+                        previewRecordErasure(who, scope, author, typeId);
+                      } else {
+                        erasurePurge.requireRecordErasureSupport();
+                      }
+                      var certificate =
+                          engine.eraseRecords(
+                              scope, author, typeId, requestId, clock.instant(), who.id());
+                      if (certificate.purgeStatus()
+                          == com.integrallis.memory.api.erasure.PurgeStatus.PURGED) {
+                        return certificate;
+                      }
+                      erasurePurge.eraseRecordGuards(certificate);
+                      return engine.completeErasure(certificate);
+                    }));
+    erasurePurge.erased();
+    return result;
   }
 
   /**

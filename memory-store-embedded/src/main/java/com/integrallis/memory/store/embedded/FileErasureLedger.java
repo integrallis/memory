@@ -118,6 +118,15 @@ public final class FileErasureLedger implements ErasureLedger {
     field(out, c.purgedAt().map(Instant::toString).orElse(""));
     field(out, Long.toString(c.segmentEpoch()));
     field(out, Boolean.toString(c.journalRedactable()));
+    c.selection()
+        .ifPresent(
+            selection -> {
+              field(out, "records-v1");
+              field(out, selection.author());
+              field(out, selection.typeId().orElse(""));
+              field(out, Integer.toString(selection.recordIds().size()));
+              new java.util.TreeSet<>(selection.recordIds()).forEach(id -> field(out, id));
+            });
     return out.toString();
   }
 
@@ -137,7 +146,27 @@ public final class FileErasureLedger implements ErasureLedger {
       fields.add(value.substring(colon + 1, colon + 1 + length));
       at = colon + 1 + length;
     }
-    if (fields.size() != 12 && fields.size() != 13) {
+    Optional<ErasureCertificate.Selection> selection = Optional.empty();
+    if (fields.size() > 13) {
+      if (fields.size() < 17 || !fields.get(13).equals("records-v1")) {
+        throw new IllegalStateException("unsupported record-erasure ledger format");
+      }
+      int count = Integer.parseInt(fields.get(16));
+      if (count < 0 || count != fields.size() - 17) {
+        throw new IllegalStateException(
+            "record-erasure selection count does not match ledger entry");
+      }
+      var ids = new java.util.HashSet<>(fields.subList(17, fields.size()));
+      if (ids.size() != count) {
+        throw new IllegalStateException("duplicate record-erasure selection identity");
+      }
+      selection =
+          Optional.of(
+              new ErasureCertificate.Selection(
+                  fields.get(14),
+                  fields.get(15).isEmpty() ? Optional.empty() : Optional.of(fields.get(15)),
+                  ids));
+    } else if (fields.size() != 12 && fields.size() != 13) {
       throw new IllegalStateException(
           "erasure ledger entry has " + fields.size() + " fields, expected 13");
     }
@@ -156,6 +185,7 @@ public final class FileErasureLedger implements ErasureLedger {
         fields.get(10).isEmpty() ? Optional.empty() : Optional.of(Instant.parse(fields.get(10))),
         Long.parseLong(fields.get(11)),
         // Entries written before the field existed were written by a journal that could redact.
-        fields.size() < 13 || Boolean.parseBoolean(fields.get(12)));
+        fields.size() < 13 || Boolean.parseBoolean(fields.get(12)),
+        selection);
   }
 }

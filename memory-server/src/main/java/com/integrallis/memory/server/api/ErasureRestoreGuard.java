@@ -35,11 +35,25 @@ public class ErasureRestoreGuard {
     memory
         .erasurePurge()
         .addRestoreGuard(
-            erasure -> {
-              var model = cantor.getIfAvailable();
-              return model == null
-                  ? 0
-                  : model.eraseRestored(erasure.segment(), erasure.segmentEpoch());
+            new com.integrallis.memory.facade.ErasurePurge.RestoreGuard() {
+              @Override
+              public boolean supportsRecordErasure() {
+                return cantor.getIfAvailable() == null;
+              }
+
+              @Override
+              public int eraseRestored(
+                  com.integrallis.memory.api.erasure.ErasureCertificate erasure) {
+                var model = cantor.getIfAvailable();
+                if (model == null) {
+                  return 0;
+                }
+                if (erasure.selection().isPresent()) {
+                  throw new UnsupportedOperationException(
+                      "CANTOR receipts do not support record erasure");
+                }
+                return model.eraseRestored(erasure.segment(), erasure.segmentEpoch());
+              }
             });
   }
 }

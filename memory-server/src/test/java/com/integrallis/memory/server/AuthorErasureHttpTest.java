@@ -172,6 +172,12 @@ class AuthorErasureHttpTest {
   private static HttpResponse<String> erase(
       ConfigurableApplicationContext app, Map<String, Object> command, String credential)
       throws Exception {
+    return eraseJson(
+        app, StructuredServerIntegrationTest.JSON.writeValueAsString(command), credential);
+  }
+
+  private static HttpResponse<String> eraseJson(
+      ConfigurableApplicationContext app, String command, String credential) throws Exception {
     var port = StructuredServerIntegrationTest.port(app);
     var builder =
         HttpRequest.newBuilder(
@@ -179,14 +185,39 @@ class AuthorErasureHttpTest {
             .timeout(Duration.ofSeconds(30))
             .header("Authorization", "Bearer " + CONNECTOR.token())
             .header("Content-Type", "application/json")
-            .POST(
-                HttpRequest.BodyPublishers.ofString(
-                    StructuredServerIntegrationTest.JSON.writeValueAsString(command)));
+            .POST(HttpRequest.BodyPublishers.ofString(command));
     if (credential != null) {
       builder.header("X-Erasure-Credential", credential);
     }
     try (var client = HttpClient.newHttpClient()) {
       return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"duplicate-author", "duplicate-type", "trailing-object"})
+  void ambiguousJsonCannotChangeTheErasureSelection(String malformed) throws Exception {
+    var credentials = directory.resolve("principals.json");
+    write(credentials, fields(List.of(DANA, TOM, CONNECTOR)));
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      remember(app, CHANNEL, "dana", "semantic", ERASED);
+      remember(app, CHANNEL, "dana", "decision", DECISION);
+      remember(app, CHANNEL, "tom", "semantic", OTHER);
+      var json = StructuredServerIntegrationTest.JSON.writeValueAsString(erasureCommand(false));
+      json =
+          switch (malformed) {
+            case "duplicate-author" ->
+                json.substring(0, json.length() - 1) + ",\"author\":\"tom\"}";
+            case "duplicate-type" ->
+                json.substring(0, json.length() - 1) + ",\"type\":\"decision\"}";
+            case "trailing-object" -> json + " {}";
+            default -> throw new AssertionError(malformed);
+          };
+      var response = eraseJson(app, json, SECRET);
+      assertThat(records(app, CHANNEL)).contains(ERASED, DECISION, OTHER);
+      assertThat(app.getBean(Memory.class).erasurePurge().entries()).isEmpty();
+      ok(response, 400);
     }
   }
 
@@ -200,7 +231,11 @@ class AuthorErasureHttpTest {
         "missing-author",
         "blank-author",
         "unknown-type",
-        "unknown-selector"
+        "unknown-selector",
+        "null-type",
+        "blank-type",
+        "string-dry-run",
+        "numeric-author"
       })
   void refusedSelectionNeverBecomesWholeSegmentErasure(String refusal) throws Exception {
     var credentials = directory.resolve("principals.json");
@@ -232,6 +267,10 @@ class AuthorErasureHttpTest {
         case "blank-author" -> command.put("author", " ");
         case "unknown-type" -> command.put("type", "not-a-registered-memory-type");
         case "unknown-selector" -> command.put("authors", List.of("dana"));
+        case "null-type" -> command.put("type", null);
+        case "blank-type" -> command.put("type", " ");
+        case "string-dry-run" -> command.put("dryRun", "true");
+        case "numeric-author" -> command.put("author", 42);
         default -> throw new AssertionError("unknown refusal fixture " + refusal);
       }
       var response = erase(app, command, credential);
@@ -303,8 +342,10 @@ class AuthorErasureHttpTest {
     }
   }
 
-  @Test
-  void preErasureBackupCannotRestoreSelectedRecordsOrEraseOtherAuthors() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void preErasureBackupCannotRestoreSelectedRecordsOrEraseOtherAuthors(boolean afterLogicalDelete)
+      throws Exception {
     var credentials = directory.resolve("principals.json");
     write(credentials, fields(List.of(DANA, TOM, CONNECTOR)));
     try (var app = boot(credentials)) {
@@ -312,6 +353,9 @@ class AuthorErasureHttpTest {
       remember(app, CHANNEL, "dana", "semantic", ERASED);
       remember(app, CHANNEL, "dana", "decision", DECISION);
       remember(app, CHANNEL, "tom", "semantic", OTHER);
+      if (afterLogicalDelete) {
+        ok(erase(app, false), 200);
+      }
     }
     var backup = directory.resolve("pre-erasure-backup");
     copyTree(dataDirectory(), backup);
@@ -337,8 +381,13 @@ class AuthorErasureHttpTest {
     try (var restored = boot(credentials)) {
       assertThat(records(restored, CHANNEL)).contains(DECISION, OTHER).doesNotContain(ERASED);
       var purge = restored.getBean(Memory.class).erasurePurge();
-      assertThat(purge.pending()).as("restored bytes require a new purge").hasSize(1);
-      assertThat(purge.runNow()).hasSize(1);
+      if (!afterLogicalDelete) {
+        assertThat(purge.pending()).as("restored live records require a new purge").hasSize(1);
+        assertThat(purge.runNow()).hasSize(1);
+      }
+      // A post-deletion backup has no live selected keys. A writer must still rewrite its old
+      // log history and tombstoned vector payloads, before claiming it remains PURGED.
+
       assertThat(purge.pending()).isEmpty();
       assertThat(DiskScan.find(dataDirectory(), ERASED)).isEmpty();
       for (var kept : List.of(DECISION, OTHER)) {

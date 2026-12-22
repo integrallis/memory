@@ -30,6 +30,9 @@ steps:
   - request: {method: DELETE, path: "/api/v1/admin/erasure/dsar-off"}
     expect:
       status: 404
+  - note: the selected-record route is absent under the same disabled switch
+    request: {method: POST, path: /api/v1/admin/erasure/records, body: {bogus: 1}}
+    expect: {status: 404}
   - cli: {user: moss, env: {MEMORY_ERASURE_CREDENTIAL: anything}, args: [erase, --status, --request-id, dsar-off, -o, json]}
     expect:
       status: 6
