@@ -1,6 +1,6 @@
 # S3 integration test services
 
-The local and CI S3 fixture is SeaweedFS 4.59, pinned by release and multi-platform image digest in
+The local and CI S3 fixture is SeaweedFS `4.59`, pinned by release and multi-platform image digest in
 `SeaweedS3Fixture`. It replaces the Pigsty-built MinIO image after the upstream
 [MinIO community repository](https://github.com/minio/minio) was archived. The service is a disposable
 test container; Memory continues to use its existing AWS SDK adapter and configured S3 endpoint.
