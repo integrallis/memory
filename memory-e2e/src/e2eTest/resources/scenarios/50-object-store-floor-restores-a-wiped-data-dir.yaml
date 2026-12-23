@@ -7,7 +7,7 @@ story: >-
   comes back with everything: the memories recall, a corrected memory keeps its correction, the
   read-only attachment is still read-only, and /api/v1/config says the boot restored from the
   bucket, naming its location and no credential. A local-file backend stands in for the bucket:
-  the e2e job has no object store, and the same code path serves s3 (MinIO runs it in
+  the e2e job has no object store, and the same code path serves s3 (SeaweedFS runs it in
   S3FloorRestoreTest).
 server:
   env:
