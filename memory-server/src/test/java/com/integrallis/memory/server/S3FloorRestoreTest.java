@@ -17,7 +17,6 @@ package com.integrallis.memory.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -28,73 +27,48 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.testcontainers.DockerClientFactory;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 
 /**
  * #61 against real S3: {@code memory.server.storage.backend=s3}, a server writes a scope, a second
  * server on an empty data directory restores it from the bucket alone, byte for byte.
  *
- * <p>Two arms. <b>MinIO</b> in a container runs wherever Docker does, and must run in CI: without
- * Docker it is skipped locally and fails when {@code CI} is set. The official {@code minio/minio}
- * image is no longer pullable anonymously from Docker Hub or quay.io (both answer 401 as of
- * 2026-12-02), so the container is Pigsty's build of the same server ({@code pgsty/minio}), pinned
- * by release; it is an external test service only, nothing of it is packaged. <b>Live</b> runs
- * against a real bucket only when {@code MEMORY_LIVE_S3_BUCKET} and {@code MEMORY_LIVE_S3_REGION}
- * are set (optionally {@code MEMORY_LIVE_S3_ENDPOINT} for R2 and other S3-compatible stores), with
- * credentials from the environment's default AWS chain; it writes under a fresh prefix and leaves
- * it for the bucket's own lifecycle.
+ * <p>Two arms. <b>SeaweedFS</b> in a container runs wherever Docker does, and must run in CI:
+ * without Docker it is skipped locally and fails when {@code CI} is set. The image is pinned by
+ * release and digest in {@link SeaweedS3Fixture}; it is an external test service only, nothing of
+ * it is packaged. {@link SeaweedStorageContractTest} checks the same endpoint against Vectors'
+ * storage contract, including conditional writes and ranges. <b>Live</b> runs against a real bucket
+ * only when {@code MEMORY_LIVE_S3_BUCKET} and {@code MEMORY_LIVE_S3_REGION} are set (optionally
+ * {@code MEMORY_LIVE_S3_ENDPOINT} for R2 and other S3-compatible stores), with credentials from the
+ * environment's default AWS chain; it writes under a fresh prefix and leaves it for the bucket's
+ * own lifecycle.
  *
  * <p>Credentials reach the server the one way the server accepts them, the SDK's default provider
  * chain: here the {@code aws.accessKeyId} / {@code aws.secretAccessKey} system properties, set for
- * the MinIO arm and cleared after it. No {@code memory.server.storage.*} property carries one.
+ * the container arm and cleared after it. No {@code memory.server.storage.*} property carries one.
  */
 class S3FloorRestoreTest {
-
-  static final String MINIO_IMAGE = "pgsty/minio:RELEASE.2026-08-04T00-00-00Z";
-  private static final String USER = "memory-floor-test";
-  private static final String PASSWORD = "memory-floor-test-password";
 
   @TempDir Path temp;
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void restoresFromMinioByteForByte(boolean incremental) throws Exception {
-    var docker = DockerClientFactory.instance().isDockerAvailable();
-    if (!docker && System.getenv("CI") != null) {
-      throw new IllegalStateException("CI must run the MinIO restore test, and Docker is missing");
-    }
-    Assumptions.assumeTrue(docker, "Docker is not available; the MinIO arm runs in CI");
-    try (var minio =
-        new GenericContainer<>(MINIO_IMAGE)
-            .withEnv("MINIO_ROOT_USER", USER)
-            .withEnv("MINIO_ROOT_PASSWORD", PASSWORD)
-            .withCommand("server", "/data")
-            .withExposedPorts(9000)
-            .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000))) {
-      minio.start();
-      var endpoint = "http://" + minio.getHost() + ":" + minio.getMappedPort(9000);
-      try (var admin =
-          S3Client.builder()
-              .endpointOverride(URI.create(endpoint))
-              .region(Region.US_EAST_1)
-              .credentialsProvider(
-                  StaticCredentialsProvider.create(AwsBasicCredentials.create(USER, PASSWORD)))
-              .forcePathStyle(true)
-              .build()) {
+  void restoresFromSeaweedByteForByte(boolean incremental) throws Exception {
+    try (var service = SeaweedS3Fixture.container()) {
+      service.start();
+      var endpoint = SeaweedS3Fixture.endpoint(service).toString();
+      try (var admin = SeaweedS3Fixture.client(service)) {
         admin.createBucket(CreateBucketRequest.builder().bucket("memory-floor").build());
       }
-      System.setProperty("aws.accessKeyId", USER);
-      System.setProperty("aws.secretAccessKey", PASSWORD);
+      System.setProperty("aws.accessKeyId", SeaweedS3Fixture.ACCESS_KEY);
+      System.setProperty("aws.secretAccessKey", SeaweedS3Fixture.SECRET_KEY);
       try {
         restoreRoundTrip(
-            "memory-floor", "us-east-1", endpoint, "minio/" + UUID.randomUUID() + "/", incremental);
+            "memory-floor",
+            "us-east-1",
+            endpoint,
+            "seaweed/" + UUID.randomUUID() + "/",
+            incremental);
       } finally {
         System.clearProperty("aws.accessKeyId");
         System.clearProperty("aws.secretAccessKey");

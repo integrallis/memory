@@ -47,5 +47,6 @@ enables the setting, writes and updates records, wipes the local data directory,
 the separate backend directory, and resumes writes across another restart.
 `IncrementalStorageErasureHttpTest` drives the server's erasure endpoint, checks the purge
 certificate against raw local and bucket bytes, and cold-restores the surviving subject.
-`S3FloorRestoreTest` exercises both shipping modes against MinIO in CI. Qualification against a
+`S3FloorRestoreTest` exercises both shipping modes against SeaweedFS in CI; the
+[S3 test-service guide](s3-test-services.md) records its contract checks and limits. Qualification against a
 live provider account remains separate from these deterministic tests.
