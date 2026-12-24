@@ -117,7 +117,7 @@ class ObjectStorageRestoreHttpTest {
     var out = new TreeMap<String, String>();
     try (var files = Files.walk(root)) {
       for (var file : files.filter(Files::isRegularFile).toList()) {
-        var name = root.relativize(file).toString();
+        var name = root.relativize(file).toString().replace('\\', '/');
         if (name.endsWith(".log") || name.startsWith("vectors/")) {
           out.put(
               name,

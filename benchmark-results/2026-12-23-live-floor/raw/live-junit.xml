@@ -1,0 +1,685 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.integrallis.memory.server.S3FloorQualificationTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-24T14:31:51.367Z" hostname="qualification-host" time="113.858">
+  <properties/>
+  <testcase name="[1] incremental = false" classname="com.integrallis.memory.server.S3FloorQualificationTest" time="57.676"/>
+  <testcase name="[2] incremental = true" classname="com.integrallis.memory.server.S3FloorQualificationTest" time="56.106"/>
+  <system-out><![CDATA[[memory-server] local context bound: -Dmodels.purejava.maxContextLength=8192 (server-default (models#357))
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:31:54.732-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:31:54.736-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:31:57.418-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:31:57.449-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:31:57.450-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:31:57.536-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 2744 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:31:57.743-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:31:57.821-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/first with an object-store floor: s3 prefix=memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/ generation=-1
+[memory-server] index: vectors dim=2 storage=object-store shipped to memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/vectors/
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/first index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=enabled, authority=shared-secret
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:32:00.150-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 82 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:32:00.185-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:32:00.479-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:32:00.576-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:32:00.843-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT1H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:32:00.949-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 62982 (http) with context path '/'
+2026-12-24T07:32:00.960-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 7.004 seconds (process running for 13.416)
+2026-12-24T07:32:01.325-07:00  INFO 70615 --- [memory-server] [1-auto-1-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:32:01.326-07:00  INFO 70615 --- [memory-server] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:32:01.326-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:32:01.327-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:32:01.328-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@7d2d940c
+2026-12-24T07:32:01.328-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@63b1fb27
+2026-12-24T07:32:01.329-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:32:01.330-07:00  INFO 70615 --- [memory-server] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 4 ms
+2026-12-24T07:32:01.357-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories", parameters={}
+2026-12-24T07:32:01.365-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#createMemory(Long, String, MemoryRequest)
+2026-12-24T07:32:01.524-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [MemoryRequest[text=Copperwing61 keeps an alpaca called Saffron82, memoryType=semantic, userId=erased (truncated)...]
+2026-12-24T07:32:01.804-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:01.812-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=MemoryResponse[id=mem-5a208dd1-8290-47fe-b3b5-ac80617706c1, text=Copp (truncated)...]
+2026-12-24T07:32:01.848-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 201 CREATED
+2026-12-24T07:32:01.871-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-2] o.s.web.servlet.DispatcherServlet        : GET "/api/v1/config", parameters={}
+2026-12-24T07:32:01.872-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ConfigController#config(String, String)
+2026-12-24T07:32:01.903-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:01.904-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Writing [ApiResponse[success=true, data={build=unknown, buildCommit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf, (truncated)...]
+2026-12-24T07:32:01.908-07:00 DEBUG 70615 --- [memory-server] [1-auto-1-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:01.929-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:32:01.931-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:32:05.810-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:32:05.810-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:32:06.604-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:32:06.605-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:32:06.605-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:32:06.629-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 816 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:32:06.668-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:32:06.678-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+2026-12-24T07:32:08.155-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.store.vectors.ObjectStoreFloor     : object-store floor: restored generation 0 under 'memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/' into /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/second in 761 ms
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/second with an object-store floor: s3 prefix=memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/ generation=0 (restored from the bucket in 761 ms)
+[memory-server] index: vectors dim=2 storage=object-store shipped to memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/vectors/
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/second index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=enabled, authority=shared-secret
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:32:09.277-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 82 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:32:09.282-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:32:09.286-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:32:09.291-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:32:09.330-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT1H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:32:09.343-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 62989 (http) with context path '/'
+2026-12-24T07:32:09.345-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 3.584 seconds (process running for 21.801)
+2026-12-24T07:32:09.350-07:00  INFO 70615 --- [memory-server] [1-auto-2-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:32:09.350-07:00  INFO 70615 --- [memory-server] [1-auto-2-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:32:09.350-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:32:09.350-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:32:09.351-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@1adc009a
+2026-12-24T07:32:09.352-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@141bfdb1
+2026-12-24T07:32:09.352-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:32:09.352-07:00  INFO 70615 --- [memory-server] [1-auto-2-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-24T07:32:09.353-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] o.s.web.servlet.DispatcherServlet        : GET "/api/v1/config", parameters={}
+2026-12-24T07:32:09.354-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ConfigController#config(String, String)
+2026-12-24T07:32:09.359-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:09.359-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Writing [ApiResponse[success=true, data={build=unknown, buildCommit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf, (truncated)...]
+2026-12-24T07:32:09.362-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:09.374-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-2] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:32:09.374-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:32:09.408-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=alpaca, userId=erased, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:32:09.450-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:09.451-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[MemoryResponse[id=mem-5a208dd1-8290-47fe-b3b5-ac80617706c1, text=Cop (truncated)...]
+2026-12-24T07:32:09.461-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:09.465-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-3] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories", parameters={}
+2026-12-24T07:32:09.465-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-3] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#createMemory(Long, String, MemoryRequest)
+2026-12-24T07:32:09.469-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-3] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [MemoryRequest[text=Silverfin61 keeps a tortoise called Marigold93, memoryType=semantic, userId=kept, (truncated)...]
+2026-12-24T07:32:09.596-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-3] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:09.596-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-3] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=MemoryResponse[id=mem-5dc3ad57-e619-491e-a369-4093980ecebc, text=Silv (truncated)...]
+2026-12-24T07:32:09.598-07:00 DEBUG 70615 --- [memory-server] [1-auto-2-exec-3] o.s.web.servlet.DispatcherServlet        : Completed 201 CREATED
+2026-12-24T07:32:09.600-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:32:09.601-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:32:13.771-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:32:13.771-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:32:14.353-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:32:14.354-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:32:14.355-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:32:14.378-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 604 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:32:14.404-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:32:14.411-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/older
+[memory-server] index: vectors dim=2 storage=mmap recipe=none (the embedder declares no identity)
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/older index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] reindexed 1 restored memories
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=disabled, authority=none (deny)
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:32:14.922-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 79 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:32:14.925-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:32:14.928-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:32:14.933-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:32:14.972-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT24H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:32:14.987-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 62992 (http) with context path '/'
+2026-12-24T07:32:14.990-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 1.255 seconds (process running for 27.446)
+2026-12-24T07:32:14.993-07:00  INFO 70615 --- [memory-server] [1-auto-3-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:32:14.993-07:00  INFO 70615 --- [memory-server] [1-auto-3-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:32:14.994-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:32:14.994-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:32:14.995-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@21f6bb3e
+2026-12-24T07:32:14.996-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@2f314170
+2026-12-24T07:32:14.996-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:32:14.996-07:00  INFO 70615 --- [memory-server] [1-auto-3-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-24T07:32:14.998-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:32:14.998-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:32:15.004-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=alpaca, userId=erased, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:32:15.018-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:15.019-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[MemoryResponse[id=mem-5a208dd1-8290-47fe-b3b5-ac80617706c1, text=Cop (truncated)...]
+2026-12-24T07:32:15.028-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:15.030-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-2] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:32:15.031-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:32:15.032-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=tortoise, userId=kept, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:32:15.033-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:15.033-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[], message=null, error=null, timestamp=2026-12-24T14:32:15.032896Z]]
+2026-12-24T07:32:15.034-07:00 DEBUG 70615 --- [memory-server] [1-auto-3-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:15.036-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:32:15.037-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:32:15.089-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:32:15.089-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:32:15.416-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:32:15.424-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:32:15.424-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:32:15.440-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 350 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:32:15.459-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:32:15.467-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+2026-12-24T07:32:17.073-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.store.vectors.ObjectStoreFloor     : object-store floor: restored generation 1 under 'memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/' into /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/third in 772 ms
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/third with an object-store floor: s3 prefix=memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/ generation=1 (restored from the bucket in 772 ms)
+[memory-server] index: vectors dim=2 storage=object-store shipped to memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/vectors/
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/third index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=enabled, authority=shared-secret
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:32:18.100-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 82 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:32:18.103-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:32:18.105-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:32:18.109-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:32:18.142-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT1H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:32:18.162-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 62998 (http) with context path '/'
+2026-12-24T07:32:18.166-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 3.102 seconds (process running for 30.623)
+2026-12-24T07:32:20.233-07:00  INFO 70615 --- [memory-server] [1-auto-4-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:32:20.233-07:00  INFO 70615 --- [memory-server] [1-auto-4-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:32:20.233-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:32:20.234-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:32:20.234-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@48bd7faa
+2026-12-24T07:32:20.235-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@467a98cd
+2026-12-24T07:32:20.235-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:32:20.235-07:00  INFO 70615 --- [memory-server] [1-auto-4-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-24T07:32:20.236-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/admin/erasure", parameters={}
+2026-12-24T07:32:20.237-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ErasureController#erase(ErasureCommand, String)
+2026-12-24T07:32:20.242-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [ErasureCommand[tenantId=default, subjectId=erased, requestId=LIVE-FLOOR-61, issuedBy=untrusted-calle (truncated)...]
+2026-12-24T07:32:23.454-07:00  INFO 70615 --- [memory-server] [1-auto-4-exec-1] c.i.memory.server.api.ErasureController  : erasure for request LIVE-FLOOR-61 destroyed 1 records in segment default/erased, approved by shared-secret-holder
+2026-12-24T07:32:23.455-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:23.455-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data={segment=default/erased, requestId=LIVE-FLOOR-61, erasedAt=2026-12-24 (truncated)...]
+2026-12-24T07:32:23.457-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:38.668-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-2] o.s.web.servlet.DispatcherServlet        : GET "/api/v1/admin/erasure/LIVE-FLOOR-61?tenantId=default&subjectId=erased", parameters={masked}
+2026-12-24T07:32:38.669-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ErasureController#status(String, String, String, String)
+2026-12-24T07:32:38.672-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:38.673-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data={segment=default/erased, requestId=LIVE-FLOOR-61, erasedAt=2026-12-24 (truncated)...]
+2026-12-24T07:32:38.673-07:00 DEBUG 70615 --- [memory-server] [1-auto-4-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:40.999-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:32:41.000-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:32:41.242-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:32:41.242-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:32:41.608-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:32:41.609-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:32:41.609-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:32:41.625-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 381 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:32:41.647-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:32:41.653-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+2026-12-24T07:32:43.727-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.store.vectors.ObjectStoreFloor     : object-store floor: restored generation 6 under 'memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/' into /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/after-purge in 1,169 ms
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/after-purge with an object-store floor: s3 prefix=memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/ generation=6 (restored from the bucket in 1169 ms)
+[memory-server] index: vectors dim=2 storage=object-store shipped to memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/full/vectors/
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-9813252868784596735/after-purge index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=enabled, authority=shared-secret
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:32:44.693-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 82 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:32:44.696-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:32:44.698-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:32:44.703-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:32:44.731-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT1H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:32:44.744-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 63005 (http) with context path '/'
+2026-12-24T07:32:44.746-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 3.56 seconds (process running for 57.202)
+2026-12-24T07:32:44.750-07:00  INFO 70615 --- [memory-server] [1-auto-5-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:32:44.750-07:00  INFO 70615 --- [memory-server] [1-auto-5-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:32:44.750-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:32:44.750-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:32:44.751-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@6cd53014
+2026-12-24T07:32:44.751-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@6212c3fe
+2026-12-24T07:32:44.751-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:32:44.751-07:00  INFO 70615 --- [memory-server] [1-auto-5-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-12-24T07:32:44.752-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] o.s.web.servlet.DispatcherServlet        : GET "/api/v1/config", parameters={}
+2026-12-24T07:32:44.752-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ConfigController#config(String, String)
+2026-12-24T07:32:44.757-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:44.758-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Writing [ApiResponse[success=true, data={build=unknown, buildCommit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf, (truncated)...]
+2026-12-24T07:32:44.759-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:44.764-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-2] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:32:44.764-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:32:44.768-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=alpaca, userId=erased, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:32:44.777-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:44.777-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[], message=null, error=null, timestamp=2026-12-24T14:32:44.776923Z]]
+2026-12-24T07:32:44.779-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:44.782-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-3] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:32:44.782-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-3] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:32:44.783-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-3] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=tortoise, userId=kept, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:32:44.785-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-3] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:44.785-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-3] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[MemoryResponse[id=mem-5dc3ad57-e619-491e-a369-4093980ecebc, text=Sil (truncated)...]
+2026-12-24T07:32:44.791-07:00 DEBUG 70615 --- [memory-server] [1-auto-5-exec-3] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:44.792-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:32:44.793-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:32:49.330-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:32:49.331-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:32:49.615-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:32:49.618-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:32:49.619-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:32:49.639-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 307 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:32:49.660-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:32:49.665-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/first with an object-store floor: s3 prefix=memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/ generation=-1
+[memory-server] index: vectors dim=2 storage=object-store shipped to memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/vectors/
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/first index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=enabled, authority=shared-secret
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:32:50.683-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 82 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:32:50.686-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:32:50.689-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:32:50.694-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:32:50.728-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT1H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:32:50.741-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 63013 (http) with context path '/'
+2026-12-24T07:32:50.744-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 1.431 seconds (process running for 63.2)
+2026-12-24T07:32:50.748-07:00  INFO 70615 --- [memory-server] [1-auto-6-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:32:50.748-07:00  INFO 70615 --- [memory-server] [1-auto-6-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:32:50.749-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:32:50.749-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:32:50.749-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@68474ffd
+2026-12-24T07:32:50.750-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@6680ac85
+2026-12-24T07:32:50.750-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:32:50.750-07:00  INFO 70615 --- [memory-server] [1-auto-6-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-24T07:32:50.751-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories", parameters={}
+2026-12-24T07:32:50.751-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#createMemory(Long, String, MemoryRequest)
+2026-12-24T07:32:50.757-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [MemoryRequest[text=Copperwing61 keeps an alpaca called Saffron82, memoryType=semantic, userId=erased (truncated)...]
+2026-12-24T07:32:50.868-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:50.868-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=MemoryResponse[id=mem-6f408807-446a-49e4-b1ed-4fe3505c537f, text=Copp (truncated)...]
+2026-12-24T07:32:50.876-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 201 CREATED
+2026-12-24T07:32:50.879-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-2] o.s.web.servlet.DispatcherServlet        : GET "/api/v1/config", parameters={}
+2026-12-24T07:32:50.879-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ConfigController#config(String, String)
+2026-12-24T07:32:50.884-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:50.885-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Writing [ApiResponse[success=true, data={build=unknown, buildCommit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf, (truncated)...]
+2026-12-24T07:32:50.886-07:00 DEBUG 70615 --- [memory-server] [1-auto-6-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:50.889-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:32:50.890-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:32:55.890-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:32:55.890-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:32:56.224-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:32:56.225-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:32:56.226-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:32:56.243-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 351 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:32:56.259-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:32:56.266-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+2026-12-24T07:32:57.841-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.store.vectors.ObjectStoreFloor     : object-store floor: restored generation 0 under 'memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/' into /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/second in 891 ms
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/second with an object-store floor: s3 prefix=memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/ generation=0 (restored from the bucket in 891 ms)
+[memory-server] index: vectors dim=2 storage=object-store shipped to memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/vectors/
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/second index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=enabled, authority=shared-secret
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:32:59.520-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 82 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:32:59.523-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:32:59.525-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:32:59.528-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:32:59.559-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT1H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:32:59.572-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 63019 (http) with context path '/'
+2026-12-24T07:32:59.575-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 3.708 seconds (process running for 72.031)
+2026-12-24T07:32:59.578-07:00  INFO 70615 --- [memory-server] [1-auto-7-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:32:59.578-07:00  INFO 70615 --- [memory-server] [1-auto-7-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:32:59.578-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:32:59.578-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:32:59.579-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@4b6ea26
+2026-12-24T07:32:59.579-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@a7114c0
+2026-12-24T07:32:59.580-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:32:59.580-07:00  INFO 70615 --- [memory-server] [1-auto-7-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-24T07:32:59.581-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] o.s.web.servlet.DispatcherServlet        : GET "/api/v1/config", parameters={}
+2026-12-24T07:32:59.581-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ConfigController#config(String, String)
+2026-12-24T07:32:59.586-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:59.586-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Writing [ApiResponse[success=true, data={build=unknown, buildCommit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf, (truncated)...]
+2026-12-24T07:32:59.588-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:59.593-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-2] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:32:59.594-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:32:59.600-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=alpaca, userId=erased, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:32:59.609-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:59.610-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[MemoryResponse[id=mem-6f408807-446a-49e4-b1ed-4fe3505c537f, text=Cop (truncated)...]
+2026-12-24T07:32:59.615-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:32:59.617-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-3] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories", parameters={}
+2026-12-24T07:32:59.618-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-3] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#createMemory(Long, String, MemoryRequest)
+2026-12-24T07:32:59.622-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-3] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [MemoryRequest[text=Silverfin61 keeps a tortoise called Marigold93, memoryType=semantic, userId=kept, (truncated)...]
+2026-12-24T07:32:59.742-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-3] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:32:59.742-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-3] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=MemoryResponse[id=mem-14e41e76-b1d1-474a-beb1-6dbe70ef7c3c, text=Silv (truncated)...]
+2026-12-24T07:32:59.743-07:00 DEBUG 70615 --- [memory-server] [1-auto-7-exec-3] o.s.web.servlet.DispatcherServlet        : Completed 201 CREATED
+2026-12-24T07:32:59.745-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:32:59.746-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:33:05.547-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:33:05.547-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:33:05.904-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:33:05.906-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:33:05.906-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:33:05.922-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 373 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:33:05.938-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:33:05.943-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/older
+[memory-server] index: vectors dim=2 storage=mmap recipe=none (the embedder declares no identity)
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/older index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] reindexed 1 restored memories
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=disabled, authority=none (deny)
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:33:06.368-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 79 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:33:06.372-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:33:06.375-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:33:06.379-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:33:06.417-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT24H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:33:06.434-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 63022 (http) with context path '/'
+2026-12-24T07:33:06.439-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 0.911 seconds (process running for 78.896)
+2026-12-24T07:33:06.444-07:00  INFO 70615 --- [memory-server] [1-auto-8-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:33:06.444-07:00  INFO 70615 --- [memory-server] [1-auto-8-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:33:06.444-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:33:06.444-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:33:06.445-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@6712f504
+2026-12-24T07:33:06.446-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@69d50796
+2026-12-24T07:33:06.446-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:33:06.446-07:00  INFO 70615 --- [memory-server] [1-auto-8-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-24T07:33:06.447-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:33:06.447-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:33:06.454-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=alpaca, userId=erased, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:33:06.462-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:33:06.462-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[MemoryResponse[id=mem-6f408807-446a-49e4-b1ed-4fe3505c537f, text=Cop (truncated)...]
+2026-12-24T07:33:06.467-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:33:06.470-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-2] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:33:06.470-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:33:06.471-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=tortoise, userId=kept, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:33:06.471-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:33:06.472-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[], message=null, error=null, timestamp=2026-12-24T14:33:06.471718Z]]
+2026-12-24T07:33:06.472-07:00 DEBUG 70615 --- [memory-server] [1-auto-8-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:33:06.473-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:33:06.474-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:33:06.571-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:33:06.571-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:33:06.802-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:33:06.803-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:33:06.803-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:33:06.819-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 246 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:33:06.836-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:33:06.842-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+2026-12-24T07:33:08.387-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.store.vectors.ObjectStoreFloor     : object-store floor: restored generation 1 under 'memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/' into /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/third in 735 ms
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/third with an object-store floor: s3 prefix=memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/ generation=1 (restored from the bucket in 735 ms)
+[memory-server] index: vectors dim=2 storage=object-store shipped to memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/vectors/
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/third index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=enabled, authority=shared-secret
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:33:09.871-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 82 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:33:09.873-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:33:09.875-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:33:09.877-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:33:09.898-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT1H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:33:09.905-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 63028 (http) with context path '/'
+2026-12-24T07:33:09.907-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 3.351 seconds (process running for 82.364)
+2026-12-24T07:33:13.012-07:00  INFO 70615 --- [memory-server] [1-auto-9-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:33:13.012-07:00  INFO 70615 --- [memory-server] [1-auto-9-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:33:13.012-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:33:13.012-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:33:13.013-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@7962f593
+2026-12-24T07:33:13.013-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@77a514cf
+2026-12-24T07:33:13.013-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:33:13.013-07:00  INFO 70615 --- [memory-server] [1-auto-9-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-12-24T07:33:13.014-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/admin/erasure", parameters={}
+2026-12-24T07:33:13.014-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ErasureController#erase(ErasureCommand, String)
+2026-12-24T07:33:13.016-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [ErasureCommand[tenantId=default, subjectId=erased, requestId=LIVE-FLOOR-61, issuedBy=untrusted-calle (truncated)...]
+2026-12-24T07:33:16.077-07:00  INFO 70615 --- [memory-server] [1-auto-9-exec-1] c.i.memory.server.api.ErasureController  : erasure for request LIVE-FLOOR-61 destroyed 1 records in segment default/erased, approved by shared-secret-holder
+2026-12-24T07:33:16.077-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:33:16.078-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data={segment=default/erased, requestId=LIVE-FLOOR-61, erasedAt=2026-12-24 (truncated)...]
+2026-12-24T07:33:16.080-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:33:33.164-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-2] o.s.web.servlet.DispatcherServlet        : GET "/api/v1/admin/erasure/LIVE-FLOOR-61?tenantId=default&subjectId=erased", parameters={masked}
+2026-12-24T07:33:33.165-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ErasureController#status(String, String, String, String)
+2026-12-24T07:33:33.166-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:33:33.167-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data={segment=default/erased, requestId=LIVE-FLOOR-61, erasedAt=2026-12-24 (truncated)...]
+2026-12-24T07:33:33.168-07:00 DEBUG 70615 --- [memory-server] [1-auto-9-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:33:36.179-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:33:36.179-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-24T07:33:36.364-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70615 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:33:36.364-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
+2026-12-24T07:33:36.902-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-24T07:33:36.903-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T07:33:36.903-07:00  INFO 70615 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-24T07:33:36.920-07:00  INFO 70615 --- [memory-server] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 554 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-24T07:33:36.935-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+2026-12-24T07:33:36.940-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.f.ServerHttpObservationFilter      : Filter 'webMvcObservationFilter' configured for use
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+2026-12-24T07:33:38.968-07:00  INFO 70615 --- [memory-server] [    Test worker] c.i.m.store.vectors.ObjectStoreFloor     : object-store floor: restored generation 6 under 'memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/' into /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/after-purge in 1,036 ms
+[memory-server] persistence: /var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/after-purge with an object-store floor: s3 prefix=memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/ generation=6 (restored from the bucket in 1036 ms)
+[memory-server] index: vectors dim=2 storage=object-store shipped to memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/incremental/vectors/
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/junit-2572896766242874462/after-purge index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=enabled, authority=shared-secret
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction 19b2036e325b extractor=none index=VectorCollectionIndex commit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf
+2026-12-24T07:33:40.209-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerMapping : 82 mappings in 'requestMappingHandlerMapping'
+2026-12-24T07:33:40.212-07:00 DEBUG 70615 --- [memory-server] [    Test worker] o.s.w.s.handler.SimpleUrlHandlerMapping  : Patterns [/webjars/**, /**] in 'resourceHandlerMapping'
+2026-12-24T07:33:40.214-07:00 DEBUG 70615 --- [memory-server] [    Test worker] s.w.s.m.m.a.RequestMappingHandlerAdapter : ControllerAdvice beans: 0 @ModelAttribute, 0 @InitBinder, 3 RequestBodyAdvice, 4 ResponseBodyAdvice
+2026-12-24T07:33:40.220-07:00 DEBUG 70615 --- [memory-server] [    Test worker] .m.m.a.ExceptionHandlerExceptionResolver : ControllerAdvice beans: 6 @ExceptionHandler, 4 ResponseBodyAdvice
+2026-12-24T07:33:40.246-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT1H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-24T07:33:40.255-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 63038 (http) with context path '/'
+2026-12-24T07:33:40.257-07:00  INFO 70615 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Started GradleWorkerMain in 3.917 seconds (process running for 112.714)
+2026-12-24T07:33:40.261-07:00  INFO 70615 --- [memory-server] [-auto-10-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-24T07:33:40.261-07:00  INFO 70615 --- [memory-server] [-auto-10-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-24T07:33:40.261-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] o.s.web.servlet.DispatcherServlet        : Detected StandardServletMultipartResolver
+2026-12-24T07:33:40.261-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] o.s.web.servlet.DispatcherServlet        : Detected AcceptHeaderLocaleResolver
+2026-12-24T07:33:40.262-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.view.DefaultRequestToViewNameTranslator@20982fa5
+2026-12-24T07:33:40.262-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] o.s.web.servlet.DispatcherServlet        : Detected org.springframework.web.servlet.support.SessionFlashMapManager@2e5fc5c6
+2026-12-24T07:33:40.262-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] o.s.web.servlet.DispatcherServlet        : enableLoggingRequestDetails='false': request parameters and headers will be masked to prevent unsafe logging of potentially sensitive data
+2026-12-24T07:33:40.262-07:00  INFO 70615 --- [memory-server] [-auto-10-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-12-24T07:33:40.263-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] o.s.web.servlet.DispatcherServlet        : GET "/api/v1/config", parameters={}
+2026-12-24T07:33:40.263-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.ConfigController#config(String, String)
+2026-12-24T07:33:40.268-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:33:40.268-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] m.m.a.RequestResponseBodyMethodProcessor : Writing [ApiResponse[success=true, data={build=unknown, buildCommit=5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf, (truncated)...]
+2026-12-24T07:33:40.270-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-1] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:33:40.274-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-2] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:33:40.274-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-2] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:33:40.279-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-2] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=alpaca, userId=erased, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:33:40.284-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:33:40.285-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-2] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[], message=null, error=null, timestamp=2026-12-24T14:33:40.284258Z]]
+2026-12-24T07:33:40.286-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-2] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:33:40.288-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-3] o.s.web.servlet.DispatcherServlet        : POST "/api/v1/memories/search", parameters={}
+2026-12-24T07:33:40.289-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-3] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.integrallis.memory.server.api.MemoryApiController#searchMemories(SearchRequest)
+2026-12-24T07:33:40.290-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-3] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [SearchRequest[query=tortoise, userId=kept, namespace=null, memoryType=null, topics=null, entities=nu (truncated)...]
+2026-12-24T07:33:40.292-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-3] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-24T07:33:40.292-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-3] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ApiResponse[success=true, data=[MemoryResponse[id=mem-14e41e76-b1d1-474a-beb1-6dbe70ef7c3c, text=Sil (truncated)...]
+2026-12-24T07:33:40.297-07:00 DEBUG 70615 --- [memory-server] [-auto-10-exec-3] o.s.web.servlet.DispatcherServlet        : Completed 200 OK
+2026-12-24T07:33:40.299-07:00  INFO 70615 --- [memory-server] [    Test worker] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-24T07:33:40.299-07:00  INFO 70615 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -96,6 +96,7 @@ jobs:
             build/ci/
             **/build/test-results/test/
             **/build/reports/tests/
+            memory-server/build/s3-floor-qualification/
           retention-days: 30
 
   framework-compat:

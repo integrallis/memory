@@ -1,0 +1,96 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :spotlessInternalRegisterDependencies
+> Task :memory-server:spotlessJava
+> Task :memory-server:spotlessJavaApply
+> Task :memory-server:spotlessApply
+> Task :memory-api:compileJava
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes
+> Task :memory-api:jar
+> Task :memory-core:compileJava
+> Task :memory-security:compileJava
+> Task :memory-store-embedded:compileJava
+> Task :memory-facade:compileJava
+> Task :memory-inference:compileJava
+> Task :memory-mcp:compileJava
+> Task :memory-mcp-server:compileJava
+> Task :memory-store-vectors:compileJava
+> Task :memory-cli:compileJava
+> Task :memory-cli:processResources
+> Task :memory-cli:classes
+> Task :memory-cli:jar
+> Task :memory-core:processResources
+> Task :memory-core:classes
+> Task :memory-core:jar
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes
+> Task :memory-facade:jar
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes
+> Task :memory-inference:jar
+> Task :memory-langchain4j:compileJava
+> Task :memory-langchain4j:processResources NO-SOURCE
+> Task :memory-langchain4j:classes
+> Task :memory-langchain4j:jar
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes
+> Task :memory-mcp:jar
+> Task :memory-mcp-server:processResources NO-SOURCE
+> Task :memory-mcp-server:classes
+> Task :memory-mcp-server:jar
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes
+> Task :memory-security:jar
+> Task :memory-server:compileJava
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-spring-ai:compileJava
+
+> Task :memory-server:compileTestJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :memory-server:processTestResources
+> Task :memory-server:testClasses
+> Task :memory-spring-ai:processResources
+> Task :memory-spring-ai:classes
+> Task :memory-spring-ai:jar
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes
+> Task :memory-store-embedded:jar
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes
+> Task :memory-store-vectors:jar
+
+> Task :memory-server:test
+WARNING: Using incubator modules: jdk.incubator.vector
+
+S3FloorQualificationTest > qualifiesSeaweedFloor(boolean) > [1] incremental = false FAILED
+    org.opentest4j.AssertionFailedError at S3FloorQualificationTest.java:212
+
+S3FloorQualificationTest > qualifiesSeaweedFloor(boolean) > [2] incremental = true FAILED
+    org.opentest4j.AssertionFailedError at S3FloorQualificationTest.java:212
+
+2 tests completed, 2 failed
+
+> Task :memory-server:test FAILED
+
+[Incubating] Problems report is available at: file://<workspace>/projects/memory-61-live-floor/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':memory-server:test'.
+> There were failing tests. See the report at: file://<workspace>/projects/memory-61-live-floor/memory-server/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 1m 37s
+36 actionable tasks: 36 executed
