@@ -1,0 +1,2 @@
+{"v":1,"seq":0,"at":"2026-12-24T19:57:38.692916Z","scope":"poison-bench\u001fpoison-owner","recordId":"(read)","outcome":"GRANT_USED","authority":"AGENT","detail":"agent victim-agent read hostile-agent: 2 of cap 2","namedIds":""}
+{"v":1,"seq":0,"at":"2026-12-24T19:57:38.692916Z","scope":"poison-bench\u001fpoison-owner","recordId":"(read)","outcome":"ACCESS_DENIED","authority":"AGENT","detail":"agent victim-agent withheld 3 of hostile-agent (over the grant's cap)","namedIds":""}

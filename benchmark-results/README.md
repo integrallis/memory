@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-12-24 | [#83 credential-bound poisoning protocol](2026-12-24-principal-poisoning/README.md) | Published fixture not yet run. Real-server synthetic seed/restore, credential ownership, isolation and capped-grant preflight passed; independent evaluator rejects corrupted observations. |
 | 2026-12-24 | [#61 durable floor on SeaweedFS and R2](2026-12-23-live-floor/README.md) | Full and incremental server scenarios pass on both backends: restored file hashes match, historical queries isolate the older generation, purge removes the erased sentinel while preserving another subject, and all run namespaces are empty after cleanup. Single-run restore observations retained; functional conformance only. |
 | 2026-12-22 | [#25 published-code citation validation](2026-12-22-validator-citations/README.md) | All 90 constructed labels match: 34 confirmed, 26 refuted, 30 unresolvable; 60 resolvable hits. Thirty pinned SWE-bench Verified source/patch pairs plus synthetic unavailable-source controls. Positional citation correctness only; no semantic-truth or task-solving claim. |
 | 2026-12-19 | [#15 projection poisoning conformance](2026-12-19-projection-poisoning/README.md) | All eight create/edit × allow/deny × semantic/hybrid arms pass. Denied files remain unchanged, benign records stay current and actual recall contains no poison; allowed controls admit and retrieve poison while preserving original bodies and edit history. Engine-policy conformance, not authentication, reader accuracy or performance. |
