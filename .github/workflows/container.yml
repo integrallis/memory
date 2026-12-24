@@ -49,6 +49,10 @@ jobs:
       - name: build-boot-jar
         run: ./gradlew :memory-server:bootJar
 
+      - name: Resolve the artifact version
+        id: artifact
+        run: python3 tools/release/release_version.py --container
+
       - name: set-up-docker-buildx
         uses: docker/setup-buildx-action@v3
 
@@ -80,7 +84,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
-            VERSION=${{ github.ref_type == 'tag' && github.ref_name || '0.0.1-SNAPSHOT' }}
+            VERSION=${{ steps.artifact.outputs.version }}
 
       # Smoke test is disabled in CI because model weight download (required for any
       # embedder, even minilm) exceeds reasonable CI time and may fail transiently.

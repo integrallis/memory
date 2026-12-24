@@ -62,8 +62,10 @@ def needs_of(body):
 
 
 def publishes(body):
-    """Whether a job's steps run a Gradle publish task (publish, publishTo..., publishAll...)."""
-    return re.search(r"gradlew\b[^\n]*\bpublish", body) is not None
+    """Gradle publishing or JReleaser deployment must both wait for compatibility checks."""
+    return (re.search(r"gradlew\b[^\n]*\bpublish", body) is not None
+            or ("jreleaser/release-action@" in body
+                and re.search(r"arguments:\s*deploy\b", body) is not None))
 
 
 def check(release, ci, shared_exists):
@@ -91,6 +93,7 @@ SELF_TESTS = (
     ("a publish job that needs nothing", lambda r: r.replace("    needs: framework-compat\n", "")),
     ("publish forced to run after a failure", lambda r: r.replace("    needs: framework-compat\n", "    needs: framework-compat\n    if: always()\n")),
     ("a second job that publishes without the matrix", lambda r: r + "\n  snapshot:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./gradlew publish\n"),
+    ("a JReleaser job without the matrix", lambda r: r + "\n  unguarded:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: jreleaser/release-action@v2\n        with:\n          arguments: deploy\n"),
     ("a commented-out matrix call", lambda r: r.replace("    uses: ./.github/workflows/framework-compat.yml", "    # uses: ./.github/workflows/framework-compat.yml\n    runs-on: ubuntu-latest")),
 )
 ACCEPTED = (

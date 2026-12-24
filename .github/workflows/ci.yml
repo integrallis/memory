@@ -75,6 +75,11 @@ jobs:
           MEMORY_FETCH_TEST_WEIGHTS: "true"
           MEMORY_REQUIRE_OKF_BINARY: "1"
         run: ./gradlew build javadoc --max-workers=4 --no-daemon
+      - name: Verify all local release publications without credentials
+        run: |
+          ./gradlew cleanReleaseStaging --no-daemon
+          ./gradlew publish writeReleaseManifest -Pversion=0.0.0-validation -PreleasedArtifactsOnly=true --max-workers=4 --no-daemon
+          python3 tools/release/verify_publication.py
       - name: Count the test results
         if: always()
         run: |
@@ -294,7 +299,9 @@ jobs:
         # the baseline in benchmark-results/2026-09-sota-campaign/docs-hand-typed-baseline.json.
         run: python benchmark-results/2026-09-sota-campaign/regenerate_table.py --check
       - name: Publishing waits for the framework-compatibility matrix (#48)
-        run: python tools/release/check_release_gates.py --self-test
+        run: |
+          python tools/release/check_release_gates.py --self-test
+          python -m unittest discover -s tools/release -p 'test_*.py'
       - name: Cache the public LongMemEval files a record re-derives from
         # Keyed by the SHA-256 pins in memory-bench/harness/lme_protocol.json (S, then oracle).
         # They never enter the repository.

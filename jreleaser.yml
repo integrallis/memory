@@ -1,0 +1,38 @@
+# Gradle stages locally; JReleaser signs and deploys the validated release bundle.
+project:
+  name: memory
+  description: Persistent memory and retrieval for JVM applications and agents
+  authors:
+    - Brian Sam-Bodden
+  license: Apache-2.0
+  inceptionYear: "2026"
+  links:
+    homepage: https://github.com/integrallis/memory
+  languages:
+    java:
+      groupId: com.integrallis
+      version: "25"
+
+signing:
+  active: ALWAYS
+  pgp:
+    armored: true
+
+deploy:
+  maven:
+    mavenCentral:
+      sonatype:
+        active: RELEASE
+        url: https://central.sonatype.com/api/v1/publisher
+        namespace: com.integrallis
+        applyMavenCentralRules: true
+        stagingRepositories:
+          - build/staging-deploy
+
+release:
+  github:
+    owner: integrallis
+    name: memory
+    tagName: 'v{{projectVersion}}'
+    releaseName: 'memory {{projectVersion}}'
+    skipTag: true

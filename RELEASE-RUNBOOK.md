@@ -14,25 +14,64 @@ repository pins the one below by version in `gradle.properties` (`vectorsVersion
 
 ## How memory publishes
 
-memory follows the **vectors pattern**: a tag push triggers the release workflow, there is no
-dry-run gate, and the tag *is* the release of the Maven artefacts. The CLI's native images are
-built by `native-image.yml` on the same tag and attached to a draft GitHub Release (step 5).
+Gradle stages the allowlisted publications under `build/staging-deploy`; it never uploads them.
+JReleaser signs and deploys that staging repository to the Central Publisher Portal. The old
+OSSRH staging endpoints are no longer used; see [Sonatype's migration guide](https://central.sonatype.org/publish/publish-maven/).
+
+Run the release workflow with `dry_run=true` and an explicit non-snapshot candidate `version`
+before tagging. A dry run validates signing and the bundle without uploading. Live publication
+requires a tag matching `gradle.properties`; manual dispatch on a branch cannot publish.
+The CLI's native images are built by `native-image.yml` on the tag and attached to a draft
+GitHub Release (step 5). Keep #49 open until Central artifacts, the released-coordinate demo and
+the release changelog have all been qualified.
 
 ### 1. Pin the family dependency versions
 
-In `gradle.properties`, verify that `vectorsVersion` and `modelsVersion` point to the releases
+In `gradle.properties`, verify that `vectorsVersion`, `modelsVersion` and `modeljarsVersion` point to the releases
 that were verified on `main` against the currently-green build:
 
 ```
 grep -E '^vectorsVersion *=' gradle.properties
 grep -E '^modelsVersion *='  gradle.properties
+grep -E '^modeljarsVersion *=' gradle.properties
 ```
 
 Mismatch here is the 2026-10-26 failure mode: publishing a repository that pins a version from
 before a family fix. Do not change these at release time; they must already be the released
 versions on the branch being tagged.
 
-### 2. Tag
+### 2. Qualify the candidate, then tag
+
+Configure the same release secret names used by the family repositories:
+`MAVENCENTRAL_USERNAME`, `MAVENCENTRAL_PASSWORD`, `GPG_PUBLIC_KEY`, `GPG_SECRET_KEY` and
+`GPG_PASSPHRASE`. Use a Central Portal user token, not the retired OSSRH credentials. The
+workflow checks that all required secrets are present before building or deploying. Never print
+their values or copy them into the repository.
+
+For a local unsigned staging check, no credentials are needed:
+
+```bash
+./gradlew cleanReleaseStaging
+./gradlew publish writeReleaseManifest -Pversion=0.0.0-validation -PreleasedArtifactsOnly=true
+python3 tools/release/verify_publication.py
+```
+
+This verifies every allowlisted module's POM, main JAR, sources, javadoc, Gradle metadata and
+additional JARs (including test fixtures), their declared coordinates, metadata file references
+and the absence of stale staged versions. It does not establish a signed bundle or
+publication. CI runs this staging check as well as the release helper regression tests.
+
+Dispatch a signed dry run on the candidate branch, using the intended release version:
+
+```bash
+gh workflow run release.yml --ref <candidate-branch> -f dry_run=true -f version=<release-version>
+```
+
+The build checks the committed version, including README coordinates. The dry-run version
+override applies to staging only. A real release requires the committed version to match its tag.
+
+After its checks pass, merge the reviewed candidate and verify main's checks. Set the final
+non-snapshot version and changelog through the reviewed release PR before creating its tag:
 
 ```bash
 VERSION=$(grep -E '^version *=' gradle.properties | cut -d= -f2 | tr -d ' ')
@@ -40,32 +79,37 @@ git tag -a "v${VERSION}" -m "Release memory ${VERSION}"
 git push origin "v${VERSION}"
 ```
 
-The tag must match `version` in `gradle.properties` exactly. The release workflow validates this
-and fails if they differ, so a mismatched tag is a build failure, not a mis-release.
+The tag is `v` followed by the artifact version in `gradle.properties`. The release workflow
+refuses snapshots, mismatches and live version overrides. Do not retag or reuse a published version.
 
 ### 3. The workflow publishes
 
 `.github/workflows/release.yml` triggers on `push: tags: v*.*.*`. It:
 
-1. runs `build` and `check` on every published module
-2. runs `publish` with the Sonatype repository configured
-3. polls `central.sonatype.com/api/v1/publisher/status` until `PUBLISHED`
-4. verifies that the POM resolves on Maven Central repo1
+1. waits for the same framework-compatibility matrix used by PR CI
+2. validates the release ref and required secrets, then builds/checks with released dependencies only
+3. clears the generated staging directory, stages every allowlisted publication and verifies it
+4. asks JReleaser to sign and deploy one bundle through the Publisher Portal
+5. requires the recorded deployment ID to reach `PUBLISHED`; `VALIDATED` alone is insufficient
+6. checks every module's POM, JARs and Gradle metadata against the staged bytes and requires their
+   armored signature files to be present on Central
 
-The GPG signing key is stored as `SIGNING_KEY` and `SIGNING_PASSWORD` repository secrets. The
-Sonatype credentials are `SONATYPE_USERNAME` and `SONATYPE_PASSWORD`.
+The workflow retains the publication manifest, Central verification receipt and JReleaser
+deployment artifacts. The signature-presence check is separate from cryptographic signature
+verification; do not describe it as verifying the public key or a signature's validity.
 
 ### 4. Verify on Central, not by workflow status
 
-A green workflow means "uploaded", not "released". Verify before announcing:
+A successful upload alone is not a release. Inspect the workflow's `central-verification.json`
+and independently run fresh Maven/Gradle consumers using Central only before announcing. The
+verifier can be rerun with the retained staging directory, manifest and JReleaser output:
 
 ```bash
-VERSION=0.1.0  # as tagged
-curl -s "https://repo1.maven.org/maven2/com/integrallis/memory-api/${VERSION}/memory-api-${VERSION}.pom" | head -3
+python3 tools/release/verify_publication.py --central
 ```
 
-If the POM resolves, the artefacts are live. The workflow performs this check automatically, but
-a human should confirm it independently the first time a new machine runs the release.
+One resolvable POM cannot qualify the other modules. The released-coordinate demo and changelog
+must name the actual family pins and all published modules; their acceptance remains tracked in #49.
 
 ### 5. GitHub Release
 
@@ -88,7 +132,8 @@ publish a release without the CLI assets.
 
 ## Server container image (#86)
 
-The `memory-server` module is also published as an OCI image beside the library release.
+The container workflow builds an OCI image independently of Central publication. #86 remains
+open for the qualified release image, demo and measurements.
 
 ### Build locally
 
@@ -121,8 +166,10 @@ The compose file binds port `8080` and mounts a volume for the data directory.
 
 ### Publish with a release
 
-The `container.yml` workflow triggers on release tags (`v*`). It builds the image,
-tags it with the version and `latest`, and pushes to `ghcr.io/integrallis/memory-server`.
+The `container.yml` workflow runs on main, PRs, release tags and manual dispatch. It pushes only
+outside PRs, to `ghcr.io/integrallis/memory/memory-server`. Tags use the unprefixed artifact version;
+`latest` is updated on main. The artifact version resolver refuses a tag/property mismatch before
+the image build, so `v0.1.0` selects `memory-server-0.1.0.jar`, not a `v`-prefixed filename.
 
 ### Readiness probe
 
@@ -130,23 +177,28 @@ tags it with the version and `latest`, and pushes to `ghcr.io/integrallis/memory
 GET /actuator/health/readiness
 ```
 
-Returns `200` when the Spring context is up. This is the probe path for orchestrators;
+Returns `200` when the readiness health checks pass. This is the probe path for orchestrators;
 `/api/v1/config` requires authentication and is not suitable as a readiness probe.
 
 ### Image properties
 
-- **Base**: `eclipse-temurin:21-jre` (pinned)
-- **User**: `memory` (uid 1000), non-root
-- **JVM**: `-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0`
-- **Size**: ~190 MB uncompressed (JRE + 52 MB boot jar + model weights cache)
-- **Cold start**: model weights download on first use; pre-pull with `memory up` inside the container
+- The root Dockerfile currently uses `eclipse-temurin:25-jre` without a digest pin and user
+  `memory` with UID `10000`. Its JVM options are declared in that Dockerfile.
+- CI's runtime smoke job uses a different Dockerfile, `memory-server/docker/Dockerfile`, with a
+  pinned base, UID `10001`, the Vector API/native-access flags and a persistent model-cache mount.
+  Run `memory-server/docker/build-image.sh` followed by `memory-server/docker/smoke-test.sh` for
+  this tested image. Do not treat that smoke result as proof of the separate root image's behavior.
+- Model weights are downloaded on first use. Image size and cold-start measurements are still
+  outstanding; no size or latency estimate here is release evidence.
 
 ### Failure modes
 
-- **Model weights download on first start** → first cold start can take 30–120 s depending on
-  bandwidth. The health probe `start_period` is 60 s with retries.
-- **Native libraries on non-x86_64** → the ModelJars runtime includes JNI libraries for x86_64
-  Linux only. ARM builds need a separate image or emulation.
+- The release workflow still needs the root/container image and the fully smoke-tested image
+  paths reconciled (#86). The root image lacks the explicit JVM flags used by the smoke-tested one.
+- The compose image name differs from the container workflow's registry path. Compose builds
+  locally today; qualify the intended registry image and update that path before a release demo.
+- Native support and startup must be checked on each target platform; a working library build
+  or a cross-platform base manifest is not a container runtime qualification.
 
 ## Published modules
 
@@ -174,7 +226,8 @@ libraries.
 - **POM leaks a framework groupId** → `verifyPomFrameworkGroups` catches this under `check`.
   Framework deps must be `compileOnly`.
 - **Javadoc errors break the jar** → `spotlessCheck` and `javadoc` are part of `check`.
-- **Signing key not configured** → `sign` is conditional; publish tasks work when secrets are
-  present and skip signing silently when absent (development builds remain unsigned).
-- **Snapshot vs release URL confusion** → the Sonatype URL is selected automatically by the
-  `version` string ending: `SNAPSHOT` → snapshots repo, anything else → staging repo.
+- **Signing credentials absent** → release preflight refuses; local staging stays unsigned.
+- **Snapshot mistaken for a release** → release version validation refuses it. This workflow
+  does not publish snapshots to a remote repository.
+- **Stale staging output** → run `cleanReleaseStaging` before staging a candidate; the verifier
+  refuses extra publication versions instead of accidentally including them in a bundle.

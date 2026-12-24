@@ -31,3 +31,5 @@ memory-datasets/
 # 2026-11-01; they are regenerated on every run and belong to nobody's history.
 __pycache__/
 *.pyc
+.jreleaser/
+out/jreleaser/

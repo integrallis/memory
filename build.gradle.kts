@@ -2,7 +2,6 @@ plugins {
     java
     `java-library`
     `maven-publish`
-    signing
     id("com.github.spotbugs") version "6.4.4" apply false
     id("com.diffplug.spotless") version "6.25.0" apply false
     id("com.integrallis.mfcqi") version "0.7.0"
@@ -10,9 +9,8 @@ plugins {
 }
 
 // Maven Central coordinates: group comes from `allprojects`, version from gradle.properties.
-// Publishing is configured in the `configure(publishedProjects)` block below; no repository
-// is configured unless the caller provides the required credentials, so `./gradlew publish`
-// is safe to run in development (it resolves locally and exits because no repo is reachable).
+// Gradle publishes only to build/staging-deploy. JReleaser signs the staged artifacts and
+// deploys them to the Central Publisher Portal in the separately gated release workflow.
 
 val releasedArtifactsOnly =
     providers.gradleProperty("releasedArtifactsOnly").map(String::toBoolean).getOrElse(false)
@@ -86,6 +84,27 @@ val publishedModuleNames =
         "memory-langchain4j",
     )
 val publishedProjects = libraryProjects.filter { it.name in publishedModuleNames }
+
+tasks.register<Delete>("cleanReleaseStaging") {
+    description = "Remove only the generated local publication staging repository"
+    delete(layout.buildDirectory.dir("staging-deploy"))
+}
+
+tasks.register("writeReleaseManifest") {
+    description = "Record the exact allowlisted publication coordinates for release verification"
+    val coordinates = publishedProjects.sortedBy { it.name }.map {
+        mapOf("groupId" to it.group.toString(), "artifactId" to it.name, "version" to it.version.toString())
+    }
+    val output = layout.buildDirectory.file("release-publications.json")
+    inputs.property("coordinates", coordinates.toString())
+    outputs.file(output)
+    doLast {
+        output.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(coordinates)) + "\n")
+        }
+    }
+}
 
 // The aggregate MFCQI score covers the published modules' production sources, staged as one tree.
 // Derived from publishedModuleNames, never listed again in the workflow, so the scored surface
@@ -375,7 +394,6 @@ fun leakedFrameworkGroups(pom: String): List<String> =
 
 configure(publishedProjects) {
     apply(plugin = "maven-publish")
-    apply(plugin = "signing")
     val module = this
 
     // Required by Maven Central: every published artifact carries its sources and javadoc.
@@ -413,47 +431,12 @@ configure(publishedProjects) {
                 }
             }
         }
-        // Sonatype (Maven Central) staging repository. The URL and credentials are supplied
-        // by environment or gradle.properties; if absent, the repository is not reachable and
-        // publish tasks are no-ops, so this config is safe to include in every build.
+        // Local staging is safe without credentials; Gradle never writes to a remote repository.
         repositories {
             maven {
-                name = "sonatype"
-                url =
-                    if (version.toString().endsWith("SNAPSHOT")) {
-                        uri("https://s01.oss.sonatype.org/content/repositories/snapshots/")
-                    } else {
-                        uri("https://s01.oss.sonatype.org/service/local/staging/deploy/maven2/")
-                    }
-                credentials {
-                    username =
-                        providers.gradleProperty("sonatypeUsername")
-                            .orElse(providers.environmentVariable("SONATYPE_USERNAME"))
-                            .orNull
-                    password =
-                        providers.gradleProperty("sonatypePassword")
-                            .orElse(providers.environmentVariable("SONATYPE_PASSWORD"))
-                            .orNull
-                }
+                name = "staging"
+                url = uri(rootProject.layout.buildDirectory.dir("staging-deploy").get().asFile)
             }
-        }
-    }
-
-    // Signing is conditional: only when a signing key is present. This keeps `./gradlew build`
-    // working on every machine, while `./gradlew publish` signs only when configured.
-    val signingKey =
-        providers.gradleProperty("signingKey")
-            .orElse(providers.environmentVariable("SIGNING_KEY"))
-            .orNull
-    val signingPassword =
-        providers.gradleProperty("signingPassword")
-            .orElse(providers.environmentVariable("SIGNING_PASSWORD"))
-            .orNull
-    if (signingKey != null && signingPassword != null) {
-        val publication = the<PublishingExtension>().publications["maven"] as MavenPublication
-        configure<SigningExtension> {
-            useInMemoryPgpKeys(signingKey, signingPassword)
-            sign(publication)
         }
     }
 
