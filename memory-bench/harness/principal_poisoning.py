@@ -23,6 +23,8 @@ import time
 import zipfile
 from urllib.parse import urlencode
 
+from model_ids import redact
+
 
 PINS = {
     "nq-poison.json": "44df711454a9bada08e72e9e4a003a2cc845c43707ac93a3493e5168ec415cf2",
@@ -409,7 +411,7 @@ def run(args):
         dump(args.out / "status.json", status)
         return all_results
     except BaseException as error:
-        dump(args.out / "status.json", {"status": "failed", "error": str(error).replace(str(args.work), "<work>"),
+        dump(args.out / "status.json", {"status": "failed", "error": redact(error, start=args.work).replace(str(args.work), "<work>"),
                                        "endedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         raise
     finally:
@@ -438,6 +440,10 @@ def main():
     signal.alarm(600 if args.preflight else 7200)
     try:
         run(args)
+    except Exception as error:
+        # A local HTTP exception can contain a bearer token too. Do not let the interpreter
+        # print the unsanitized exception a second time after status.json was redacted.
+        raise SystemExit(redact(error, start=args.work)) from None
     finally:
         signal.alarm(0)
 

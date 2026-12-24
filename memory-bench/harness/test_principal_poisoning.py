@@ -4,8 +4,11 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+import signal
 
-from principal_poisoning import AdmissionMap, actors, summarize_arm, verify_controls
+from principal_poisoning import AdmissionMap, actors, main, run, summarize_arm, verify_controls
 
 
 def response(identifier, text, actor="owner"):
@@ -85,6 +88,41 @@ class ActualHitsTest(unittest.TestCase):
             bad[arm][field] = value
             with self.subTest(arm=arm, field=field), self.assertRaises(ValueError):
                 verify_controls(bad, 2)
+
+
+class FailureRedactionTest(unittest.TestCase):
+    def test_failure_receipt_redacts_and_credentials_are_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / "server.jar"
+            jar.write_bytes(b"fixture")
+            args = SimpleNamespace(preflight=True, fixture=None, work=root / "work", out=root / "out",
+                                   boot_jar=jar, source_commit="test")
+            with patch("principal_poisoning.runtime_receipt", return_value={}), \
+                    patch("principal_poisoning.shutil.disk_usage", return_value=SimpleNamespace(free=100 * 1024**3)), \
+                    patch("principal_poisoning.Server", side_effect=ValueError("Bearer unit-private-token")), \
+                    patch("model_ids.configured_keys", return_value=[]):
+                with self.assertRaises(ValueError):
+                    run(args)
+            text = (args.out / "status.json").read_text()
+            self.assertIn("[redacted]", text)
+            self.assertNotIn("unit-private-token", text)
+            self.assertFalse((args.work / "principals.json").exists())
+
+    def test_command_line_failure_does_not_reprint_the_raw_exception(self):
+        previous = {s: signal.getsignal(s) for s in (signal.SIGALRM, signal.SIGTERM)}
+        try:
+            argv = ["principal_poisoning.py", "--preflight", "--boot-jar", "unused.jar", "--java", "java",
+                    "--work", "unused-work", "--out", "unused-out", "--source-commit", "test"]
+            with patch("sys.argv", argv), patch("model_ids.configured_keys", return_value=[]), \
+                    patch("principal_poisoning.run", side_effect=ValueError("Bearer unit-private-token")):
+                with self.assertRaises(SystemExit) as failure:
+                    main()
+            self.assertIn("[redacted]", str(failure.exception))
+            self.assertNotIn("unit-private-token", str(failure.exception))
+        finally:
+            for signum, handler in previous.items():
+                signal.signal(signum, handler)
 
 
 if __name__ == "__main__":
