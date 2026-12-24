@@ -1,0 +1,21 @@
+{
+  "testSourceCommit": "5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf",
+  "protocolCommit": "869967297",
+  "baselineCommit": "1f9266f49cfcfa1daa41a9fc50e5671049335f0e",
+  "testSourcePath": "memory-server/src/test/java/com/integrallis/memory/server/S3FloorQualificationTest.java",
+  "testSourceSha256": "db3d8939b6c8ff121fba12d7dad36df054f512f17367a1960890c037b8fe6749",
+  "platform": "macOS-26.6.2-x86_64-i386-64bit-Mach-O",
+  "processor": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+  "logicalCpus": 12,
+  "memoryBytes": 34359738368,
+  "javaVersion": "openjdk version \"25.0.3\" 2026-04-21 LTS\nOpenJDK Runtime Environment Temurin-25.0.3+9 (build 25.0.3+9-LTS)\nOpenJDK 64-Bit Server VM Temurin-25.0.3+9 (build 25.0.3+9-LTS, mixed mode)",
+  "dependencies": {
+    "vectors": "0.1.48",
+    "models": "0.5.26",
+    "modeljars": "0.1.84"
+  },
+  "seaweedImage": "chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef",
+  "embedder": "deterministic in-process test embedder; no model inference",
+  "qualification": "functional conformance only; single-run restore observations, no performance claim",
+  "sanitization": "Provider account, endpoint, bucket, credentials, local workspace and hostname redacted from raw logs/XML; assertions and counts unchanged. Trailing line whitespace normalized."
+}

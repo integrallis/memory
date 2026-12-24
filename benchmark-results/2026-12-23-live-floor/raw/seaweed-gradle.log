@@ -1,0 +1,71 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :spotlessInternalRegisterDependencies UP-TO-DATE
+> Task :memory-server:spotlessJava
+> Task :memory-server:spotlessJavaApply
+> Task :memory-server:spotlessApply
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-mcp-server:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-cli:compileJava UP-TO-DATE
+> Task :memory-cli:processResources UP-TO-DATE
+> Task :memory-cli:classes UP-TO-DATE
+> Task :memory-cli:jar UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-langchain4j:compileJava UP-TO-DATE
+> Task :memory-langchain4j:processResources NO-SOURCE
+> Task :memory-langchain4j:classes UP-TO-DATE
+> Task :memory-langchain4j:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-mcp-server:processResources NO-SOURCE
+> Task :memory-mcp-server:classes UP-TO-DATE
+> Task :memory-mcp-server:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo UP-TO-DATE
+> Task :memory-server:processResources UP-TO-DATE
+> Task :memory-server:classes UP-TO-DATE
+> Task :memory-spring-ai:compileJava UP-TO-DATE
+> Task :memory-server:compileTestJava
+> Task :memory-server:processTestResources UP-TO-DATE
+> Task :memory-server:testClasses
+> Task :memory-spring-ai:processResources UP-TO-DATE
+> Task :memory-spring-ai:classes UP-TO-DATE
+> Task :memory-spring-ai:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-server:test
+WARNING: Using incubator modules: jdk.incubator.vector
+
+BUILD SUCCESSFUL in 49s
+36 actionable tasks: 4 executed, 32 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html

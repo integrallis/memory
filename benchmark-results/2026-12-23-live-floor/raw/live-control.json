@@ -1,0 +1,25 @@
+{
+  "provider": "Cloudflare R2",
+  "started": "2026-12-24T14:31:31.338679+00:00",
+  "runId": "00e70c43-3d9c-4181-a0aa-5362d0ab5c3d",
+  "prefix": "memory-floor-it/00e70c43-3d9c-4181-a0aa-5362d0ab5c3d/",
+  "bucketSha256": "e971151cf9042b49a965f6833647287ee54144913a570363875d9837a66aff53",
+  "mode": "run",
+  "preflightPassed": true,
+  "sourceCommit": "5d759678734fd4d9ebaaf6f28bd034e4c8aed1bf",
+  "command": [
+    "./gradlew",
+    "--no-daemon",
+    ":memory-server:test",
+    "--tests",
+    "*S3FloorQualificationTest.qualifiesLiveFloor",
+    "-PreleasedArtifactsOnly=true",
+    "--max-workers=2",
+    "--console=plain"
+  ],
+  "exitCode": 0,
+  "elapsedSeconds": 132.763,
+  "finished": "2026-12-24T14:33:46.488207+00:00",
+  "runnerCleanupObjects": 0,
+  "remainingObjects": 0
+}

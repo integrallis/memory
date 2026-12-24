@@ -22,11 +22,19 @@ check restored log hashes, configuration and retrieval. The separate real-provid
 opt-in through `MEMORY_LIVE_S3_BUCKET`, `MEMORY_LIVE_S3_REGION` and, optionally,
 `MEMORY_LIVE_S3_ENDPOINT`.
 
+`S3FloorQualificationTest` adds the same complete scenario on SeaweedFS and an opt-in live provider:
+all restored vector files and floor logs match, an older generation answers independently,
+authenticated erasure progresses from PENDING to PURGED, every retained current object is scanned,
+and a final cold restore preserves the other subject. Each arm uses a fresh UUID prefix and verifies
+cleanup. [The retained qualification record](../benchmark-results/2026-12-23-live-floor/README.md)
+contains the successful SeaweedFS and Cloudflare R2 runs, reproduction commands and limitations.
+
 Run the container cases with Docker available:
 
 ```sh
 ./gradlew :memory-server:test \
   --tests '*SeaweedStorageContractTest' --tests '*S3FloorRestoreTest' \
+  --tests '*S3FloorQualificationTest.qualifiesSeaweedFloor' \
   -PreleasedArtifactsOnly=true --max-workers=2
 ```
 

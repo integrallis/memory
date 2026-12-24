@@ -49,4 +49,7 @@ the separate backend directory, and resumes writes across another restart.
 certificate against raw local and bucket bytes, and cold-restores the surviving subject.
 `S3FloorRestoreTest` exercises both shipping modes against SeaweedFS in CI; the
 [S3 test-service guide](s3-test-services.md) records its contract checks and limits. Qualification against a
-live provider account remains separate from these deterministic tests.
+live provider account remains separate from these deterministic tests. The
+[live floor qualification record](../benchmark-results/2026-12-23-live-floor/README.md) retains
+successful full and incremental server scenarios on Cloudflare R2, including byte comparison,
+historical queries, current-object purge scans, cold restore after purge and verified cleanup.
