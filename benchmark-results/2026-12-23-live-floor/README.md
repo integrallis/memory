@@ -12,6 +12,7 @@ exit status and independent cleanup check are in [raw/live-control.json](raw/liv
 The local command appears below with its test filter; local and live Gradle logs and JUnit XML
 are retained under `raw/`. Account, endpoint, bucket, credentials, workspace path and hostname
 were redacted and trailing line whitespace normalized; assertions and test counts were preserved.
+The repository `home_paths` scrubber also removes remaining home prefixes and account names.
 
 ## What ran
 

@@ -5,7 +5,7 @@
   <testcase name="[2] incremental = true" classname="com.integrallis.memory.server.S3FloorQualificationTest" time="14.061"/>
   <system-out><![CDATA[07:30:34.215 [Test worker] INFO org.testcontainers.DockerClientFactory -- Testcontainers version: 2.0.5
 07:30:34.851 [Test worker] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Loaded org.testcontainers.dockerclient.UnixSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
-07:30:35.530 [Test worker] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Found Docker environment with Environment variables, system properties and defaults. Resolved dockerHost=unix:///Users/briansam-bodden/.docker/run/docker.sock
+07:30:35.530 [Test worker] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Found Docker environment with Environment variables, system properties and defaults. Resolved dockerHost=unix:///Users/<user>/.docker/run/docker.sock
 07:30:35.535 [Test worker] INFO org.testcontainers.DockerClientFactory -- Docker host IP address is localhost
 07:30:35.562 [Test worker] INFO org.testcontainers.DockerClientFactory -- Connected to docker:
   Server Version: 29.6.1
@@ -13,7 +13,7 @@
   Operating System: Docker Desktop
   Total Memory: 7935 MB
   Labels:
-    com.docker.desktop.address=unix:///Users/briansam-bodden/Library/Containers/com.docker.docker/Data/docker-cli.sock
+    com.docker.desktop.address=unix:///Users/<user>/Library/Containers/com.docker.docker/Data/docker-cli.sock
 07:30:35.580 [Test worker] INFO org.testcontainers.images.PullPolicy -- Image pull policy will be performed by: DefaultPullPolicy()
 07:30:35.583 [Test worker] INFO org.testcontainers.utility.ImageNameSubstitutor -- Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
 07:30:35.959 [Test worker] INFO tc.testcontainers/ryuk:0.14.0 -- Creating container for image: testcontainers/ryuk:0.14.0
@@ -37,7 +37,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:30:44.598-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:30:44.598-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:30:44.600-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:30:47.493-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:30:47.524-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -101,7 +101,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:30:51.552-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:30:51.552-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:30:51.552-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:30:52.207-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:30:52.208-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -172,7 +172,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:30:53.606-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:30:53.606-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:30:53.607-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:30:54.087-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:30:54.088-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -238,7 +238,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:30:54.822-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:30:54.822-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:30:54.822-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:30:55.341-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:30:55.342-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -304,7 +304,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:30:58.572-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:30:58.572-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:30:58.572-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:30:58.918-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:30:58.919-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -379,7 +379,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:31:05.079-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:31:05.079-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:31:05.079-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:31:05.410-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:31:05.411-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -443,7 +443,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:31:06.926-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:31:06.926-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:31:06.927-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:31:07.315-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:31:07.317-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -514,7 +514,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:31:08.394-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:31:08.394-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:31:08.395-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:31:08.623-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:31:08.624-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -580,7 +580,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:31:09.256-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:31:09.256-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:31:09.256-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:31:09.574-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:31:09.575-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -646,7 +646,7 @@
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-12-24T07:31:12.913-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by briansam-bodden in <workspace>/projects/memory-61-live-floor/memory-server)
+2026-12-24T07:31:12.913-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : Starting GradleWorkerMain using Java 25.0.3 with PID 70143 (started by <user> in <workspace>/projects/memory-61-live-floor/memory-server)
 2026-12-24T07:31:12.914-07:00  INFO 70143 --- [memory-server] [    Test worker] w.o.g.p.i.worker.GradleWorkerMain        : The following 1 profile is active: "test"
 2026-12-24T07:31:13.203-07:00  INFO 70143 --- [memory-server] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
 2026-12-24T07:31:13.204-07:00  INFO 70143 --- [memory-server] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]

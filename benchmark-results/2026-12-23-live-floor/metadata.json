@@ -17,5 +17,5 @@
   "seaweedImage": "chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef",
   "embedder": "deterministic in-process test embedder; no model inference",
   "qualification": "functional conformance only; single-run restore observations, no performance claim",
-  "sanitization": "Provider account, endpoint, bucket, credentials, local workspace and hostname redacted from raw logs/XML; assertions and counts unchanged. Trailing line whitespace normalized."
+  "sanitization": "Provider account, endpoint, bucket, credentials, local workspace and hostname redacted from raw logs/XML; assertions and counts unchanged. Trailing line whitespace normalized. Repository home_paths scrubber removes remaining home prefixes and account names."
 }
