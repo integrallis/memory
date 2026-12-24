@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 PORTAL = "https://central.sonatype.com/api/v1/publisher"
 CENTRAL = "https://repo1.maven.org/maven2/"
-SUFFIXES = (".pom", ".jar", "-sources.jar", "-javadoc.jar")
+SUFFIXES = (".pom", ".jar", "-sources.jar", "-javadoc.jar", ".module")
 
 
 def staged_artifacts(manifest, staging):
@@ -44,18 +44,41 @@ def staged_artifacts(manifest, staging):
             dep_version = dependency.findtext("m:version", default="", namespaces=ns)
             if "SNAPSHOT" in dep_version.upper():
                 raise ValueError(f"snapshot dependency in {name}")
+        metadata = json.loads((Path(staging) / directory / (name + "-" + version + ".module")).read_text())
+        if tuple(metadata.get("component", {}).get(k) for k in ("group", "module", "version")) != (group, name, version):
+            raise ValueError(f"Gradle metadata coordinate mismatch: {name}")
+        for variant in metadata.get("variants", []):
+            for artifact in variant.get("files", []):
+                filename = artifact.get("url", "")
+                if not filename.startswith(name + "-" + version) or Path(filename).name != filename or not filename.endswith(".jar"):
+                    raise ValueError(f"unexpected artifact reference in Gradle metadata: {name}")
+                path = Path(staging) / directory / filename
+                if not path.is_file() or path.stat().st_size == 0:
+                    raise ValueError(f"Gradle metadata references missing or empty artifact: {filename}")
+            for dependency in variant.get("dependencies", []):
+                if "SNAPSHOT" in json.dumps(dependency.get("version", {})).upper():
+                    raise ValueError(f"snapshot dependency in Gradle metadata: {name}")
+        for path in sorted((Path(staging) / directory).glob("*.jar")):
+            relative = path.relative_to(staging).as_posix()
+            if not path.name.startswith(name + "-" + version) or path.stat().st_size == 0:
+                raise ValueError(f"unexpected or empty staged artifact: {relative}")
+            if relative not in {item[0] for item in files}:
+                files.append((relative, path))
     actual = {p.parent.relative_to(staging) for p in Path(staging).rglob("*.pom")}
     if actual != expected:
         raise ValueError("staging contains missing, extra or stale publication versions")
+    payloads = {p.relative_to(staging).as_posix() for p in Path(staging).rglob("*") if p.is_file() and p.suffix in {".jar", ".pom", ".module"}}
+    if payloads != {relative for relative, _ in files}:
+        raise ValueError("staging contains an artifact outside the publication manifest")
     return files
 
 
-def read_url(url, token=None):
+def read_url(url, token=None, timeout=60):
     headers = {"User-Agent": "integrallis-memory-release"}
     if token:
         headers["Authorization"] = "Bearer " + token
     request = urllib.request.Request(url, headers=headers, method="POST" if token else "GET")
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
 
 
@@ -89,6 +112,31 @@ def verify_central(files, read=read_url):
     return observations
 
 
+def await_central(files, read=read_url, clock=time.monotonic, sleep=time.sleep, budget=600):
+    """One synchronization budget covers successful reads as well as retryable responses."""
+    deadline = clock() + budget
+
+    def remaining():
+        seconds = deadline - clock()
+        if seconds <= 0:
+            raise ValueError("Central artifact synchronization exceeded its deadline")
+        return seconds
+
+    def bounded_read(url):
+        body = read(url, timeout=min(60, remaining()))
+        remaining()
+        return body
+
+    while True:
+        try:
+            return verify_central(files, bounded_read)
+        except urllib.error.HTTPError as error:
+            error.close()
+            if error.code not in {404, 429, 500, 502, 503, 504}:
+                raise ValueError(f"Central artifact verification failed (HTTP {error.code})") from None
+            sleep(min(10, remaining()))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", default="build/release-publications.json")
@@ -97,7 +145,7 @@ def main():
     parser.add_argument("--output", default="build/central-verification.json")
     args = parser.parse_args()
     files = staged_artifacts(args.manifest, args.staging)
-    print(f"Verified {len(files)} staged artifacts across {len(files) // len(SUFFIXES)} publications")
+    print(f"Verified {len(files)} staged artifacts across {len(json.loads(Path(args.manifest).read_text()))} publications")
     if not args.central:
         return
     username, password = (os.environ.get(k) for k in ("MAVENCENTRAL_USERNAME", "MAVENCENTRAL_PASSWORD"))
@@ -110,15 +158,7 @@ def main():
     token = base64.b64encode(f"{username}:{password}".encode()).decode()
     await_published(ids[0], token)
     # Repository synchronization can lag PUBLISHED. One bounded budget covers the entire set.
-    deadline = time.monotonic() + 600
-    while True:
-        try:
-            observations = verify_central(files)
-            break
-        except urllib.error.HTTPError as error:
-            if error.code not in {404, 429, 500, 502, 503, 504} or time.monotonic() >= deadline:
-                raise ValueError(f"Central artifact verification failed (HTTP {error.code})") from None
-            time.sleep(10)
+    observations = await_central(files)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"deploymentId": ids[0], "state": "PUBLISHED", "artifacts": observations}, indent=2) + "\n")

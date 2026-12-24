@@ -63,9 +63,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build and check the release candidate
-        env:
-          VERSION: ${{ steps.artifact.outputs.version }}
-        run: ./gradlew build check javadoc -Pversion="$VERSION" -PreleasedArtifactsOnly=true --max-workers=4 --no-daemon
+        # README coordinates are checked against the committed version. A dry-run override
+        # applies only to staging; a real release already requires tag == committed version.
+        run: ./gradlew build check javadoc -PreleasedArtifactsOnly=true --max-workers=4 --no-daemon
 
       - name: Stage every allowlisted publication locally
         env:

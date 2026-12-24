@@ -56,8 +56,9 @@ For a local unsigned staging check, no credentials are needed:
 python3 tools/release/verify_publication.py
 ```
 
-This verifies every allowlisted module's POM, main JAR, sources and javadoc, their declared
-coordinates and the absence of stale staged versions. It does not establish a signed bundle or
+This verifies every allowlisted module's POM, main JAR, sources, javadoc, Gradle metadata and
+additional JARs (including test fixtures), their declared coordinates, metadata file references
+and the absence of stale staged versions. It does not establish a signed bundle or
 publication. CI runs this staging check as well as the release helper regression tests.
 
 Dispatch a signed dry run on the candidate branch, using the intended release version:
@@ -65,6 +66,9 @@ Dispatch a signed dry run on the candidate branch, using the intended release ve
 ```bash
 gh workflow run release.yml --ref <candidate-branch> -f dry_run=true -f version=<release-version>
 ```
+
+The build checks the committed version, including README coordinates. The dry-run version
+override applies to staging only. A real release requires the committed version to match its tag.
 
 After its checks pass, merge the reviewed candidate and verify main's checks. Set the final
 non-snapshot version and changelog through the reviewed release PR before creating its tag:
@@ -87,8 +91,8 @@ refuses snapshots, mismatches and live version overrides. Do not retag or reuse 
 3. clears the generated staging directory, stages every allowlisted publication and verifies it
 4. asks JReleaser to sign and deploy one bundle through the Publisher Portal
 5. requires the recorded deployment ID to reach `PUBLISHED`; `VALIDATED` alone is insufficient
-6. checks every module's POM, main JAR, sources and javadoc against the staged bytes and requires
-   their armored signature files to be present on Central
+6. checks every module's POM, JARs and Gradle metadata against the staged bytes and requires their
+   armored signature files to be present on Central
 
 The workflow retains the publication manifest, Central verification receipt and JReleaser
 deployment artifacts. The signature-presence check is separate from cryptographic signature
