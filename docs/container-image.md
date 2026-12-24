@@ -7,9 +7,10 @@ defaults to a local ModelJars model when it is switched on (#201), so the image 
 runs every stage with no API key in its environment. A hosted model is used only when a stage's
 model setting names one with its provider prefix (`openai:<id>`).
 
-The image is built on pull requests by CI and is not published yet. Publishing it beside the
-Central release is the release owner's decision (#49), and nothing in this repository pushes it or
-logs in to a registry.
+Both PR CI and `container.yml` use the same builder and runtime tests. The container workflow
+pushes the already tested image to `ghcr.io/integrallis/memory/memory-server` on main, release
+tags and manual dispatch; PRs never log in or push. A tagged Memory release and release demo
+remain tracked in #49 and #86. The image is currently built for the runner's host platform only.
 
 ## Build
 
@@ -45,6 +46,19 @@ running server report the same commit.
 - **Jib** would add a Gradle plugin to the build for one module, and Jib builds the image itself
   rather than through Docker. A Dockerfile needs no new build dependency, and a reviewer can read
   everything the image contains in one file.
+
+### Compose
+
+After building the local image, run `docker compose up`. The root Compose profile selects
+`memory-server:local`, binds only `127.0.0.1:8080`, and sets `MEMORY_DATA_DIR=/var/lib/memory`
+with a named data volume, plus a separate model-cache volume. It uses the same built image and
+does not rebuild another Dockerfile. Set `MEMORY_IMAGE=ghcr.io/integrallis/memory/memory-server:<version>`
+to select a published tag. The token then lives at `/var/lib/memory/token`.
+
+`python3 memory-server/docker/compose-smoke.py` verifies this exact profile in an isolated
+Compose project: authenticated store, container replacement, unchanged token, and recall of
+the stored text. It removes only its project containers/data and keeps the external model cache.
+The test requires Docker Compose with [`!override` support](https://docs.docker.com/reference/compose-file/merge/#replace-value).
 
 ## Base image and licences
 
@@ -229,3 +243,7 @@ container:
 The weights are cached in the named volume `memory-server-smoke-modeljars`, so only the first run
 downloads them. CI's `container-image` job runs the build script and the smoke test on every pull
 request.
+
+The publishing workflow runs both smoke tests before registry access, then tags and pushes the
+same local image without rebuilding. Its retained image identity records the image ID, build
+revision and pushed registry digests.

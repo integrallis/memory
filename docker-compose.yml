@@ -9,6 +9,7 @@
 # Compose stack for the memory server (#86).
 #
 # Usage:
+#   memory-server/docker/build-image.sh
 #   docker compose up
 #
 # The server starts on port 8080 with the zero-hosted-call default:
@@ -19,39 +20,32 @@
 
 services:
   memory:
-    build:
-      context: .
-      args:
-        VERSION: "${VERSION:-0.0.1-SNAPSHOT}"
-    image: ghcr.io/integrallis/memory-server:${VERSION:-latest}
-    container_name: memory-server
+    # Build locally with build-image.sh, or select a qualified registry tag via MEMORY_IMAGE.
+    image: ${MEMORY_IMAGE:-memory-server:local}
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       # Listening address inside the container (always 0.0.0.0).
       MEMORY_BIND: "0.0.0.0"
 
       # Data directory inside the container.
-      MEMORY_SERVER_DATA_DIR: "/var/lib/memory/data"
+      MEMORY_DATA_DIR: "/var/lib/memory"
 
       # Zero-hosted-call defaults.
-      MEMORY_SERVER_EMBEDDER: "gemma"
-      MEMORY_SERVER_FACTS_ENABLED: "false"
-      MEMORY_SERVER_RERANK_ENABLED: "false"
-      MEMORY_SERVER_SUMMARIZER_ENABLED: "false"
+      MEMORY_EMBEDDER: "gemma"
+      MEMORY_FACTS: "false"
+      MEMORY_RERANK: "false"
+      MEMORY_SUMMARIZER: "false"
 
       # API token: generate with `openssl rand -hex 32` or leave unset to
       # auto-generate in the data directory (see README).
       # MEMORY_TOKEN: ""
     volumes:
-      - memory-data:/var/lib/memory/data
-    healthcheck:
-      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:8080/actuator/health/readiness"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 60s
+      - memory-data:/var/lib/memory
+      - memory-modeljars:/var/cache/modeljars
+    # Readiness is probed externally by HTTP status; the JRE image has no curl binary.
 
 volumes:
   memory-data:
+  memory-modeljars:

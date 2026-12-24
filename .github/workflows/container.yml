@@ -28,11 +28,10 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
-      attestations: write
-      id-token: write
     steps:
       - name: checkout
         uses: actions/checkout@v4
@@ -46,15 +45,17 @@ jobs:
       - name: setup-gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: build-boot-jar
-        run: ./gradlew :memory-server:bootJar
-
       - name: Resolve the artifact version
         id: artifact
         run: python3 tools/release/release_version.py --container
 
-      - name: set-up-docker-buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Build the release image with the shared builder
+        run: memory-server/docker/build-image.sh memory-server:publish
+
+      - name: Qualify the exact image before registry access
+        run: |
+          memory-server/docker/smoke-test.sh memory-server:publish
+          python3 memory-server/docker/compose-smoke.py memory-server:publish
 
       - name: log-in-to-registry
         if: github.event_name != 'pull_request'
@@ -74,18 +75,27 @@ jobs:
             type=sha,prefix=,suffix=,format=short
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
-      - name: build-and-push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          build-args: |
-            VERSION=${{ steps.artifact.outputs.version }}
+      - name: Push the already qualified image without rebuilding
+        if: github.event_name != 'pull_request'
+        env:
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          test -n "$IMAGE_TAGS"
+          while IFS= read -r tag; do
+            test -n "$tag"
+            docker tag memory-server:publish "$tag"
+            docker push "$tag"
+          done <<< "$IMAGE_TAGS"
 
-      # Smoke test is disabled in CI because model weight download (required for any
-      # embedder, even minilm) exceeds reasonable CI time and may fail transiently.
-      # Local verification: docker compose up, wait for /actuator/health/readiness.
+      - name: Record the qualified image identity
+        if: success()
+        run: docker image inspect memory-server:publish --format '{{json .}}' > container-image.json
+
+      - name: Retain image identity
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: container-image-identity
+          path: container-image.json
+          retention-days: 30

@@ -138,8 +138,9 @@ open for the qualified release image, demo and measurements.
 ### Build locally
 
 ```bash
-./gradlew :memory-server:bootJar
-docker build -t memory-server:latest --build-arg VERSION=0.0.1-SNAPSHOT .
+memory-server/docker/build-image.sh
+memory-server/docker/smoke-test.sh
+python3 memory-server/docker/compose-smoke.py
 ```
 
 ### Run with compose
@@ -148,7 +149,10 @@ docker build -t memory-server:latest --build-arg VERSION=0.0.1-SNAPSHOT .
 docker compose up
 ```
 
-The compose file binds port `8080` and mounts a volume for the data directory.
+Compose runs the already built `memory-server:local` image, binds `127.0.0.1:8080`, and mounts
+separate volumes for persistent data and model weights. To use a published image, set
+`MEMORY_IMAGE=ghcr.io/integrallis/memory/memory-server:<qualified-version>` before `docker compose up`.
+The registry tag must be qualified on its target platform first.
 
 ### Environment variables (documented from MemoryServerConfig)
 
@@ -156,11 +160,11 @@ The compose file binds port `8080` and mounts a volume for the data directory.
 |----------|----------|---------|---------|
 | `MEMORY_BIND` | `memory.server.bind` | `0.0.0.0` (in container) | Listen address |
 | `MEMORY_TOKEN` | `memory.server.token` | auto-generated | API bearer token |
-| `MEMORY_SERVER_DATA_DIR` | `memory.server.data-dir` | `/var/lib/memory/data` | Persistent storage |
-| `MEMORY_SERVER_EMBEDDER` | `memory.server.embedder` | `gemma` | Embedder tier (`gemma`, `minilm`) |
-| `MEMORY_SERVER_FACTS_ENABLED` | `memory.server.facts.enabled` | `false` | Fact extraction |
-| `MEMORY_SERVER_RERANK_ENABLED` | `memory.server.rerank.enabled` | `false` | Reranker stage |
-| `MEMORY_SERVER_SUMMARIZER_ENABLED` | `memory.server.summarizer.enabled` | `false` | Summarizer stage |
+| `MEMORY_DATA_DIR` | `memory.server.data-dir` | `/var/lib/memory` | Persistent storage |
+| `MEMORY_EMBEDDER` | `memory.server.embedder` | `gemma` | Embedder tier (`gemma`, `minilm`) |
+| `MEMORY_FACTS` | `memory.server.facts.enabled` | `false` | Fact extraction |
+| `MEMORY_RERANK` | `memory.server.rerank.enabled` | `false` | Reranker stage |
+| `MEMORY_SUMMARIZER` | `memory.server.summarizer.enabled` | `false` | Summarizer stage |
 | `MEMORY_SERVER_ERASURE_ENABLED` | `memory.server.erasure.enabled` | `false` | Erasure endpoint |
 | `MEMORY_SERVER_ERASURE_SHARED_SECRET` | `memory.server.erasure.shared-secret` | *(none)* | Erasure credential |
 
@@ -182,21 +186,20 @@ Returns `200` when the readiness health checks pass. This is the probe path for 
 
 ### Image properties
 
-- The root Dockerfile currently uses `eclipse-temurin:25-jre` without a digest pin and user
-  `memory` with UID `10000`. Its JVM options are declared in that Dockerfile.
-- CI's runtime smoke job uses a different Dockerfile, `memory-server/docker/Dockerfile`, with a
-  pinned base, UID `10001`, the Vector API/native-access flags and a persistent model-cache mount.
-  Run `memory-server/docker/build-image.sh` followed by `memory-server/docker/smoke-test.sh` for
-  this tested image. Do not treat that smoke result as proof of the separate root image's behavior.
+- Local development, PR CI and registry publication use `memory-server/docker/build-image.sh`
+  and its single Dockerfile: pinned Temurin base, UID `10001`, required Vector API/native-access
+  flags, and model-cache volume. The obsolete root Dockerfile has been removed.
+- The publishing workflow runs the same runtime smoke plus the Compose recreation test before
+  registry access. It tags and pushes that exact local image without rebuilding it and retains
+  its image ID, revision label and registry digests as an artifact.
 - Model weights are downloaded on first use. Image size and cold-start measurements are still
   outstanding; no size or latency estimate here is release evidence.
 
 ### Failure modes
 
-- The release workflow still needs the root/container image and the fully smoke-tested image
-  paths reconciled (#86). The root image lacks the explicit JVM flags used by the smoke-tested one.
-- The compose image name differs from the container workflow's registry path. Compose builds
-  locally today; qualify the intended registry image and update that path before a release demo.
+- A failed runtime smoke or Compose persistence check prevents registry login and push.
+- Compose requires a built local image or an explicitly selected published image; it does not
+  silently rebuild a different Dockerfile. Use `MEMORY_DATA_DIR`, not `MEMORY_SERVER_DATA_DIR`.
 - Native support and startup must be checked on each target platform; a working library build
   or a cross-platform base manifest is not a container runtime qualification.
 
