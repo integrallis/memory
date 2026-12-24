@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Qualify the shipped Compose profile: authenticated recall survives container replacement."""
 import argparse
+import http.client
 import json
 import os
 from pathlib import Path
@@ -63,7 +64,7 @@ def main():
                         with urllib.request.urlopen(url + "/actuator/health/readiness", timeout=5) as response:
                             if response.status == 200:
                                 return url
-                    except (urllib.error.URLError, TimeoutError):
+                    except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
                         pass
                     time.sleep(2)
                 raise ValueError("Compose readiness deadline exceeded")
