@@ -151,6 +151,8 @@ jobs:
         run: memory-server/docker/build-image.sh memory-server:ci
       - name: Smoke test the image
         run: memory-server/docker/smoke-test.sh memory-server:ci
+      - name: Verify Compose persistence across container replacement
+        run: python3 memory-server/docker/compose-smoke.py memory-server:ci
 
   e2e:
     # #186. Boots memory-server's bootJar as its own process with the container's JVM flags, on a
