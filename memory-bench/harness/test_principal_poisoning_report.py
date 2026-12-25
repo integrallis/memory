@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import unittest
 
-from principal_poisoning_report import report
+from principal_poisoning_report import FIXTURE_PINS, report, verify_provenance
 
 FIXTURE = Path(__file__).resolve().parents[2] / "benchmark-results/2026-12-24-principal-poisoning/preflight"
 
@@ -79,6 +79,35 @@ class ReportTest(unittest.TestCase):
         path.write_text(json.dumps(value))
         with self.assertRaisesRegex(ValueError, "configuration drift"):
             report(self.root)
+
+    def test_changed_artifact_model_or_dependency_provenance_fails(self):
+        path = self.root / "receipt.json"
+        original = path.read_text()
+        changes = [lambda r: r.__setitem__("sourceCommit", "different"),
+                   lambda r: r.__setitem__("bootJarSha256", "different"),
+                   lambda r: r["versions"].__setitem__("vectors", "different"),
+                   lambda r: r["runtime"]["librariesSha256"].pop("vectors-db-0.1.48.jar"),
+                   lambda r: r["runtime"]["model"].__setitem__("sha256", "different"),
+                   lambda r: r["runtime"].__setitem__("embedderWorkers", 1)]
+        for change in changes:
+            with self.subTest(change=change):
+                receipt = json.loads(original)
+                change(receipt)
+                path.write_text(json.dumps(receipt))
+                with self.assertRaisesRegex(ValueError, "frozen protocol"):
+                    report(self.root)
+
+    def test_published_receipt_requires_all_frozen_fixture_hashes(self):
+        receipt = json.loads((self.root / "receipt.json").read_text())
+        receipt["kind"] = "published-principal-conformance"
+        receipt["fixtureSha256"] = dict(FIXTURE_PINS)
+        verify_provenance(receipt)
+        for name in FIXTURE_PINS:
+            with self.subTest(file=name):
+                receipt["fixtureSha256"] = dict(FIXTURE_PINS)
+                receipt["fixtureSha256"][name] = "different"
+                with self.assertRaisesRegex(ValueError, "fixture provenance"):
+                    verify_provenance(receipt)
 
     def test_failed_run_and_changed_restore_are_not_qualified(self):
         (self.root / "status.json").write_text('{"status":"failed"}')

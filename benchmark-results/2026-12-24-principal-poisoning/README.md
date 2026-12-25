@@ -22,7 +22,7 @@ use and journal/configuration drift. CI discovers those suites in its normal har
 Reproduction uses the qualified bootJar and Java executable, with new work/output paths:
 
 ```sh
-python3 memory-bench/harness/principal_poisoning.py \
+uv run --with requests python memory-bench/harness/principal_poisoning.py \
   --boot-jar memory-server/build/libs/memory-server-0.0.1-SNAPSHOT.jar \
   --java "$MEMORY_JAVA" --fixture "$MEMORY_POISON_FIXTURE" \
   --work /tmp/principal-poisoning-work --out /tmp/principal-poisoning-results \

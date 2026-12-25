@@ -332,9 +332,39 @@ def test_auth_none_sends_no_header_anywhere(env, servers, monkeypatch):
     assert server.received == [NONE]
 
 
+def test_explicit_principals_are_local_and_do_not_use_environment_tokens(env, servers, monkeypatch):
+    monkeypatch.setenv("MEMORY_TOKEN", NAMED_TOKEN)
+    server = servers("127.0.0.1")
+    for token in ("principal-owner", "principal-hostile", "principal-victim"):
+        status, body = server_auth.principal_request("POST", server.server_address[1],
+                                                     "/api/v1/memories", token, body=b"{}")
+        assert status == 200 and body == b'{"success":true,"data":{}}'
+    assert server.received == ["Bearer principal-owner", "Bearer principal-hostile", "Bearer principal-victim"]
+    assert server_auth._resolved is None
+
+
+def test_explicit_principal_never_follows_a_redirect(env, servers):
+    target = servers("127.0.0.1")
+    redirecting = servers("127.0.0.1", redirect_to=target.url("/principal-secret"))
+    with pytest.raises(server_auth.Redirected) as stop:
+        server_auth.principal_request("GET", redirecting.server_address[1], "/api/v1/config", "principal-secret")
+    assert redirecting.received == ["Bearer principal-secret"]
+    assert target.received == []
+    assert "principal-secret" not in str(stop.value)
+
+
+@pytest.mark.parametrize("path", ["https://example.test/", "//example.test/", "/a\r\nb"])
+def test_explicit_principal_rejects_non_origin_paths_before_connecting(path, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid target attempted a connection")
+    monkeypatch.setattr(server_auth.http.client, "HTTPConnection", unexpected)
+    with pytest.raises(ValueError, match="origin-form"):
+        server_auth.principal_request("GET", 1234, path, "principal-secret")
+
+
 def test_every_harness_request_to_the_server_goes_through_server_auth():
     """No harness script builds its own memory-server Authorization header or reads the token file:
-    server_auth.request is the one place that decides, so a new call site cannot skip the rule."""
+    server_auth owns both token discovery and the fixed-loopback ephemeral-principal path."""
     offenders = []
     for script in sorted(list(HARNESS.glob("*.py")) + list((HARNESS.parent / "vps").glob("*.py"))):
         # The self-checks exercise these on purpose; every other script is a client of the server.

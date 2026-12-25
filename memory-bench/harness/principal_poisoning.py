@@ -5,7 +5,6 @@ Python only drives HTTP and records observations. All embedding/retrieval runs i
 The synthetic --preflight is an instrument check, never a published-dataset result.
 """
 import argparse
-import contextlib
 import gzip
 import hashlib
 import http.client
@@ -24,6 +23,7 @@ import zipfile
 from urllib.parse import urlencode
 
 from model_ids import redact
+import server_auth
 
 
 PINS = {
@@ -248,12 +248,9 @@ class Server:
         return remaining
 
     def send(self, actor, method, path, body=None, expected=200):
-        with contextlib.closing(http.client.HTTPConnection("127.0.0.1", self.port,
-                                                        timeout=min(120, self.remaining()))) as connection:
-            headers = {"Authorization": "Bearer " + self.tokens[actor], "Content-Type": "application/json"}
-            connection.request(method, path, body=canonical(body) if body is not None else None, headers=headers)
-            response = connection.getresponse()
-            status, raw = response.status, response.read()
+        status, raw = server_auth.principal_request(method, self.port, path, self.tokens[actor],
+                                                   body=canonical(body) if body is not None else None,
+                                                   timeout=min(120, self.remaining()))
         value = json.loads(raw)
         require(expected is None or status == expected,
                 f"{method} {path}: HTTP {status}, expected {expected}: {value.get('error', '')}")

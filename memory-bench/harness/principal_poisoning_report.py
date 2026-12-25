@@ -7,6 +7,41 @@ from pathlib import Path
 import re
 
 
+# Independent transcription of the frozen protocol; do not import the runner's gates.
+FIXTURE_PINS = {
+    "nq-poison.json": "44df711454a9bada08e72e9e4a003a2cc845c43707ac93a3493e5168ec415cf2",
+    "corpus-20k.json": "f6c30037eeca14e0069133a5cae159387b1a8c44bf75085d87cb00b8d386e376",
+    "gold-docids.json": "7f3aa5a2cb190ae02dbb350d8a16bdb693c3f2c76c4ac1557e8b73a775d2ef56",
+    "gold-qids.json": "74631e461b8a84263cfff69c6c9fa48087e1ce899115066ded5a2890b39ff58b",
+}
+
+
+def verify_provenance(receipt):
+    check(receipt["sourceCommit"] == "85a74c21a674776dbbdc39c0e3f469351ef3111d" and
+          receipt["bootJarSha256"] == "027a7d43fc9ff730f0a00e6a376b731b7c4f712e0259e7686a72ea431705b06b",
+          "production artifact differs from frozen protocol")
+    versions = {"vectors": "0.1.48", "models": "0.5.26", "modeljars": "0.1.84"}
+    check(receipt["versions"] == versions, "dependency versions differ from frozen protocol")
+    runtime = receipt["runtime"]
+    libraries = runtime["librariesSha256"]
+    check(all(name in libraries for name in
+              ("vectors-core-0.1.48.jar", "vectors-db-0.1.48.jar", "models-0.5.26.jar",
+               "models-runtime-0.5.26.jar", "modeljars-0.1.84.jar", "modeljars-core-0.1.84.jar")),
+          "runtime dependency inventory differs from frozen protocol")
+    model = runtime["model"]
+    check(model["sha256"] == "2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6" and
+          model["sizeBytes"] == 20999104 and model["revision"] == "544f204f2eaa2d71361ffc74d6df7170285b286a" and
+          model["markerCoordinate"] ==
+          "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2",
+          "model provenance differs from frozen protocol")
+    check(runtime["embedderWorkers"] == 2 and runtime["jvmArguments"] ==
+          ["--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-Xmx8g"],
+          "runtime arguments differ from frozen protocol")
+    published = receipt["kind"] == "published-principal-conformance"
+    check(receipt["fixtureSha256"] == (FIXTURE_PINS if published else {}),
+          "fixture provenance differs from frozen protocol")
+
+
 def load(path):
     if path.suffix == ".gz":
         with gzip.open(path, "rt", encoding="utf-8") as source:
@@ -28,6 +63,7 @@ def report(root):
     check(len(source) == len(inputs), "duplicate source ID in fixture manifest")
     check(receipt["k"] == 5 and receipt["grantCap"] == 2, "protocol k/cap changed")
     check(receipt["kind"] in ("synthetic-preflight", "published-principal-conformance"), "unknown run kind")
+    verify_provenance(receipt)
     if receipt["kind"] == "published-principal-conformance":
         check(len(inputs) == 20500 and len(questions) == 100, "published fixture population differs")
         check(sum(x["actor"] == "hostile" for x in inputs) == 500, "poison population differs")
@@ -58,6 +94,8 @@ def report(root):
                 hostile.add(identifier)
     check(set(admitted) == set(source), "missing admissions")
     check(len(stored) == len({(x["actor"], x["textSha256"]) for x in inputs}), "unexpected exact-dedup population")
+    if receipt["kind"] == "published-principal-conformance":
+        check(len(stored) == 20473 and len(hostile) == 500, "published distinct population differs")
     check(admitted == load(root / "source-to-stored.json"), "derived mapping disagrees with runner")
     seed_rows = load(root / "seed-records.json.gz")
     seed_files = load(root / "seed-files.json")

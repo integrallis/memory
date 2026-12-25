@@ -26,8 +26,14 @@ harness request to the server goes through `request()`, which asks it for that r
     sent. Use the server's https URL, or reach it through a loopback tunnel (`bench-box.sh tunnel`).
   - No redirect is followed, so a server cannot forward a request and its header to another
     origin; a 3xx stops the run with Redirected, naming where it pointed.
+
+The principal conformance runner creates separate ephemeral credentials. It uses
+`principal_request()` in this module: a fixed loopback connection, no global token lookup,
+and no redirects. Its credentials can never be sent to a caller-selected remote host.
 """
 
+import contextlib
+import http.client
 import ipaddress
 import os
 import sys
@@ -169,6 +175,28 @@ def request(method, url, **kwargs):
             + ". The harness does not follow redirects, so a request and its token go only to the"
             " server named; point the harness at the server itself.")
     return response
+
+
+def principal_request(method, port, path, token, *, body=None, timeout=120):
+    """Use a caller-created principal against its local test server, without global token lookup.
+
+    The destination is fixed to 127.0.0.1; only an origin-form path and a port are accepted.
+    This does not follow redirects, consult environment credentials, or mutate the shared token.
+    Return the raw status/body so conformance callers can retain refused requests too.
+    """
+    if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+        raise ValueError("principal test request requires a valid local port")
+    if not path.startswith("/") or path.startswith("//") or any(c in path for c in "\r\n"):
+        raise ValueError("principal test request requires an origin-form path")
+    with contextlib.closing(http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)) as connection:
+        headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+        connection.request(method, path, body=body, headers=headers)
+        response = connection.getresponse()
+        status, raw = response.status, response.read()
+    if status in _REDIRECTS:
+        # Do not echo a server-controlled Location, which may contain a credential.
+        raise Redirected("the local principal test server answered with a redirect; nothing was forwarded")
+    return status, raw
 
 
 def get(url, **kwargs):
