@@ -1,0 +1,94 @@
+{
+  "published": {
+    "cells": 16,
+    "orderedIdParity": true,
+    "queryArmRows": 4096,
+    "rankedHits": 40960
+  },
+  "structural": [
+    {
+      "generationReduction": 0.96875,
+      "incremental": false,
+      "n": 1024,
+      "operation": "append",
+      "payloadReduction": 0.9682838017713613
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": false,
+      "n": 1024,
+      "operation": "delete",
+      "payloadReduction": 0.96875
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": false,
+      "n": 1024,
+      "operation": "replace",
+      "payloadReduction": 0.9682852629498803
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": true,
+      "n": 1024,
+      "operation": "append",
+      "payloadReduction": 0.9682838017713613
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": true,
+      "n": 1024,
+      "operation": "delete",
+      "payloadReduction": 0.96875
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": true,
+      "n": 1024,
+      "operation": "replace",
+      "payloadReduction": 0.9682852629498803
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": false,
+      "n": 4096,
+      "operation": "append",
+      "payloadReduction": 0.9686321755647163
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": false,
+      "n": 4096,
+      "operation": "delete",
+      "payloadReduction": 0.96875
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": false,
+      "n": 4096,
+      "operation": "replace",
+      "payloadReduction": 0.9686325486545206
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": true,
+      "n": 4096,
+      "operation": "append",
+      "payloadReduction": 0.9686321755647163
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": true,
+      "n": 4096,
+      "operation": "delete",
+      "payloadReduction": 0.96875
+    },
+    {
+      "generationReduction": 0.96875,
+      "incremental": true,
+      "n": 4096,
+      "operation": "replace",
+      "payloadReduction": 0.9686325486545206
+    }
+  ]
+}
