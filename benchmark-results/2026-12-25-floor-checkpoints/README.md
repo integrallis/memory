@@ -39,6 +39,12 @@ replay on disabling grouping before the corresponding fixes. The fixed candidate
 20 focused checkpoint cases, four SeaweedFS restore combinations, three HTTP erasure cases,
 and the real-server scenario with two local-data wipes. The opt-in live-provider test was not run.
 
+The post-measurement audit retained the public default openers and restricted surviving-WAL
+recovery to Memory-managed or shipped indexes. A regression first demonstrated that wrapping a
+caller-supplied collection otherwise adopted that WAL unexpectedly. The final audit suite also
+covers failed reopen and final-shutdown publication in both shipping formats. These compatibility
+and failure-path checks do not change the frozen grouped measurement paths or their recorded source.
+
 This is a batching option. It does not implement an immutable local append/replacement format
 in Vectors #232 or establish the remaining object-store latency acceptance for Memory #339.
 Those issues remain open.

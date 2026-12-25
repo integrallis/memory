@@ -265,7 +265,8 @@ public final class VectorCollectionIndex implements VectorIndex {
     }
     // A restart may turn grouping off while a durable WAL from the previous process remains.
     // Recover that tail before returning to per-write generation commits.
-    if (root != null && (writeLog || Files.exists(root.resolve(WriteLog.FILE)))) {
+    if (root != null
+        && (writeLog || (shipping != null && Files.exists(root.resolve(WriteLog.FILE))))) {
       WriteLog.Opened opening;
       try {
         opening = WriteLog.open(root, dimension);

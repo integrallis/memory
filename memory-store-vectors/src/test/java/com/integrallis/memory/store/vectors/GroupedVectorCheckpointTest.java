@@ -338,6 +338,43 @@ class GroupedVectorCheckpointTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
+  void failedFinalCheckpointCannotPublishAFloorWithAnIncompleteVectorTail(boolean incremental)
+      throws Exception {
+    var backend = new HeapStorageBackend();
+    var floor = builder(backend, "writer", incremental).open();
+    var index = (VectorCollectionIndex) floor.vectorIndex(EMBEDDER).orElseThrow();
+    try {
+      write(floor, index, "base", "committed base");
+      floor.commit();
+      byte[] manifest = backend.get(PREFIX + "MANIFEST");
+      write(floor, index, "tail", "must not be remotely committed");
+      var current = directory.resolve("writer/vectors/CURRENT");
+      Files.delete(current);
+      Files.createDirectory(current);
+      Files.writeString(current.resolve("blocked"), "injected publication failure");
+      assertThatThrownBy(index::close).isInstanceOf(RuntimeException.class);
+      assertThatThrownBy(floor::commit)
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("vector checkpoint failed during close");
+      closeStores(floor);
+      assertThatThrownBy(floor::close)
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("vector checkpoint failed during close");
+      assertThat(backend.get(PREFIX + "MANIFEST")).isEqualTo(manifest);
+      try (var cold = builder(backend, "cold", incremental).open();
+          var restored = cold.vectorIndex(EMBEDDER).orElseThrow()) {
+        assertThat(restored.contains(SCOPE, "base")).isTrue();
+        assertThat(restored.contains(SCOPE, "tail")).isFalse();
+        assertThat(cold.documentStore().get("tail")).isEmpty();
+        closeStores(cold);
+      }
+    } finally {
+      floor.abandon();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
   void historicalDescriptorKeepsItsVectorsAndPurgeRemovesErasedHistory(boolean incremental)
       throws Exception {
     var backend = new HeapStorageBackend();
@@ -443,6 +480,14 @@ class GroupedVectorCheckpointTest {
       assertThat(backend.failed.await(10, TimeUnit.SECONDS)).isTrue();
     } finally {
       first.abandon();
+    }
+    var refused = builder(backend, "writer", incremental).open();
+    try {
+      assertThatThrownBy(() -> refused.vectorIndex(EMBEDDER))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("cannot resume the local vector checkpoint upload");
+    } finally {
+      refused.abandon();
     }
     backend.failUpload = false;
     var reopened = builder(backend, "writer", incremental).open();

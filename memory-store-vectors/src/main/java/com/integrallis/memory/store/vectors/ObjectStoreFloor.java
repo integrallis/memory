@@ -671,25 +671,36 @@ public final class ObjectStoreFloor implements DurableStorage {
         embedder
             .identity()
             .map(
-                id ->
-                    VectorCollectionIndex.persistentIn(
-                        backend,
-                        prefix + VECTORS,
-                        root,
-                        EmbeddingRecipes.of(id, dimension),
-                        at,
-                        incrementalVectors,
-                        groupVectorCommits))
+                id -> {
+                  var recipe = EmbeddingRecipes.of(id, dimension);
+                  if (!incrementalVectors && !groupVectorCommits) {
+                    return VectorCollectionIndex.persistentIn(
+                        backend, prefix + VECTORS, root, recipe, at);
+                  }
+                  return VectorCollectionIndex.persistentIn(
+                      backend,
+                      prefix + VECTORS,
+                      root,
+                      recipe,
+                      at,
+                      incrementalVectors,
+                      groupVectorCommits);
+                })
             .orElseGet(
-                () ->
-                    VectorCollectionIndex.persistentIn(
-                        backend,
-                        prefix + VECTORS,
-                        root,
-                        dimension,
-                        at,
-                        incrementalVectors,
-                        groupVectorCommits));
+                () -> {
+                  if (!incrementalVectors && !groupVectorCommits) {
+                    return VectorCollectionIndex.persistentIn(
+                        backend, prefix + VECTORS, root, dimension, at);
+                  }
+                  return VectorCollectionIndex.persistentIn(
+                      backend,
+                      prefix + VECTORS,
+                      root,
+                      dimension,
+                      at,
+                      incrementalVectors,
+                      groupVectorCommits);
+                });
     return Optional.of(vectors);
   }
 
