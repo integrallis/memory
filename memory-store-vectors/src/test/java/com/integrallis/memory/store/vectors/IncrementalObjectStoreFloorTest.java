@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class IncrementalObjectStoreFloorTest {
   private static final String PREFIX = "scope/";
@@ -60,12 +61,12 @@ class IncrementalObjectStoreFloorTest {
   @TempDir Path directory;
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void laggingDescriptorSurvivesUploadsAndColdRecoveryResumesBeyondThem(boolean localFile)
+  @CsvSource({"false, false", "true, false", "false, true", "true, true"})
+  void laggingDescriptorSurvivesUploadsAndColdRecoveryResumesBeyondThem(boolean localFile, boolean incremental)
       throws Exception {
     StorageBackend backend = backend(localFile);
     long uploaded;
-    try (var original = floor(backend, "original", true).open()) {
+    try (var original = floor(backend, "original", incremental).open()) {
       var index = (VectorCollectionIndex) original.vectorIndex(EMBEDDER).orElseThrow();
       put(original, index, "committed", "committed record");
       awaitShipped(backend, index);
@@ -75,10 +76,10 @@ class IncrementalObjectStoreFloorTest {
         awaitShipped(backend, index);
       }
       uploaded = GenerationSync.currentGeneration(backend, VECTORS);
-      assertThat(backend.list(RECIPES)).hasSize(7);
+      assertThat(backend.list(RECIPES)).hasSize(incremental ? 7 : 0);
       original.abandon(); // No final floor commit: the local working directory is then lost.
     }
-    try (var restored = floor(backend, "restored", true).open();
+    try (var restored = floor(backend, "restored", incremental).open();
         var index = (VectorCollectionIndex) restored.vectorIndex(EMBEDDER).orElseThrow()) {
       assertThat(index.contains(SCOPE, "committed")).isTrue();
       assertThat(index.contains(SCOPE, "orphan-0")).isFalse();
@@ -93,14 +94,14 @@ class IncrementalObjectStoreFloorTest {
       restored.commit();
       restored.sessionStore().put("advance", "retire the old floor descriptor");
       restored.commit();
-      assertThat(backend.list(RECIPES)).hasSize(1);
+      assertThat(backend.list(RECIPES)).hasSize(incremental ? 1 : 0);
       closeStores(restored);
     }
-    try (var last = floor(backend, "last", true).open();
+    try (var last = floor(backend, "last", incremental).open();
         var index = last.vectorIndex(EMBEDDER).orElseThrow()) {
       assertThat(index.contains(SCOPE, "fresh")).isTrue();
       assertThat(index.contains(SCOPE, "orphan-0")).isFalse();
-      assertThat(last.describe()).containsEntry("vectorShipping", "incremental");
+      assertThat(last.describe()).containsEntry("vectorShipping", incremental ? "incremental" : "full");
       closeStores(last);
     }
   }
