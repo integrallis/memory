@@ -137,6 +137,11 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   private final Object commitLock = new Object();
 
+  // Guarded by commitLock. The floor closes after the index and still needs its final checkpoint.
+  private boolean closed;
+  private long closedGeneration = -1;
+  private RuntimeException closeFailure;
+
   private final AtomicLong engineSearches = new AtomicLong();
   private final AtomicLong recordsScanned = new AtomicLong();
 
@@ -149,8 +154,8 @@ public final class VectorCollectionIndex implements VectorIndex {
   private final long generationAtOpen;
 
   /**
-   * The write log (#339), or {@code null} for a collection with no storage root or one shipped to
-   * an object store, which commit a generation per commit as before.
+   * The write log (#339), or {@code null} for a collection with no storage root or an ungrouped
+   * object-store index with no surviving WAL. Ungrouped shipped indexes commit each generation.
    */
   private final WriteLog log;
 
@@ -258,7 +263,9 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (opened != null && root != null && Files.exists(root.resolve(LEGACY_TEXT_MARKER))) {
       legacyTextReplaced = true;
     }
-    if (writeLog && root != null) {
+    // A restart may turn grouping off while a durable WAL from the previous process remains.
+    // Recover that tail before returning to per-write generation commits.
+    if (root != null && (writeLog || Files.exists(root.resolve(WriteLog.FILE)))) {
       WriteLog.Opened opening;
       try {
         opening = WriteLog.open(root, dimension);
@@ -272,8 +279,21 @@ public final class VectorCollectionIndex implements VectorIndex {
       this.log = opening.log();
       replay(opening.ops());
       this.generationBytes = currentGenerationBytes();
+      if (shipping != null && !shipping.grouped && !opening.ops().isEmpty()) {
+        commitCollection();
+      }
     } else {
       this.log = null;
+    }
+    if (shipping != null && shipping.grouped) {
+      try {
+        shipping.resumeCheckpoint(collection);
+      } catch (RuntimeException e) {
+        try (collection;
+            log) {
+          throw e;
+        }
+      }
     }
   }
 
@@ -524,7 +544,12 @@ public final class VectorCollectionIndex implements VectorIndex {
           null);
     }
     return new VectorCollectionIndex(
-        collection, dimension, opening.report(), shipping == null, retain, shipping);
+        collection,
+        dimension,
+        opening.report(),
+        shipping == null || shipping.grouped,
+        retain,
+        shipping);
   }
 
   /**
@@ -583,7 +608,12 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (stored.isPresent()) {
       if (stored.get().recipeHash().equals(recipe.recipeHash())) {
         return new VectorCollectionIndex(
-            probe, dimension, opening.report(), shipping == null, retain, shipping);
+            probe,
+            dimension,
+            opening.report(),
+            shipping == null || shipping.grouped,
+            retain,
+            shipping);
       }
       probe.close();
       throw new EmbeddingSpaceMismatchException(
@@ -698,7 +728,18 @@ public final class VectorCollectionIndex implements VectorIndex {
       int dimension,
       long generation,
       boolean incremental) {
-    var shipping = Shipping.of(backend, keyPrefix, incremental);
+    return persistentIn(backend, keyPrefix, localCache, dimension, generation, incremental, false);
+  }
+
+  static VectorCollectionIndex persistentIn(
+      StorageBackend backend,
+      String keyPrefix,
+      Path localCache,
+      int dimension,
+      long generation,
+      boolean incremental,
+      boolean grouped) {
+    var shipping = Shipping.of(backend, keyPrefix, incremental, grouped);
     Objects.requireNonNull(localCache, "localCache");
     shipping.hydrate(localCache, generation);
     return openAt(localCache, dimension, shipping, RETAINED_GENERATIONS);
@@ -737,7 +778,18 @@ public final class VectorCollectionIndex implements VectorIndex {
       EmbeddingRecipe recipe,
       long generation,
       boolean incremental) {
-    var shipping = Shipping.of(backend, keyPrefix, incremental);
+    return persistentIn(backend, keyPrefix, localCache, recipe, generation, incremental, false);
+  }
+
+  static VectorCollectionIndex persistentIn(
+      StorageBackend backend,
+      String keyPrefix,
+      Path localCache,
+      EmbeddingRecipe recipe,
+      long generation,
+      boolean incremental,
+      boolean grouped) {
+    var shipping = Shipping.of(backend, keyPrefix, incremental, grouped);
     Objects.requireNonNull(localCache, "localCache");
     Objects.requireNonNull(recipe, "recipe");
     shipping.hydrate(localCache, generation);
@@ -758,19 +810,23 @@ public final class VectorCollectionIndex implements VectorIndex {
     private final StorageBackend backend;
     private final String prefix;
     private final boolean incremental;
+    private final boolean grouped;
     private com.integrallis.vectors.db.GenerationShippingSubscriber active;
+    private FloorVectorShipping floorShipping;
 
-    private Shipping(StorageBackend backend, String prefix, boolean incremental) {
+    private Shipping(StorageBackend backend, String prefix, boolean incremental, boolean grouped) {
       this.backend = backend;
       this.prefix = prefix;
       this.incremental = incremental;
+      this.grouped = grouped;
     }
 
-    static Shipping of(StorageBackend backend, String keyPrefix, boolean incremental) {
+    static Shipping of(
+        StorageBackend backend, String keyPrefix, boolean incremental, boolean grouped) {
       Objects.requireNonNull(backend, "backend");
       Objects.requireNonNull(keyPrefix, "keyPrefix");
       verifyShippingMode(backend, keyPrefix, incremental);
-      return new Shipping(backend, normalisePrefix(keyPrefix), incremental);
+      return new Shipping(backend, normalisePrefix(keyPrefix), incremental, grouped);
     }
 
     com.integrallis.vectors.db.GenerationSubscriber subscriber() {
@@ -779,7 +835,52 @@ public final class VectorCollectionIndex implements VectorIndex {
               ? com.integrallis.vectors.db.GenerationShippingSubscriber
                   .incrementalWithExternalRetention(backend, prefix)
               : new com.integrallis.vectors.db.GenerationShippingSubscriber(backend, prefix);
+      if (grouped) {
+        floorShipping = new FloorVectorShipping(active);
+        return floorShipping;
+      }
       return active;
+    }
+
+    /**
+     * A process can die after folding its WAL but before shipping the new local generation. Opening
+     * validates that generation first. Before this index escapes to writers, finish its upload; the
+     * collection's current-generation ownership keeps its files alive throughout.
+     */
+    void resumeCheckpoint(VectorCollection collection) {
+      long target = collection.generationNumber();
+      if (target <= 0) return;
+      try {
+        if (com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix)
+            >= target) {
+          return;
+        }
+        var root = collection.config().storageRoot();
+        floorShipping.onGenerationCommitted(
+            new com.integrallis.vectors.db.GenerationCommitEvent(
+                target, generationDirectory(root, target), root));
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(30).toNanos();
+        while (com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix)
+            < target) {
+          if (floorShipping.finished(target)
+              && com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix)
+                  < target) {
+            throw new IllegalStateException(
+                "cannot resume the local vector checkpoint upload", active.lastShipFailure());
+          }
+          if (System.nanoTime() >= deadline) {
+            throw new IllegalStateException(
+                "timed out resuming the local vector checkpoint upload");
+          }
+          Thread.sleep(50);
+        }
+      } catch (IOException e) {
+        throw new UncheckedIOException("cannot resume the local vector checkpoint upload", e);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException(
+            "interrupted resuming the local vector checkpoint upload", e);
+      }
     }
 
     /**
@@ -904,7 +1005,7 @@ public final class VectorCollectionIndex implements VectorIndex {
         opening.collection(),
         recipe.dimension(),
         earlier.then(opening.report()),
-        shipping == null,
+        shipping == null || shipping.grouped,
         retain,
         shipping);
   }
@@ -998,7 +1099,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     }
     var built = builder.build();
     try {
-      if (shipping != null && shipping.incremental) {
+      if (shipping != null) {
         built.advanceGenerationPast(
             com.integrallis.vectors.db.GenerationSync.currentGeneration(
                 shipping.backend, shipping.prefix));
@@ -2437,7 +2538,7 @@ public final class VectorCollectionIndex implements VectorIndex {
   @Override
   public CommitResult commit() {
     synchronized (commitLock) {
-      if (log == null) {
+      if (log == null || (shipping != null && !shipping.grouped)) {
         commitCollection();
       } else {
         commitLogged();
@@ -2747,18 +2848,59 @@ public final class VectorCollectionIndex implements VectorIndex {
 
   @Override
   public void close() {
-    var root = collection.config().storageRoot();
-    var current = collection.generationNumber();
-    collection.close();
-    if (log != null) {
-      // Not folded: the log is what the next open replays, so closing writes no generation.
-      log.close();
+    synchronized (commitLock) {
+      if (closed) return;
+      var root = collection.config().storageRoot();
+      try (collection;
+          log) {
+        if (shipping != null && shipping.grouped) {
+          closedGeneration = checkpointForFloor();
+        } else {
+          closedGeneration = collection.generationNumber();
+        }
+      } catch (RuntimeException e) {
+        closeFailure = e;
+        throw e;
+      } finally {
+        closed = true;
+        vectors.clear();
+      }
+      // A local-only index retains its WAL for replay. A grouped floor must fold before its
+      // shipper closes, since the floor's final descriptor is committed after index.close().
+      if (opened != null && root != null && closedGeneration > generationAtOpen) {
+        pruneClosed(root, closedGeneration, retainedGenerations);
+      }
     }
-    vectors.clear();
-    // Only collections this class opened from disk (opened != null), and only when this index
-    // published a generation: see pruneClosed.
-    if (opened != null && root != null && current > generationAtOpen) {
-      pruneClosed(root, current, retainedGenerations);
+  }
+
+  /** Fold the local WAL before the floor captures its logs. Never publish a WAL-only tail. */
+  long checkpointForFloor() {
+    synchronized (commitLock) {
+      if (closeFailure != null) {
+        throw new IllegalStateException("vector checkpoint failed during close", closeFailure);
+      }
+      if (closed) return closedGeneration;
+      commitCollection();
+      long current = collection.generationNumber();
+      if (shipping != null && shipping.grouped && current > 0) {
+        try {
+          if (com.integrallis.vectors.db.GenerationSync.currentGeneration(
+                  shipping.backend, shipping.prefix)
+              < current) {
+            shipping.floorShipping.retry(current);
+          }
+        } catch (IOException e) {
+          throw new UncheckedIOException("cannot inspect vector checkpoint shipping", e);
+        }
+      }
+      // Bootstrap gen-0 has never been shipped; an empty floor must not wait for it.
+      return current == 0 && collection.physicalSize() == 0 ? -1 : current;
     }
+  }
+
+  boolean checkpointUploadFinished(long target) {
+    return shipping != null
+        && shipping.floorShipping != null
+        && shipping.floorShipping.finished(target);
   }
 }

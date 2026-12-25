@@ -19,6 +19,28 @@ latency or storage-provider cost for every workload.
 
 ## Recovery and retention
 
+### Grouping local vector writes
+
+`MEMORY_STORAGE_GROUP_VECTOR_COMMITS=true` (Spring property
+`memory.server.storage.group-vector-commits`) groups locally durable vector writes at the floor's
+existing commit boundary. It works with either full or incremental shipping and is off by default.
+`/api/v1/config` reports `storage.vectorCommit: grouped` when enabled and `each-write` otherwise.
+
+Between floor commits, ordinary vector writes append to a synced local write log and are immediately
+searchable. The first nonempty commit and the existing write-log size threshold can also fold a
+generation. A floor commit folds pending writes, waits for a complete vector upload, then publishes
+its descriptor. An upload failure leaves that descriptor uncommitted; a later attempt can retry the
+same checkpoint without another write. Closing the index before the floor folds the final tail.
+
+Losing the local disk still recovers only the last published floor. A surviving local checkpoint
+whose upload was interrupted is uploaded during reopening, before exposing the index to writers.
+Disabling grouping replays a surviving write log before returning to per-write generation commits.
+Before rolling back to an older Memory version, drain and close the grouped writer successfully.
+The remote formats are unchanged. Grouping adds upload waiting to a floor commit; it does not
+establish a latency or provider-cost improvement.
+
+### Published snapshots
+
 The floor's committed descriptor names the vector generation that belongs with its record logs.
 A cold restore reads that exact generation, verifies its payload, and fails if it is missing or
 corrupt. It does not silently substitute the latest vector upload. A crashed producer may have

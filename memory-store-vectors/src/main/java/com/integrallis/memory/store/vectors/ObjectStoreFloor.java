@@ -190,6 +190,7 @@ public final class ObjectStoreFloor implements DurableStorage {
   private final Duration ledgerCommitWait;
   private final int retainGenerations;
   private final boolean incrementalVectors;
+  private final boolean groupVectorCommits;
   private final Duration vectorsWait;
   private final boolean ownsBackend;
   private final String backendName;
@@ -292,6 +293,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     private Duration ledgerCommitWait = Duration.ofSeconds(5);
     private int retainGenerations = 2;
     private boolean incrementalVectors;
+    private boolean groupVectorCommits;
     private Path ledgerFile;
     private boolean lockLocalCache = true;
     private boolean ownsBackend;
@@ -341,6 +343,17 @@ public final class ObjectStoreFloor implements DurableStorage {
      */
     public Builder incrementalVectors(boolean enabled) {
       this.incrementalVectors = enabled;
+      return this;
+    }
+
+    /**
+     * Group locally durable vector writes at this floor's commit boundary; off by default. Search
+     * sees the local log immediately; a floor descriptor is published only after its checkpoint
+     * ships. The initial nonempty commit and the log size threshold can also fold a generation.
+     * Works with either shipping format and does not change the remote recovery format.
+     */
+    public Builder groupVectorCommits(boolean enabled) {
+      this.groupVectorCommits = enabled;
       return this;
     }
 
@@ -478,6 +491,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     this.retryWithBackoff = builder.retryWithBackoff;
     this.retainGenerations = builder.retainGenerations;
     this.incrementalVectors = builder.incrementalVectors;
+    this.groupVectorCommits = builder.groupVectorCommits;
     VectorCollectionIndex.verifyShippingMode(backend, prefix + VECTORS, incrementalVectors);
     this.vectorsWait = VECTORS_WAIT;
     this.ownsBackend = builder.ownsBackend;
@@ -658,27 +672,24 @@ public final class ObjectStoreFloor implements DurableStorage {
             .identity()
             .map(
                 id ->
-                    incrementalVectors
-                        ? VectorCollectionIndex.persistentIn(
-                            backend,
-                            prefix + VECTORS,
-                            root,
-                            EmbeddingRecipes.of(id, dimension),
-                            at,
-                            true)
-                        : VectorCollectionIndex.persistentIn(
-                            backend,
-                            prefix + VECTORS,
-                            root,
-                            EmbeddingRecipes.of(id, dimension),
-                            at))
+                    VectorCollectionIndex.persistentIn(
+                        backend,
+                        prefix + VECTORS,
+                        root,
+                        EmbeddingRecipes.of(id, dimension),
+                        at,
+                        incrementalVectors,
+                        groupVectorCommits))
             .orElseGet(
                 () ->
-                    incrementalVectors
-                        ? VectorCollectionIndex.persistentIn(
-                            backend, prefix + VECTORS, root, dimension, at, true)
-                        : VectorCollectionIndex.persistentIn(
-                            backend, prefix + VECTORS, root, dimension, at));
+                    VectorCollectionIndex.persistentIn(
+                        backend,
+                        prefix + VECTORS,
+                        root,
+                        dimension,
+                        at,
+                        incrementalVectors,
+                        groupVectorCommits));
     return Optional.of(vectors);
   }
 
@@ -765,6 +776,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     out.put("generations", String.join(",", generations().stream().map(String::valueOf).toList()));
     out.put("retainGenerations", String.valueOf(retainGenerations));
     out.put("vectorShipping", incrementalVectors ? "incremental" : "full");
+    out.put("vectorCommit", groupVectorCommits ? "grouped" : "each-write");
     out.put("commitInterval", commitInterval.toString());
     out.put("restoredFromBucket", String.valueOf(restored));
     out.put("restoredGeneration", String.valueOf(restoredGeneration));
@@ -946,7 +958,15 @@ public final class ObjectStoreFloor implements DurableStorage {
     // Read before the logs: a vectors generation shipped before the logs are read holds no record
     // the logs do not, so a restore never brings vectors back ahead of their records.
     var vectorsGeneration = vectorsCurrent();
-    if (incrementalVectors
+    if (groupVectorCommits && vectors != null) {
+      // Use this producer's checkpoint, never a newer orphan CURRENT from an interrupted floor.
+      vectorsGeneration = vectors.checkpointForFloor();
+      awaitVectorsShipped(vectorsGeneration);
+      // A concurrent write can fold and ship a newer complete snapshot while we wait. Name that
+      // completed snapshot, not an earlier upload that may have failed before it caught up.
+      vectorsGeneration = vectorsCurrent();
+    }
+    if ((incrementalVectors || groupVectorCommits)
         && vectorsGeneration > vectorsGenerationAtOpen
         && vectorsGeneration <= vectorsPublishedAtOpen) {
       // Uploads beyond the restored descriptor can belong to an interrupted floor commit.
@@ -1704,6 +1724,15 @@ public final class ObjectStoreFloor implements DurableStorage {
   private void awaitVectorsShipped(long target) {
     var deadline = System.nanoTime() + vectorsWait.toNanos();
     while (vectorsCurrent() < target) {
+      if (groupVectorCommits
+          && vectors != null
+          && vectors.checkpointUploadFinished(target)
+          && vectorsCurrent() < target) {
+        throw new IllegalStateException(
+            "vector checkpoint "
+                + target
+                + " failed to upload; the floor remains uncommitted and a later commit can retry");
+      }
       if (System.nanoTime() >= deadline) {
         throw new IllegalStateException(
             "vectors' shipping did not bring generation "

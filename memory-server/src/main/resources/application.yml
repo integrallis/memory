@@ -99,6 +99,7 @@ memory:
       # Opt in only for a new empty prefix or an existing incremental store. Floor descriptors
       # govern chunk retention; this does not migrate legacy vector objects or reduce local rewrites.
       incremental-vectors: ${MEMORY_STORAGE_INCREMENTAL_VECTORS:false}
+      group-vector-commits: ${MEMORY_STORAGE_GROUP_VECTOR_COMMITS:false}
       # Readiness (/actuator/health/readiness) reports DOWN while the bucket is further behind the
       # local logs than this; empty = five commit intervals. /api/v1/config reports the lag as
       # storage.lagMillis and storage.lagBytes, and every failing commit logs a WARN with it.
