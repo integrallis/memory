@@ -1,0 +1,12 @@
+{
+  "pins": {
+    "locomo10": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+    "longmemeval-s": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442"
+  },
+  "inputSha256": "48694d00d8e60f211c24563dcd1a82bcdcbbfbe4d21575f000ddc0d09bc85514",
+  "manifestSha256": "4fceccffafc82b0773757b7b7575bc2a252ee35fba0785ec5f7a8b0efff6fd6c",
+  "corpora": 60,
+  "events": 30491,
+  "questions": 1575,
+  "excluded": 461
+}

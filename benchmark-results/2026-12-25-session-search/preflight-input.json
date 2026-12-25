@@ -1,0 +1,157 @@
+{
+  "schema": "memory-conversation-search-v1",
+  "pins": {},
+  "corpora": [
+    {
+      "dataset": "preflight",
+      "id": "preflight/one",
+      "events": [
+        {
+          "id": "preflight/one/a",
+          "source": "a",
+          "role": "user",
+          "text": "invoice payment"
+        },
+        {
+          "id": "preflight/one/b",
+          "source": "b",
+          "role": "assistant",
+          "text": "the bill"
+        },
+        {
+          "id": "preflight/one/c",
+          "source": "c",
+          "role": "user",
+          "text": "invoice"
+        },
+        {
+          "id": "preflight/one/d",
+          "source": "d",
+          "role": "assistant",
+          "text": "rain"
+        }
+      ],
+      "queries": [
+        {
+          "id": "preflight/one/q",
+          "keywords": [
+            "invoice",
+            "payment"
+          ],
+          "questionSha256": "synthetic",
+          "gold": [
+            "preflight/one/b"
+          ],
+          "category": "synthetic",
+          "expected": {
+            "ANY/keyword": [
+              "preflight/one/a",
+              "preflight/one/c"
+            ],
+            "ANY/hybrid-0.0": [
+              "preflight/one/a",
+              "preflight/one/c",
+              "preflight/one/b",
+              "preflight/one/d"
+            ],
+            "ANY/hybrid-0.5": [
+              "preflight/one/a",
+              "preflight/one/c",
+              "preflight/one/b"
+            ],
+            "ALL/keyword": [
+              "preflight/one/a"
+            ],
+            "ALL/hybrid-0.0": [
+              "preflight/one/a",
+              "preflight/one/b",
+              "preflight/one/c",
+              "preflight/one/d"
+            ],
+            "ALL/hybrid-0.5": [
+              "preflight/one/a",
+              "preflight/one/b",
+              "preflight/one/c"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "dataset": "preflight",
+      "id": "preflight/two",
+      "events": [
+        {
+          "id": "preflight/two/a",
+          "source": "a",
+          "role": "user",
+          "text": "invoice payment"
+        },
+        {
+          "id": "preflight/two/b",
+          "source": "b",
+          "role": "assistant",
+          "text": "the bill"
+        },
+        {
+          "id": "preflight/two/c",
+          "source": "c",
+          "role": "user",
+          "text": "invoice"
+        },
+        {
+          "id": "preflight/two/d",
+          "source": "d",
+          "role": "assistant",
+          "text": "rain"
+        }
+      ],
+      "queries": [
+        {
+          "id": "preflight/two/q",
+          "keywords": [
+            "invoice",
+            "payment"
+          ],
+          "questionSha256": "synthetic",
+          "gold": [
+            "preflight/two/b"
+          ],
+          "category": "synthetic",
+          "expected": {
+            "ANY/keyword": [
+              "preflight/two/a",
+              "preflight/two/c"
+            ],
+            "ANY/hybrid-0.0": [
+              "preflight/two/a",
+              "preflight/two/c",
+              "preflight/two/b",
+              "preflight/two/d"
+            ],
+            "ANY/hybrid-0.5": [
+              "preflight/two/a",
+              "preflight/two/c",
+              "preflight/two/b"
+            ],
+            "ALL/keyword": [
+              "preflight/two/a"
+            ],
+            "ALL/hybrid-0.0": [
+              "preflight/two/a",
+              "preflight/two/b",
+              "preflight/two/c",
+              "preflight/two/d"
+            ],
+            "ALL/hybrid-0.5": [
+              "preflight/two/a",
+              "preflight/two/b",
+              "preflight/two/c"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "excluded": []
+}

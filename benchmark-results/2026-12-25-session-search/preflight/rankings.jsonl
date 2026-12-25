@@ -1,0 +1,12 @@
+{"hits":["preflight/one/a","preflight/one/c"],"dataset":"preflight","corpus":"preflight/one","mode":"ANY","query":"preflight/one/q","arm":"keyword"}
+{"hits":["preflight/one/a","preflight/one/c","preflight/one/b","preflight/one/d"],"dataset":"preflight","corpus":"preflight/one","mode":"ANY","query":"preflight/one/q","arm":"hybrid-0.0"}
+{"hits":["preflight/one/a","preflight/one/c","preflight/one/b"],"dataset":"preflight","corpus":"preflight/one","mode":"ANY","query":"preflight/one/q","arm":"hybrid-0.5"}
+{"hits":["preflight/one/a"],"dataset":"preflight","corpus":"preflight/one","mode":"ALL","query":"preflight/one/q","arm":"keyword"}
+{"hits":["preflight/one/a","preflight/one/b","preflight/one/c","preflight/one/d"],"dataset":"preflight","corpus":"preflight/one","mode":"ALL","query":"preflight/one/q","arm":"hybrid-0.0"}
+{"hits":["preflight/one/a","preflight/one/b","preflight/one/c"],"dataset":"preflight","corpus":"preflight/one","mode":"ALL","query":"preflight/one/q","arm":"hybrid-0.5"}
+{"hits":["preflight/two/a","preflight/two/c"],"dataset":"preflight","corpus":"preflight/two","mode":"ANY","query":"preflight/two/q","arm":"keyword"}
+{"hits":["preflight/two/a","preflight/two/c","preflight/two/b","preflight/two/d"],"dataset":"preflight","corpus":"preflight/two","mode":"ANY","query":"preflight/two/q","arm":"hybrid-0.0"}
+{"hits":["preflight/two/a","preflight/two/c","preflight/two/b"],"dataset":"preflight","corpus":"preflight/two","mode":"ANY","query":"preflight/two/q","arm":"hybrid-0.5"}
+{"hits":["preflight/two/a"],"dataset":"preflight","corpus":"preflight/two","mode":"ALL","query":"preflight/two/q","arm":"keyword"}
+{"hits":["preflight/two/a","preflight/two/b","preflight/two/c","preflight/two/d"],"dataset":"preflight","corpus":"preflight/two","mode":"ALL","query":"preflight/two/q","arm":"hybrid-0.0"}
+{"hits":["preflight/two/a","preflight/two/b","preflight/two/c"],"dataset":"preflight","corpus":"preflight/two","mode":"ALL","query":"preflight/two/q","arm":"hybrid-0.5"}

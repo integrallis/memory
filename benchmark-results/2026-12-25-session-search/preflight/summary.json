@@ -1,0 +1,133 @@
+{
+  "kind": "preflight",
+  "rankings": 12,
+  "queries": 2,
+  "corpora": 2,
+  "exclusions": {},
+  "cells": [
+    {
+      "dataset": "preflight",
+      "mode": "ALL",
+      "arm": "hybrid-0.0",
+      "questions": 2,
+      "empty": 0,
+      "keywordFilled": 0,
+      "mrr10": 0.5,
+      "recall1": 0.0,
+      "hit1": 0.0,
+      "recall5": 1.0,
+      "hit5": 1.0,
+      "recall10": 1.0,
+      "hit10": 1.0
+    },
+    {
+      "dataset": "preflight",
+      "mode": "ALL",
+      "arm": "hybrid-0.5",
+      "questions": 2,
+      "empty": 0,
+      "keywordFilled": 0,
+      "mrr10": 0.5,
+      "recall1": 0.0,
+      "hit1": 0.0,
+      "recall5": 1.0,
+      "hit5": 1.0,
+      "recall10": 1.0,
+      "hit10": 1.0
+    },
+    {
+      "dataset": "preflight",
+      "mode": "ALL",
+      "arm": "keyword",
+      "questions": 2,
+      "empty": 0,
+      "keywordFilled": 0,
+      "mrr10": 0.0,
+      "recall1": 0.0,
+      "hit1": 0.0,
+      "recall5": 0.0,
+      "hit5": 0.0,
+      "recall10": 0.0,
+      "hit10": 0.0
+    },
+    {
+      "dataset": "preflight",
+      "mode": "ANY",
+      "arm": "hybrid-0.0",
+      "questions": 2,
+      "empty": 0,
+      "keywordFilled": 0,
+      "mrr10": 0.333333333,
+      "recall1": 0.0,
+      "hit1": 0.0,
+      "recall5": 1.0,
+      "hit5": 1.0,
+      "recall10": 1.0,
+      "hit10": 1.0
+    },
+    {
+      "dataset": "preflight",
+      "mode": "ANY",
+      "arm": "hybrid-0.5",
+      "questions": 2,
+      "empty": 0,
+      "keywordFilled": 0,
+      "mrr10": 0.333333333,
+      "recall1": 0.0,
+      "hit1": 0.0,
+      "recall5": 1.0,
+      "hit5": 1.0,
+      "recall10": 1.0,
+      "hit10": 1.0
+    },
+    {
+      "dataset": "preflight",
+      "mode": "ANY",
+      "arm": "keyword",
+      "questions": 2,
+      "empty": 0,
+      "keywordFilled": 0,
+      "mrr10": 0.0,
+      "recall1": 0.0,
+      "hit1": 0.0,
+      "recall5": 0.0,
+      "hit5": 0.0,
+      "recall10": 0.0,
+      "hit10": 0.0
+    }
+  ],
+  "outcomes": [
+    {
+      "mode": "ANY",
+      "arm": "hybrid-0.0",
+      "recall10Deltas": {
+        "preflight": 1.0
+      },
+      "positiveOnEveryDataset": true
+    },
+    {
+      "mode": "ANY",
+      "arm": "hybrid-0.5",
+      "recall10Deltas": {
+        "preflight": 1.0
+      },
+      "positiveOnEveryDataset": true
+    },
+    {
+      "mode": "ALL",
+      "arm": "hybrid-0.0",
+      "recall10Deltas": {
+        "preflight": 1.0
+      },
+      "positiveOnEveryDataset": true
+    },
+    {
+      "mode": "ALL",
+      "arm": "hybrid-0.5",
+      "recall10Deltas": {
+        "preflight": 1.0
+      },
+      "positiveOnEveryDataset": true
+    }
+  ]
+}

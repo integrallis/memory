@@ -1,0 +1,24 @@
+allprojects {
+    afterEvaluate { project ->
+        if (project.path == ':memory-spring-ai-session') {
+            def fixture = configurations.create('searchQualificationRuntime')
+            dependencies.add(fixture.name, project.dependencies.project(path: ':memory-inference'))
+            dependencies.add(fixture.name, 'org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2')
+            def compile = tasks.register('compileSearchQualification', JavaCompile) {
+                dependsOn tasks.named('classes'), fixture
+                source = files(rootProject.file('benchmark-results/2026-12-25-session-search/SearchQualification.java'))
+                classpath = sourceSets.test.runtimeClasspath + fixture
+                destinationDirectory = layout.buildDirectory.dir('search-qualification/classes')
+            }
+            tasks.register('searchQualification', JavaExec) {
+                timeout = java.time.Duration.ofHours(2)
+                dependsOn compile
+                classpath = files(compile.flatMap { it.destinationDirectory }) + sourceSets.test.runtimeClasspath + fixture
+                mainClass = 'SearchQualification'
+                jvmArgs '--add-modules', 'jdk.incubator.vector', '--enable-native-access=ALL-UNNAMED', '-Xmx4g'
+                workingDir rootProject.projectDir
+                args project.property('searchInput'), project.property('searchOutput'), project.property('searchMode')
+            }
+        }
+    }
+}
