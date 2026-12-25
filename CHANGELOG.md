@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Object-store floors can group locally durable vector writes with
+  `MEMORY_STORAGE_GROUP_VECTOR_COMMITS=true` (#339). Floor publication waits for a complete
+  checkpoint upload. Failed uploads can retry without another write; reopening resumes an
+  unshipped local checkpoint, and disabling grouping recovers a surviving local write log.
+  Full and incremental remote formats are supported; the setting is off by default.
+
 - Object-store floors can opt into immutable vector chunks with
   `MEMORY_STORAGE_INCREMENTAL_VECTORS=true` (#339). Restores use the vector generation named by
   the committed floor descriptor; retention keeps snapshots needed by retained descriptors,

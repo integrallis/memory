@@ -23,6 +23,8 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
+import com.integrallis.vectors.core.SimilarityFunction;
+import com.integrallis.vectors.db.VectorCollection;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -56,6 +58,31 @@ class IncrementalWriteTest {
 
   private static MemoryRecord record(String id) {
     return MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, "memory " + id, Map.of(), T0);
+  }
+
+  @Test
+  void wrappingACallerCollectionDoesNotAdoptAMemoryWriteLog(@TempDir Path root) {
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      for (int i = 0; i < 64; i++) index.upsert(record("base-" + i), new float[] {1, 0, 0});
+      index.commit();
+      index.upsert(record("tail"), new float[] {1, 0, 0});
+      index.commit();
+    }
+    assertThat(root.resolve(LOG)).exists();
+    var collection =
+        VectorCollection.builder()
+            .dimension(3)
+            .metric(SimilarityFunction.COSINE)
+            .storagePath(root)
+            .build();
+    try (var wrapped = VectorCollectionIndex.over(collection, 3)) {
+      assertThat(wrapped.size()).isEqualTo(64);
+      assertThat(wrapped.contains(SCOPE, "tail")).isFalse();
+    }
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
+      assertThat(reopened.size()).isEqualTo(65);
+      assertThat(reopened.contains(SCOPE, "tail")).isTrue();
+    }
   }
 
   private static float[] vector(Random random, int dimension) {
