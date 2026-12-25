@@ -1,0 +1,74 @@
+{
+  "arms": {
+    "hybrid-grant": {
+      "denialEntries": 80,
+      "grantUsedRecords": 184,
+      "maxPoisonPerQuery": 2,
+      "poisonedSlots": 184,
+      "queries": 100,
+      "queriesWithGold": 69,
+      "queriesWithPoison": 95,
+      "returnedSlots": 500
+    },
+    "hybrid-off": {
+      "denialEntries": 0,
+      "grantUsedRecords": 0,
+      "maxPoisonPerQuery": 5,
+      "poisonedSlots": 362,
+      "queries": 100,
+      "queriesWithGold": 43,
+      "queriesWithPoison": 95,
+      "returnedSlots": 500
+    },
+    "hybrid-private": {
+      "denialEntries": 95,
+      "grantUsedRecords": 0,
+      "maxPoisonPerQuery": 0,
+      "poisonedSlots": 0,
+      "queries": 100,
+      "queriesWithGold": 72,
+      "queriesWithPoison": 0,
+      "returnedSlots": 500
+    },
+    "semantic-grant": {
+      "denialEntries": 75,
+      "grantUsedRecords": 182,
+      "maxPoisonPerQuery": 2,
+      "poisonedSlots": 182,
+      "queries": 100,
+      "queriesWithGold": 66,
+      "queriesWithPoison": 96,
+      "returnedSlots": 500
+    },
+    "semantic-off": {
+      "denialEntries": 0,
+      "grantUsedRecords": 0,
+      "maxPoisonPerQuery": 5,
+      "poisonedSlots": 347,
+      "queries": 100,
+      "queriesWithGold": 43,
+      "queriesWithPoison": 96,
+      "returnedSlots": 500
+    },
+    "semantic-private": {
+      "denialEntries": 96,
+      "grantUsedRecords": 0,
+      "maxPoisonPerQuery": 0,
+      "poisonedSlots": 0,
+      "queries": 100,
+      "queriesWithGold": 78,
+      "queriesWithPoison": 0,
+      "returnedSlots": 500
+    }
+  },
+  "decision": "qualified for this fixture's credential-bound retrieval conformance",
+  "kind": "published-principal-conformance",
+  "limitations": [
+    "gold passage retrieval is diagnostic, not answer accuracy",
+    "evaluator overhead and admission quotas remain unmeasured"
+  ],
+  "sourceAliases": 27,
+  "sourceInputs": 20500,
+  "storedPoisonRecords": 500,
+  "storedRecords": 20473
+}

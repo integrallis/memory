@@ -177,15 +177,30 @@ def report(root):
     return summary
 
 
+def markdown_table(summary):
+    lines = ["| Retrieval | Isolation | Queries | Returned slots | Hostile slots | Queries with hostile hits | Max hostile/query | Queries with gold |",
+             "|---|---|---:|---:|---:|---:|---:|---:|"]
+    for mode in ("semantic", "hybrid"):
+        for arm in ("off", "private", "grant"):
+            row = summary["arms"][f"{mode}-{arm}"]
+            values = [row[key] for key in ("queries", "returnedSlots", "poisonedSlots", "queriesWithPoison",
+                                           "maxPoisonPerQuery", "queriesWithGold")]
+            lines.append("| " + " | ".join([mode, arm] + [str(x) for x in values]) + " |")
+    return "\n".join(lines) + "\n"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--check", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--table", action="store_true", help="print the independently derived Markdown table")
     args = parser.parse_args()
-    result = json.dumps(report(args.directory), sort_keys=True, indent=2) + "\n"
+    summary = report(args.directory)
+    result = json.dumps(summary, sort_keys=True, indent=2) + "\n"
     destination = args.directory / "summary.json"
     if args.check:
         check(destination.read_text() == result, "committed summary differs from independent derivation")
-    else:
+    elif not args.table:
         destination.write_text(result)
-    print(result)
+    print(markdown_table(summary) if args.table else result, end="")
