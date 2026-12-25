@@ -130,3 +130,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-19-shell-startup`: unmeasured shell startup protocol: busy-host preflights collected no observations; the two-second acceptance remains open
 - `benchmark-results/2026-12-22-validator-citations`: literal positional citation validation on pinned published source changes and unavailable-source controls; not a reader-scored arm or semantic-truth claim
 - `benchmark-results/2026-12-23-live-floor`: durable-floor conformance on SeaweedFS and live R2, with restore observations and verified cleanup; not reader accuracy or a performance comparison
+- `benchmark-results/2026-12-24-principal-poisoning`: credential-bound retrieval conformance on the pinned poisoning fixture, with actual hits, complete restore inventories and grant journals; not reader accuracy or evaluator-overhead evidence
