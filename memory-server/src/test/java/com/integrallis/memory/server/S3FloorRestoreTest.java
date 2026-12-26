@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 
 /**
@@ -52,8 +52,8 @@ class S3FloorRestoreTest {
   @TempDir Path temp;
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void restoresFromSeaweedByteForByte(boolean incremental) throws Exception {
+  @CsvSource({"false,false", "true,false", "false,true", "true,true"})
+  void restoresFromSeaweedByteForByte(boolean incremental, boolean grouped) throws Exception {
     try (var service = SeaweedS3Fixture.container()) {
       service.start();
       var endpoint = SeaweedS3Fixture.endpoint(service).toString();
@@ -68,7 +68,8 @@ class S3FloorRestoreTest {
             "us-east-1",
             endpoint,
             "seaweed/" + UUID.randomUUID() + "/",
-            incremental);
+            incremental,
+            grouped);
       } finally {
         System.clearProperty("aws.accessKeyId");
         System.clearProperty("aws.secretAccessKey");
@@ -90,11 +91,17 @@ class S3FloorRestoreTest {
         region,
         endpoint == null ? "" : endpoint,
         "memory-floor-it/" + UUID.randomUUID() + "/",
+        false,
         false);
   }
 
   private void restoreRoundTrip(
-      String bucket, String region, String endpoint, String prefix, boolean incremental)
+      String bucket,
+      String region,
+      String endpoint,
+      String prefix,
+      boolean incremental,
+      boolean grouped)
       throws Exception {
     var storage =
         new String[] {
@@ -104,6 +111,7 @@ class S3FloorRestoreTest {
           "--memory.server.storage.endpoint=" + endpoint,
           "--memory.server.storage.prefix=" + prefix,
           "--memory.server.storage.incremental-vectors=" + incremental,
+          "--memory.server.storage.group-vector-commits=" + grouped,
           "--memory.server.storage.commit-interval=PT0.2S"
         };
     var first = temp.resolve("first");
@@ -126,6 +134,7 @@ class S3FloorRestoreTest {
       assertThat(ObjectStorageRestoreHttpTest.config(app))
           .containsEntry("storage.backend", "s3")
           .containsEntry("storage.vectorShipping", incremental ? "incremental" : "full")
+          .containsEntry("storage.vectorCommit", grouped ? "grouped" : "each-write")
           .containsEntry("storage.bucket", bucket)
           .containsEntry("storage.endpoint", endpoint);
     }

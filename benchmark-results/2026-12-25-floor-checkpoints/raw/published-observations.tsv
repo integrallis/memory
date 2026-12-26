@@ -1,0 +1,17 @@
+dataset	incremental	state	records	queries	parity
+glove-100-angular	false	seed	4096	64	PASS
+glove-100-angular	false	append	4128	64	PASS
+glove-100-angular	false	replace	4128	64	PASS
+glove-100-angular	false	delete	4096	64	PASS
+glove-100-angular	true	seed	4096	64	PASS
+glove-100-angular	true	append	4128	64	PASS
+glove-100-angular	true	replace	4128	64	PASS
+glove-100-angular	true	delete	4096	64	PASS
+fashion-mnist-784-euclidean	false	seed	4096	64	PASS
+fashion-mnist-784-euclidean	false	append	4128	64	PASS
+fashion-mnist-784-euclidean	false	replace	4128	64	PASS
+fashion-mnist-784-euclidean	false	delete	4096	64	PASS
+fashion-mnist-784-euclidean	true	seed	4096	64	PASS
+fashion-mnist-784-euclidean	true	append	4128	64	PASS
+fashion-mnist-784-euclidean	true	replace	4128	64	PASS
+fashion-mnist-784-euclidean	true	delete	4096	64	PASS
