@@ -524,6 +524,16 @@ class ObjectStoreFloorFaultsTest {
     private String lateKey;
     private byte[] lateValue;
     private String lateEtag;
+    volatile boolean applyNextVectorCurrentLate;
+    final java.util.concurrent.CountDownLatch vectorCurrentDelayed =
+        new java.util.concurrent.CountDownLatch(1);
+    private String lateVectorKey;
+    private byte[] lateVectorValue;
+
+    void finishLateVectorCurrent() throws IOException {
+      delegate.put(lateVectorKey, lateVectorValue);
+    }
+
     volatile long segmentPutDelayMillis;
     final List<String> overwrites = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final java.util.Set<String> written =
@@ -553,6 +563,13 @@ class ObjectStoreFloorFaultsTest {
     @Override
     public void put(String key, byte[] value) throws IOException {
       up();
+      if (key.endsWith("/vectors/CURRENT") && applyNextVectorCurrentLate) {
+        applyNextVectorCurrentLate = false;
+        lateVectorKey = key;
+        lateVectorValue = value.clone();
+        vectorCurrentDelayed.countDown();
+        throw new IOException("vector CURRENT request timed out but can still land");
+      }
       if (key.contains("/segments/") && segmentPutDelayMillis > 0) {
         try {
           Thread.sleep(segmentPutDelayMillis);
