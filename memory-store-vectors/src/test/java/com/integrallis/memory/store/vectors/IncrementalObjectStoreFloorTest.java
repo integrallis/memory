@@ -62,6 +62,41 @@ class IncrementalObjectStoreFloorTest {
 
   @ParameterizedTest
   @CsvSource({"false, false", "true, false", "false, true", "true, true"})
+  void recoveryDoesNotAdoptAnUploadThatLandsAfterOpening(boolean incremental, boolean grouped)
+      throws Exception {
+    var backend = new ObjectStoreFloorFaultsTest.Faults(new HeapStorageBackend());
+    try (var original = floor(backend, "late-original", incremental).open()) {
+      var index = (VectorCollectionIndex) original.vectorIndex(EMBEDDER).orElseThrow();
+      put(original, index, "committed", "committed record");
+      awaitShipped(backend, index);
+      original.commit();
+      backend.applyNextVectorCurrentLate = true;
+      put(original, index, "orphan", "uncommitted record");
+      assertThat(backend.vectorCurrentDelayed.await(30, TimeUnit.SECONDS)).isTrue();
+      original.abandon();
+    }
+    try (var restored = floor(backend, "late-restored", incremental)
+            .groupVectorCommits(grouped).open();
+        var index = restored.vectorIndex(EMBEDDER).orElseThrow()) {
+      assertThat(index.contains(SCOPE, "committed")).isTrue();
+      assertThat(index.contains(SCOPE, "orphan")).isFalse();
+      long committedFloor = restored.currentGeneration();
+      backend.finishLateVectorCurrent();
+      assertThat(restored.commit())
+          .as("a delayed orphan publication is not this writer's vector snapshot")
+          .isEqualTo(committedFloor);
+      closeStores(restored);
+    }
+    try (var last = floor(backend, "late-last", incremental).open();
+        var index = last.vectorIndex(EMBEDDER).orElseThrow()) {
+      assertThat(index.contains(SCOPE, "committed")).isTrue();
+      assertThat(index.contains(SCOPE, "orphan")).isFalse();
+      closeStores(last);
+    }
+  }
+
+  @ParameterizedTest
+  @CsvSource({"false, false", "true, false", "false, true", "true, true"})
   void laggingDescriptorSurvivesUploadsAndColdRecoveryResumesBeyondThem(
       boolean localFile, boolean incremental) throws Exception {
     StorageBackend backend = backend(localFile);
