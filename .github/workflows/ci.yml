@@ -285,13 +285,21 @@ jobs:
     env:
       MEMORY_DATASETS: ${{ github.workspace }}/../memory-datasets
       MEMORY_RESEARCH: ${{ github.workspace }}/../memory-research
+      MEMORY_NLTK_CACHE: ${{ github.workspace }}/build/harness-nltk
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Install the harness's dependencies
-        run: python -m pip install -q "requests>=2.32" "tiktoken>=0.9" "datasets>=3.0" "openai>=1.60" "nltk>=3.9" "regex>=2024.1" "pytest>=8.0"
+        run: python -m pip install -q "requests>=2.32" "tiktoken>=0.9" "datasets>=3.0" "openai>=1.60" "nltk==3.10.4" "regex>=2024.1" "pytest>=8.0"
+      - name: Cache pinned NLTK archives
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MEMORY_NLTK_CACHE }}/archives
+          key: nltk-punkt-4f15a3d-51c30789-e57f6418
+      - name: Provision and verify pinned NLTK data before offline self-checks
+        run: python memory-bench/harness/chunker_data.py --fetch
       - name: Every harness script compiles
         working-directory: memory-bench/harness
         run: python -m py_compile ./*.py ../vps/*.py

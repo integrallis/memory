@@ -12,8 +12,10 @@ import ast
 import inspect
 import os
 import sys
+from unittest.mock import patch
 
 import run_memory_bench as rmb
+from chunker_data import configure_nltk
 
 DEFAULT_CLONE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..",
                              "memory-research", "reference_repos", "MemoryAgentBench")
@@ -28,10 +30,11 @@ def body_lines(src):
     return [ast.unparse(stmt) for stmt in body]
 
 
-def main():
+def check():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--clone", default=DEFAULT_CLONE)
     args = ap.parse_args()
+    configure_nltk()
     ours = body_lines(inspect.getsource(rmb.chunk_text_into_sentences))
     upstream_path = os.path.join(args.clone, "utils", "eval_other_utils.py")
     if os.path.exists(upstream_path):
@@ -61,6 +64,11 @@ def main():
     assert rmb.chunks_for(text, "benchmark", 12, 4) == chunks
     print(f"check_chunker: ok ({parity}; fixture {len(chunks)} sentence chunks vs {len(window)} window chunks)")
     return 0
+
+
+def main():
+    with patch("socket.socket.connect", side_effect=AssertionError("chunker check must be offline")):
+        return check()
 
 
 if __name__ == "__main__":
