@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Cold object-store recovery keeps the committed vector snapshot across no-op and log-only
+  floor commits in full shipping mode, even when interrupted writes left newer remote uploads
+  (#780). Later vector writes publish beyond those uploads. Recovery tests cover both shipping
+  formats on heap and file-backed storage, with and without an open vector index.
 - Object-store floors can group locally durable vector writes with
   `MEMORY_STORAGE_GROUP_VECTOR_COMMITS=true` (#339). Floor publication waits for a complete
   checkpoint upload. Failed uploads can retry without another write; reopening resumes an
