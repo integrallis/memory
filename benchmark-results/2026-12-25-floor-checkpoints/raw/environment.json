@@ -1,0 +1,53 @@
+{
+  "baseline": {
+    "command": "./gradlew :memory-store-vectors:test --tests *FloorCheckpointMeasurementTest -Pcheckpoint.measure=true -Pcheckpoint.grouped=false -PreleasedArtifactsOnly=true --max-workers=2 --console=plain",
+    "hardware": "machdep.cpu.brand_string: Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz\nhw.physicalcpu: 6\nhw.logicalcpu: 12\nhw.memsize: 34359738368\n",
+    "instrumentSha256": "5a381feebf0b843c20cf123049df47d2fc718f7206456efd5588b08a81ecda0b",
+    "kind": "local structural observation; no timing claim",
+    "platform": "macOS-26.6.2-x86_64-i386-64bit-Mach-O",
+    "source": "ed4b020e634b30be5a164034ca9452f124b6f0aa",
+    "versions": {
+      "modeljars": "0.1.84",
+      "models": "0.5.26",
+      "vectors": "0.1.48"
+    }
+  },
+  "candidate": {
+    "baselineSource": "ed4b020e634b30be5a164034ca9452f124b6f0aa",
+    "candidateSource": "ae902118437ef98f4f8da3585b124d8aae28b75c",
+    "captureNote": "Initial metadata copy used an incorrect baseline path and failed before the command. Corrected during the single candidate run. Source and instrument were already committed and unchanged; JUnit records execution timestamp.",
+    "command": "./gradlew :memory-store-vectors:test --tests '*FloorCheckpointMeasurementTest' -Pcheckpoint.measure=true -Pcheckpoint.grouped=true -PreleasedArtifactsOnly=true --max-workers=2 --console=plain",
+    "hardware": "machdep.cpu.brand_string: Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz\nhw.physicalcpu: 6\nhw.logicalcpu: 12\nhw.memsize: 34359738368\n",
+    "instrumentSha256": "5a381feebf0b843c20cf123049df47d2fc718f7206456efd5588b08a81ecda0b",
+    "junitTimestamp": "2026-12-25T22:40:17.862Z",
+    "kind": "local structural observation; no timing claim",
+    "metadataCapturedUtc": "2026-12-25T22:40:29.787011+00:00",
+    "platform": "macOS-26.6.2-x86_64-i386-64bit-Mach-O",
+    "source": "ae902118437ef98f4f8da3585b124d8aae28b75c",
+    "versions": {
+      "modeljars": "0.1.84",
+      "models": "0.5.26",
+      "vectors": "0.1.48"
+    }
+  },
+  "completedUtc": "2026-12-25T22:44:30.902357+00:00",
+  "published": {
+    "baselineSource": "ed4b020e634b30be5a164034ca9452f124b6f0aa",
+    "candidateSource": "ae902118437ef98f4f8da3585b124d8aae28b75c",
+    "command": "./gradlew -I benchmark-results/2026-12-25-floor-checkpoints/published.init.gradle :memory-store-vectors:checkpointParity -PcheckpointData=<cached-ann-benchmarks> -PcheckpointOutput=<fresh-output> -PreleasedArtifactsOnly=true --max-workers=2 --console=plain",
+    "hardware": "machdep.cpu.brand_string: Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz\nhw.physicalcpu: 6\nhw.logicalcpu: 12\nhw.memsize: 34359738368\n",
+    "instrumentSha256": "aacf75adbd2e7de721599a52031e0ff61647459d2479d3ed795641bae9389464",
+    "kind": "published subset content and ordered-ID parity; no timing or quality claim",
+    "metadataCapturedUtc": "2026-12-25T22:40:29.787011+00:00",
+    "output": "<fresh-output>",
+    "platform": "macOS-26.6.2-x86_64-i386-64bit-Mach-O",
+    "source": "ae902118437ef98f4f8da3585b124d8aae28b75c",
+    "startedUtc": "2026-12-25T22:41:16.770160+00:00",
+    "versions": {
+      "modeljars": "0.1.84",
+      "models": "0.5.26",
+      "vectors": "0.1.48"
+    }
+  },
+  "runtime": "OpenJDK Temurin 25.0.3+9-LTS, 64-bit Server VM"
+}

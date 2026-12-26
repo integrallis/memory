@@ -21,7 +21,6 @@ import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.store.vectors.ObjectStoreFloor;
 import java.nio.file.Path;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The erasure certificate must agree with the incremental bucket's retained bytes. */
@@ -33,9 +32,10 @@ class IncrementalStorageErasureHttpTest {
 
   @TempDir Path directory;
 
-  @Test
-  void purgedCertificateRemovesBucketBytesAndColdRestorePreservesTheOtherSubject()
-      throws Exception {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"true,false", "true,true", "false,true"})
+  void purgedCertificateRemovesBucketBytesAndColdRestorePreservesTheOtherSubject(
+      boolean incremental, boolean grouped) throws Exception {
     var data = directory.resolve("data");
     var bucket = directory.resolve("bucket");
     var settings =
@@ -43,7 +43,8 @@ class IncrementalStorageErasureHttpTest {
           "--memory.server.storage.backend=local-file",
           "--memory.server.storage.path=" + bucket,
           "--memory.server.storage.prefix=incremental-erasure/",
-          "--memory.server.storage.incremental-vectors=true",
+          "--memory.server.storage.incremental-vectors=" + incremental,
+          "--memory.server.storage.group-vector-commits=" + grouped,
           "--memory.server.storage.retain-generations=5",
           "--memory.server.storage.commit-interval=PT0.2S",
           "--memory.server.erasure.enabled=true",
@@ -53,7 +54,8 @@ class IncrementalStorageErasureHttpTest {
         };
     try (var app = ObjectStorageRestoreHttpTest.boot(data, settings)) {
       assertThat(ObjectStorageRestoreHttpTest.config(app))
-          .containsEntry("storage.vectorShipping", "incremental");
+          .containsEntry("storage.vectorShipping", incremental ? "incremental" : "full")
+          .containsEntry("storage.vectorCommit", grouped ? "grouped" : "each-write");
       for (var record : Map.of("erased", ERASED, "kept", KEPT).entrySet()) {
         var response =
             ObjectStorageRestoreHttpTest.send(

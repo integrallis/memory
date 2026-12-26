@@ -65,6 +65,7 @@ public class ObjectStorage {
    * @param retainGenerations how many generations the bucket keeps for point-in-time reads
    * @param maxLag how far behind the bucket may fall before readiness reports DOWN
    * @param incrementalVectors whether vectors use immutable chunks with floor-controlled retention
+   * @param groupVectorCommits whether local vector writes share the floor's checkpoint boundary
    */
   public record Settings(
       String backend,
@@ -76,7 +77,34 @@ public class ObjectStorage {
       Duration commitInterval,
       int retainGenerations,
       Duration maxLag,
-      boolean incrementalVectors) {
+      boolean incrementalVectors,
+      boolean groupVectorCommits) {
+
+    /** Source-compatible settings with a vector generation for each write. */
+    public Settings(
+        String backend,
+        String bucket,
+        String prefix,
+        String endpoint,
+        String region,
+        String path,
+        Duration commitInterval,
+        int retainGenerations,
+        Duration maxLag,
+        boolean incrementalVectors) {
+      this(
+          backend,
+          bucket,
+          prefix,
+          endpoint,
+          region,
+          path,
+          commitInterval,
+          retainGenerations,
+          maxLag,
+          incrementalVectors,
+          false);
+    }
 
     /** Source-compatible settings constructor using legacy full-file vector shipping. */
     public Settings(
@@ -156,7 +184,8 @@ public class ObjectStorage {
       @Value("${memory.server.storage.commit-interval:PT1S}") String commitInterval,
       @Value("${memory.server.storage.retain-generations:2}") int retainGenerations,
       @Value("${memory.server.storage.max-lag:}") String maxLag,
-      @Value("${memory.server.storage.incremental-vectors:false}") boolean incrementalVectors) {
+      @Value("${memory.server.storage.incremental-vectors:false}") boolean incrementalVectors,
+      @Value("${memory.server.storage.group-vector-commits:false}") boolean groupVectorCommits) {
     var kind = backend == null || backend.isBlank() ? "none" : backend.trim();
     if (!BACKENDS.contains(kind)) {
       throw new IllegalArgumentException(
@@ -177,7 +206,8 @@ public class ObjectStorage {
                 ? Duration.ofSeconds(5)
                 : interval.multipliedBy(5))
             : Duration.parse(maxLag),
-        incrementalVectors);
+        incrementalVectors,
+        groupVectorCommits);
   }
 
   /**
@@ -201,6 +231,7 @@ public class ObjectStorage {
         .commitInterval(settings.commitInterval())
         .retainGenerations(settings.retainGenerations())
         .incrementalVectors(settings.incrementalVectors())
+        .groupVectorCommits(settings.groupVectorCommits())
         .ledgerFile(ledgerFile)
         .lockLocalCache(false)
         .ownsBackend(true)

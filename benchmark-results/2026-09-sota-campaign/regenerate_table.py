@@ -316,6 +316,7 @@ def campaign_cells(runs):
 
 # Records with no cell on the page, and why. Text only: no number belongs here.
 UNCOVERED_REASON = {
+    "2026-12-25-floor-checkpoints": "local structural checkpoint counts and published-vector cold-restore parity; not physical disk I/O, latency or reader accuracy",
     "2026-12-24-principal-poisoning": "credential-bound retrieval conformance on the pinned poisoning fixture, with actual hits, complete restore inventories and grant journals; not reader accuracy or evaluator-overhead evidence",
     "2026-12-23-live-floor": "durable-floor conformance on SeaweedFS and live R2, with restore observations and verified cleanup; not reader accuracy or a performance comparison",
     "2026-12-22-validator-citations": "literal positional citation validation on pinned published source changes and unavailable-source controls; not a reader-scored arm or semantic-truth claim",

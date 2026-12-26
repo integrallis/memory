@@ -1,0 +1,49 @@
+name: grouped-vector-checkpoints-restore
+source: "#339; ObjectStoreFloor grouped vector checkpoints"
+story: >-
+  A server opts into local vector writes grouped at the floor commit boundary. It can recall
+  newly written and replaced records before the scheduled upload. Shutdown commits the index
+  before the floor publishes its descriptor. Losing the entire working directory still restores
+  the corrected record and permits further writes to the same bucket.
+server:
+  env:
+    MEMORY_EMBEDDER: minilm
+    MEMORY_STORAGE_BACKEND: local-file
+    MEMORY_STORAGE_PATH: "${dataDir}-bucket"
+    MEMORY_STORAGE_PREFIX: "e2e/grouped/"
+    MEMORY_STORAGE_COMMIT_INTERVAL: PT1H
+    MEMORY_STORAGE_RETAIN_GENERATIONS: "3"
+    MEMORY_STORAGE_MAX_LAG: PT2H
+    MEMORY_STORAGE_INCREMENTAL_VECTORS: "true"
+    MEMORY_STORAGE_GROUP_VECTOR_COMMITS: "true"
+  config:
+    embedder: minilm
+    persistence: "${dataDir}"
+    index: VectorCollectionIndex
+    storage.backend: local-file
+    storage.vectorShipping: incremental
+    storage.vectorCommit: grouped
+steps:
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's dentist is Dr. Okafor on Elm Street."}
+    save: {dentist: data.id}
+  - update: {id: "${dentist}", userId: hana, authority: HUMAN, text: "Hana's dentist is now Dr. Lindqvist on Harbour Road."}
+  - recall: {userId: hana, query: "Who is Hana's dentist?", limit: 5}
+    expect:
+      top: {k: 1, text: "Dr. Lindqvist"}
+      excludes: ["Dr. Okafor"]
+  - restart: {wipe: true}
+  - config: {}
+    expect:
+      fields:
+        data.storage.restoredFromBucket: "true"
+        data.storage.vectorCommit: grouped
+        data.storage.commitFailures: "0"
+  - recall: {userId: hana, query: "Who is Hana's dentist?", limit: 5}
+    expect:
+      top: {k: 1, text: "Dr. Lindqvist"}
+      excludes: ["Dr. Okafor"]
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's library card number ends in 4471."}
+  - restart: {wipe: true}
+  - recall: {userId: hana, query: "Hana's library card", limit: 3}
+    expect:
+      top: {k: 1, text: "ends in 4471"}

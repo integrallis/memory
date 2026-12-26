@@ -1,0 +1,22 @@
+allprojects {
+    afterEvaluate { project ->
+        if (project.path == ':memory-store-vectors') {
+            def fixture = configurations.create('checkpointFixture')
+            dependencies.add(fixture.name, 'io.jhdf:jhdf:0.9.4')
+            def instrument = rootProject.file('benchmark-results/2026-12-25-floor-checkpoints/PublishedFloorParity.java')
+            def compile = tasks.register('compileCheckpointParity', JavaCompile) {
+                dependsOn tasks.named('classes')
+                source = files(instrument)
+                classpath = sourceSets.main.runtimeClasspath + fixture
+                destinationDirectory = layout.buildDirectory.dir('checkpoint-parity/classes')
+            }
+            tasks.register('checkpointParity', JavaExec) {
+                dependsOn compile
+                classpath = files(compile.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath + fixture
+                mainClass = 'PublishedFloorParity'
+                jvmArgs '--add-modules', 'jdk.incubator.vector', '-Xmx2g'
+                args project.property('checkpointData'), project.property('checkpointOutput')
+            }
+        }
+    }
+}
