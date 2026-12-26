@@ -138,7 +138,8 @@ public final class VectorCollectionIndex implements VectorIndex {
   private final Object commitLock = new Object();
 
   // Guarded by commitLock. The floor closes after the index and still needs its final checkpoint.
-  private boolean closed;
+  // Publishes closedGeneration to the floor's upload waiter, which does not hold commitLock.
+  private volatile boolean closed;
   private long closedGeneration = -1;
   private RuntimeException closeFailure;
 
