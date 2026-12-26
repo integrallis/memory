@@ -42,8 +42,11 @@ Spring AI's `SessionServiceAutoConfiguration`. The module is opt-in: it register
 `SemanticSearchSessionRepository` (#443, off unless the module is enabled and
 `integrallis.memory.session.semantic-search.enabled=true`) answers `searchEvents`, and so Spring
 AI's `conversation_search` tool, with the keyword matches the reference gives followed by
-embedding-similar messages above a configured floor. Its recall against keyword-only search is not
-yet measured.
+embedding-similar messages above a configured floor. The [frozen published-data evaluation](../benchmark-results/2026-12-25-session-search/README.md)
+found no consistent recall improvement in the primary `ANY` mode: keyword results already
+filled almost every first page. The separately reported `ALL` sensitivity mode improved.
+The fixed keyword constructor and selected datasets do not establish a generally suitable
+similarity floor; the application still chooses it. Defaults remain unchanged.
 
 Its bounded embedding cache treats session and event IDs as separate values. A session removal
 invalidates cache fills from searches that began before the removal, including when the session

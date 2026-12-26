@@ -1,0 +1,233 @@
+{
+  "kind": "published",
+  "rankings": 9450,
+  "queries": 1575,
+  "corpora": 60,
+  "exclusions": {
+    "adversarial category": 446,
+    "empty evidence": 4,
+    "missing evidence target": 3,
+    "no annotated answer turn": 2,
+    "noncanonical evidence ID": 6
+  },
+  "cells": [
+    {
+      "dataset": "locomo10",
+      "mode": "ALL",
+      "arm": "hybrid-0.0",
+      "questions": 1527,
+      "empty": 0,
+      "keywordFilled": 5,
+      "mrr10": 0.335128273,
+      "recall1": 0.215803818,
+      "hit1": 0.243614931,
+      "recall5": 0.403454885,
+      "hit5": 0.459724951,
+      "recall10": 0.487576462,
+      "hit10": 0.547478716
+    },
+    {
+      "dataset": "locomo10",
+      "mode": "ALL",
+      "arm": "hybrid-0.5",
+      "questions": 1527,
+      "empty": 86,
+      "keywordFilled": 5,
+      "mrr10": 0.310424008,
+      "recall1": 0.209255029,
+      "hit1": 0.236411264,
+      "recall5": 0.362033798,
+      "hit5": 0.415193189,
+      "recall10": 0.41009338,
+      "hit10": 0.466273739
+    },
+    {
+      "dataset": "locomo10",
+      "mode": "ALL",
+      "arm": "keyword",
+      "questions": 1527,
+      "empty": 1359,
+      "keywordFilled": 5,
+      "mrr10": 0.06843484,
+      "recall1": 0.06016286,
+      "hit1": 0.066142764,
+      "recall5": 0.063400872,
+      "hit5": 0.071381794,
+      "recall10": 0.064274044,
+      "hit10": 0.072036673
+    },
+    {
+      "dataset": "locomo10",
+      "mode": "ANY",
+      "arm": "hybrid-0.0",
+      "questions": 1527,
+      "empty": 0,
+      "keywordFilled": 1523,
+      "mrr10": 0.014878224,
+      "recall1": 0.001309758,
+      "hit1": 0.001309758,
+      "recall5": 0.017711614,
+      "hit5": 0.027504912,
+      "recall10": 0.036682335,
+      "hit10": 0.056319581
+    },
+    {
+      "dataset": "locomo10",
+      "mode": "ANY",
+      "arm": "hybrid-0.5",
+      "questions": 1527,
+      "empty": 0,
+      "keywordFilled": 1523,
+      "mrr10": 0.014796364,
+      "recall1": 0.001309758,
+      "hit1": 0.001309758,
+      "recall5": 0.017711614,
+      "hit5": 0.027504912,
+      "recall10": 0.036354895,
+      "hit10": 0.055664702
+    },
+    {
+      "dataset": "locomo10",
+      "mode": "ANY",
+      "arm": "keyword",
+      "questions": 1527,
+      "empty": 0,
+      "keywordFilled": 1523,
+      "mrr10": 0.014796364,
+      "recall1": 0.001309758,
+      "hit1": 0.001309758,
+      "recall5": 0.017711614,
+      "hit5": 0.027504912,
+      "recall10": 0.036354895,
+      "hit10": 0.055664702
+    },
+    {
+      "dataset": "longmemeval-s",
+      "mode": "ALL",
+      "arm": "hybrid-0.0",
+      "questions": 48,
+      "empty": 0,
+      "keywordFilled": 0,
+      "mrr10": 0.496263228,
+      "recall1": 0.194444444,
+      "hit1": 0.291666667,
+      "recall5": 0.635416667,
+      "hit5": 0.770833333,
+      "recall10": 0.774305556,
+      "hit10": 0.875
+    },
+    {
+      "dataset": "longmemeval-s",
+      "mode": "ALL",
+      "arm": "hybrid-0.5",
+      "questions": 48,
+      "empty": 17,
+      "keywordFilled": 0,
+      "mrr10": 0.335763889,
+      "recall1": 0.145833333,
+      "hit1": 0.208333333,
+      "recall5": 0.395833333,
+      "hit5": 0.520833333,
+      "recall10": 0.395833333,
+      "hit10": 0.520833333
+    },
+    {
+      "dataset": "longmemeval-s",
+      "mode": "ALL",
+      "arm": "keyword",
+      "questions": 48,
+      "empty": 43,
+      "keywordFilled": 0,
+      "mrr10": 0.03125,
+      "recall1": 0.020833333,
+      "hit1": 0.020833333,
+      "recall5": 0.03125,
+      "hit5": 0.041666667,
+      "recall10": 0.03125,
+      "hit10": 0.041666667
+    },
+    {
+      "dataset": "longmemeval-s",
+      "mode": "ANY",
+      "arm": "hybrid-0.0",
+      "questions": 48,
+      "empty": 0,
+      "keywordFilled": 48,
+      "mrr10": 0.03599537,
+      "recall1": 0.0,
+      "hit1": 0.0,
+      "recall5": 0.052083333,
+      "hit5": 0.104166667,
+      "recall10": 0.0625,
+      "hit10": 0.125
+    },
+    {
+      "dataset": "longmemeval-s",
+      "mode": "ANY",
+      "arm": "hybrid-0.5",
+      "questions": 48,
+      "empty": 0,
+      "keywordFilled": 48,
+      "mrr10": 0.03599537,
+      "recall1": 0.0,
+      "hit1": 0.0,
+      "recall5": 0.052083333,
+      "hit5": 0.104166667,
+      "recall10": 0.0625,
+      "hit10": 0.125
+    },
+    {
+      "dataset": "longmemeval-s",
+      "mode": "ANY",
+      "arm": "keyword",
+      "questions": 48,
+      "empty": 0,
+      "keywordFilled": 48,
+      "mrr10": 0.03599537,
+      "recall1": 0.0,
+      "hit1": 0.0,
+      "recall5": 0.052083333,
+      "hit5": 0.104166667,
+      "recall10": 0.0625,
+      "hit10": 0.125
+    }
+  ],
+  "outcomes": [
+    {
+      "mode": "ANY",
+      "arm": "hybrid-0.0",
+      "recall10Deltas": {
+        "locomo10": 0.00032744,
+        "longmemeval-s": 0.0
+      },
+      "positiveOnEveryDataset": false
+    },
+    {
+      "mode": "ANY",
+      "arm": "hybrid-0.5",
+      "recall10Deltas": {
+        "locomo10": 0.0,
+        "longmemeval-s": 0.0
+      },
+      "positiveOnEveryDataset": false
+    },
+    {
+      "mode": "ALL",
+      "arm": "hybrid-0.0",
+      "recall10Deltas": {
+        "locomo10": 0.423302418,
+        "longmemeval-s": 0.743055556
+      },
+      "positiveOnEveryDataset": true
+    },
+    {
+      "mode": "ALL",
+      "arm": "hybrid-0.5",
+      "recall10Deltas": {
+        "locomo10": 0.345819336,
+        "longmemeval-s": 0.364583333
+      },
+      "positiveOnEveryDataset": true
+    }
+  ]
+}

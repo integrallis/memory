@@ -1403,9 +1403,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (`integrallis.memory.session.enabled=true`),
   `integrallis.memory.session.semantic-search.enabled=true` makes it the primary
   `SessionRepository` over the memory repository, and needs an `Embedder` bean and
-  `integrallis.memory.session.semantic-search.min-similarity`, which has no default. Not measured:
-  the recall@k comparison against keyword-only search that #443 requires has not been run, so no
-  improvement is claimed. With a semantic channel that finds nothing it passes Spring AI's
+  `integrallis.memory.session.semantic-search.min-similarity`, which has no general default.
+  The frozen published-data comparison in `benchmark-results/2026-12-25-session-search` found
+  no consistent improvement in its primary ANY mode; ALL sensitivity results are separate. With a semantic channel that finds nothing it passes Spring AI's
   contract unmodified. `SemanticSearchSessionRepositoryTest` (including through
   `SessionRecallTools.conversationSearch`), `SemanticSearchDelegationContractTest`,
   `SemanticSearchAutoConfigurationTest`.

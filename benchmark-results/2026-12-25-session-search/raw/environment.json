@@ -1,0 +1,19 @@
+{
+  "capturedUtc": "2026-12-25T23:43:25.321220+00:00",
+  "source": "fdb689b77b7381b839c7c72b6d0ca13429d18318",
+  "status": "complete",
+  "platform": "macOS-26.6.2-x86_64-i386-64bit-Mach-O",
+  "hardware": {
+    "hw.logicalcpu": 12,
+    "hw.physicalcpu": 6,
+    "hw.memsize": 34359738368,
+    "machdep.cpu.brand_string": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz"
+  },
+  "output": "raw/",
+  "budgetSeconds": 7200,
+  "attempt": 1,
+  "metadataDeviation": "The initial Python hardware capture was blocked by the sandbox; the Gradle run was started despite that capture failure. Hardware was then captured through approved sysctl while the single frozen attempt was starting. Source, dataset/model pins and internal runtime receipt were frozen/verified before retrieval. No run was retried.",
+  "claims": "retrieval only; no latency, throughput, reader accuracy or cloud spend",
+  "priorityAdjustment": "No priority change occurred: the attempted renice was not approved until the test worker had exited.",
+  "hostUse": "Other local correctness tests ran concurrently. No timing or throughput claim."
+}

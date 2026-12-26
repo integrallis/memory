@@ -1,4 +1,5 @@
 import copy
+import gzip
 import json
 from pathlib import Path
 import tempfile
@@ -50,6 +51,14 @@ class ReportTest(unittest.TestCase):
     def test_incomplete_receipt_is_refused(self):
         (self.root / "receipt.json").write_text(json.dumps({"kind": "preflight"}))
         with self.assertRaises(ValueError): summarize(self.root)
+
+    def test_compressed_evidence_has_identical_metrics(self):
+        expected = summarize(self.root)
+        for name in ("manifest.json", "rankings.jsonl"):
+            path = self.root / name
+            path.with_suffix(path.suffix + ".gz").write_bytes(gzip.compress(path.read_bytes(), mtime=0))
+            path.unlink()
+        self.assertEqual(summarize(self.root), expected)
 
 
 if __name__ == "__main__":

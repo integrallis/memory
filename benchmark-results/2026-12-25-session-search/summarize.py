@@ -23,7 +23,12 @@ def read_rankings(root):
 def summarize(root):
     root = Path(root)
     receipt = json.loads((root / "receipt.json").read_text())
-    manifest = json.loads((root / "manifest.json").read_text())
+    manifest_path = root / "manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text())
+    else:
+        with gzip.open(root / "manifest.json.gz", "rt") as stream:
+            manifest = json.load(stream)
     if receipt.get("status") != "complete":
         raise ValueError("incomplete run")
     if receipt["kind"] == "published":

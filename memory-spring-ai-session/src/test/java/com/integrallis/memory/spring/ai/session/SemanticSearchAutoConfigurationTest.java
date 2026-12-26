@@ -33,8 +33,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * #443: semantic search is off unless asked for (its recall gain is unmeasured), and when asked for
- * the session service Spring AI builds answers {@code searchEvents} through it.
+ * #443: semantic search is off unless asked for (its recall gain depends on the query), and when
+ * asked for the session service Spring AI builds answers {@code searchEvents} through it.
  */
 class SemanticSearchAutoConfigurationTest {
 
