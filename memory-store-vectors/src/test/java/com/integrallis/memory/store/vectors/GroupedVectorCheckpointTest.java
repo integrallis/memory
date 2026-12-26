@@ -337,18 +337,24 @@ class GroupedVectorCheckpointTest {
   }
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void failedUploadCanBeRetriedWithoutAnotherWrite(boolean incremental) throws Exception {
+  @org.junit.jupiter.params.provider.CsvSource({
+    "false,false",
+    "true,false",
+    "false,true",
+    "true,true"
+  })
+  void failedUploadCanBeRetriedWithoutAnotherWrite(boolean incremental, boolean grouped)
+      throws Exception {
     var backend = new GatedBackend();
-    var floor = builder(backend, "writer", incremental).open();
+    var floor = builder(backend, "writer", incremental).groupVectorCommits(grouped).open();
     var index = (VectorCollectionIndex) floor.vectorIndex(EMBEDDER).orElseThrow();
     try {
       write(floor, index, "base", "base");
       floor.commit();
       byte[] manifest = backend.get(PREFIX + "MANIFEST");
+      backend.failUpload = true;
       write(floor, index, "tail", "retry this checkpoint");
       long before = index.storedGeneration();
-      backend.failUpload = true;
       try (var executor = Executors.newSingleThreadExecutor()) {
         var failed = executor.submit(floor::commit);
         try {
@@ -373,7 +379,7 @@ class GroupedVectorCheckpointTest {
           retried.cancel(true);
         }
       }
-      assertThat(index.storedGeneration()).isEqualTo(before + 1);
+      assertThat(index.storedGeneration()).isEqualTo(before + (grouped ? 1 : 0));
       try (var cold = builder(backend, "cold", incremental).open();
           var restored = cold.vectorIndex(EMBEDDER).orElseThrow()) {
         assertThat(restored.contains(SCOPE, "tail")).isTrue();
@@ -525,10 +531,16 @@ class GroupedVectorCheckpointTest {
   }
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void reopeningAfterFailedUploadResumesTheLocalCheckpoint(boolean incremental) throws Exception {
+  @org.junit.jupiter.params.provider.CsvSource({
+    "false,false",
+    "true,false",
+    "false,true",
+    "true,true"
+  })
+  void reopeningAfterFailedUploadResumesTheLocalCheckpoint(boolean incremental, boolean grouped)
+      throws Exception {
     var backend = new GatedBackend();
-    var first = builder(backend, "writer", incremental).open();
+    var first = builder(backend, "writer", incremental).groupVectorCommits(grouped).open();
     var index = (VectorCollectionIndex) first.vectorIndex(EMBEDDER).orElseThrow();
     try {
       write(first, index, "base", "base");
@@ -540,7 +552,7 @@ class GroupedVectorCheckpointTest {
     } finally {
       first.abandon();
     }
-    var refused = builder(backend, "writer", incremental).open();
+    var refused = builder(backend, "writer", incremental).groupVectorCommits(grouped).open();
     try {
       assertThatThrownBy(() -> refused.vectorIndex(EMBEDDER))
           .isInstanceOf(IllegalStateException.class)
@@ -549,7 +561,7 @@ class GroupedVectorCheckpointTest {
       refused.abandon();
     }
     backend.failUpload = false;
-    var reopened = builder(backend, "writer", incremental).open();
+    var reopened = builder(backend, "writer", incremental).groupVectorCommits(grouped).open();
     try {
       var replayed = reopened.vectorIndex(EMBEDDER).orElseThrow();
       assertThat(replayed.contains(SCOPE, "tail")).isTrue();
@@ -602,11 +614,16 @@ class GroupedVectorCheckpointTest {
   }
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void unrelatedCurrentCannotConfirmAnUnfinishedLocalCheckpoint(boolean incremental)
-      throws Exception {
+  @org.junit.jupiter.params.provider.CsvSource({
+    "false,false",
+    "true,false",
+    "false,true",
+    "true,true"
+  })
+  void unrelatedCurrentCannotConfirmAnUnfinishedLocalCheckpoint(
+      boolean incremental, boolean grouped) throws Exception {
     var backend = new GatedBackend();
-    var original = builder(backend, "unconfirmed", incremental).open();
+    var original = builder(backend, "unconfirmed", incremental).groupVectorCommits(grouped).open();
     long restoredGeneration;
     long unfinishedGeneration;
     byte[] committedFloor;
@@ -641,7 +658,7 @@ class GroupedVectorCheckpointTest {
     }
     assertThat(GenerationSync.currentGeneration(backend, PREFIX + "vectors/"))
         .isGreaterThan(unfinishedGeneration);
-    var refused = builder(backend, "unconfirmed", incremental).open();
+    var refused = builder(backend, "unconfirmed", incremental).groupVectorCommits(grouped).open();
     try {
       assertThatThrownBy(() -> refused.vectorIndex(EMBEDDER))
           .isInstanceOf(IllegalStateException.class)

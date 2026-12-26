@@ -53,6 +53,9 @@ before it captures the record logs. A remote `CURRENT` update from an interrupte
 does not confirm the recovered writer's checkpoint, even if it arrives after recovery opens.
 A floor opened without a vector index carries forward its committed vector generation. Closing
 the index does not discard an unconfirmed target: the floor refuses to commit that snapshot.
+Both grouped and per-write shipping retain their latest checkpoint for a later floor commit to
+retry without another write. Reopening a surviving local checkpoint also waits for its upload;
+an unavailable backend refuses that reopen rather than treating the checkpoint as confirmed.
 
 Generation payloads use conditional creation and `CURRENT` uses a conditional update. An identical
 payload can be retried; a conflicting payload or pointer is refused. A surviving local checkpoint

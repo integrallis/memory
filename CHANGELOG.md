@@ -7,7 +7,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - Object-store floor commits wait for their own vector publisher's confirmed upload (#782).
   A delayed `CURRENT` from an interrupted writer cannot become a recovered floor's snapshot.
   Recovery reserves visible unfinished generation numbers, and a failed upload still prevents
-  publication after the index closes. Full and incremental shipping, grouped and per-write
+  publication after the index closes. Both grouped and per-write uploads can retry without a
+  new write and resume surviving local checkpoints on reopen. Full and incremental shipping,
+  grouped and per-write
   commits, and recovery without a vector index are covered. This uses the Vectors 0.1.49
   publication confirmation API; grouping remains off by default.
 - Cold object-store recovery keeps the committed vector snapshot across no-op and log-only

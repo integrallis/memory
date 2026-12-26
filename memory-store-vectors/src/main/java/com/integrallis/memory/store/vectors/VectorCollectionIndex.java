@@ -286,7 +286,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     } else {
       this.log = null;
     }
-    if (shipping != null && shipping.grouped) {
+    if (shipping != null) {
       try {
         shipping.resumeCheckpoint(collection);
       } catch (RuntimeException e) {
@@ -837,11 +837,8 @@ public final class VectorCollectionIndex implements VectorIndex {
               ? com.integrallis.vectors.db.GenerationShippingSubscriber
                   .incrementalWithExternalRetention(backend, prefix)
               : new com.integrallis.vectors.db.GenerationShippingSubscriber(backend, prefix);
-      if (grouped) {
-        floorShipping = new FloorVectorShipping(active);
-        return floorShipping;
-      }
-      return active;
+      floorShipping = new FloorVectorShipping(active);
+      return floorShipping;
     }
 
     /** Include unpublished objects: a timed-out CURRENT can leave a reserved generation behind. */
@@ -2893,7 +2890,7 @@ public final class VectorCollectionIndex implements VectorIndex {
       if (closed) return closedGeneration;
       if (shipping != null && shipping.grouped) commitCollection();
       long current = collection.generationNumber();
-      if (shipping != null && shipping.grouped && current > confirmedShippedGeneration()) {
+      if (shipping != null && current > confirmedShippedGeneration()) {
         shipping.floorShipping.retry(current);
       }
       // Bootstrap gen-0 has never been shipped; an empty floor must not wait for it.
