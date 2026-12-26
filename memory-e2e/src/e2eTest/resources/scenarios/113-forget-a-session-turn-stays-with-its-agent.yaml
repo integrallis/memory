@@ -41,7 +41,7 @@ steps:
   - note: a session the user opened, which every agent of the user may write
     request: {method: POST, path: /api/v1/sessions/s2/messages, body: {userId: dana, role: user, content: "Kickoff notes for the release."}}
     expect: {status: 201}
-  - request: {method: POST, path: /api/v1/sessions/s2/messages, body: {userId: dana, agentId: planner, role: user, content: "Planner secret: the vault code is 9902."}}
+  - request: {method: POST, path: /api/v1/sessions/s2/messages, body: {userId: dana, agentId: planner, role: user, content: "Planner secret: the vault code is PLANNER-PRIVATE-VAULT-9902."}}
     expect: {status: 201}
   - request: {method: POST, path: "/api/v1/sessions/s2/promote?userId=dana&agentId=planner"}
     expect:
@@ -54,11 +54,11 @@ steps:
       count: {data.retired: 0, data.flagged: 0, data.untouched: 0}
   - request: {method: GET, path: "/api/v1/sessions/s2?userId=dana"}
     expect:
-      excludes: ["9902"]
+      excludes: ["PLANNER-PRIVATE-VAULT-9902"]
       contains: ["Kickoff notes"]
   - recall: {userId: dana, agentId: planner, query: "What is the vault code?", limit: 5}
     expect:
-      contains: ["9902"]
+      contains: ["PLANNER-PRIVATE-VAULT-9902"]
   - note: "owner decision 2026-12-05 (also caller's own): in a session the user opened, the planner forgetting its own turn retires its own fact, and forgetting the coder's turn reaches nothing of the coder's"
     request: {method: POST, path: /api/v1/sessions/s3/messages, body: {userId: dana, role: user, content: "Kickoff notes for the audit."}}
     expect: {status: 201}
