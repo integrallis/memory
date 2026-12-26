@@ -223,11 +223,17 @@ class GroupedVectorCheckpointTest {
     private final CountDownLatch entered = new CountDownLatch(1);
     private final CountDownLatch release = new CountDownLatch(1);
     private volatile boolean block;
+    private volatile boolean blockAfterPublication;
     private volatile boolean failUpload;
     private final CountDownLatch failed = new CountDownLatch(1);
 
     @Override
     public void put(String key, byte[] value) throws IOException {
+      beforePut(key);
+      delegate.put(key, value);
+    }
+
+    private void beforePut(String key) throws IOException {
       if (failUpload && key.equals(PREFIX + "vectors/CURRENT")) {
         failed.countDown();
         throw new IOException("injected checkpoint upload failure");
@@ -242,7 +248,6 @@ class GroupedVectorCheckpointTest {
           throw new IOException(e);
         }
       }
-      delegate.put(key, value);
     }
 
     @Override
@@ -273,7 +278,61 @@ class GroupedVectorCheckpointTest {
     @Override
     public ConditionalPutResult conditionalPut(String key, byte[] value, String etag)
         throws IOException {
-      return delegate.conditionalPut(key, value, etag);
+      beforePut(key);
+      var result = delegate.conditionalPut(key, value, etag);
+      if (blockAfterPublication && key.equals(PREFIX + "vectors/CURRENT")) {
+        entered.countDown();
+        try {
+          if (!release.await(10, TimeUnit.SECONDS))
+            throw new IOException("test publication confirmation gate timed out");
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IOException(e);
+        }
+      }
+      return result;
+    }
+  }
+
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "false, false",
+    "true, false",
+    "false, true",
+    "true, true"
+  })
+  void floorWaitsForConfirmationEvenAfterTheRemotePointerIsVisible(
+      boolean incremental, boolean grouped) throws Exception {
+    var backend = new GatedBackend();
+    try (var floor =
+            builder(backend, "confirmation", incremental).groupVectorCommits(grouped).open();
+        var index = (VectorCollectionIndex) floor.vectorIndex(EMBEDDER).orElseThrow();
+        var executor = Executors.newSingleThreadExecutor()) {
+      write(floor, index, "base", "base record");
+      floor.commit();
+      byte[] committed = backend.get(PREFIX + "MANIFEST");
+      backend.blockAfterPublication = true;
+      write(floor, index, "tail", "await this producer's confirmation");
+      var committing = executor.submit(floor::commit);
+      try {
+        assertThat(backend.entered.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(GenerationSync.currentGeneration(backend, PREFIX + "vectors/"))
+            .isEqualTo(index.storedGeneration());
+        assertThatThrownBy(() -> committing.get(200, TimeUnit.MILLISECONDS))
+            .isInstanceOf(java.util.concurrent.TimeoutException.class);
+        assertThat(backend.get(PREFIX + "MANIFEST")).isEqualTo(committed);
+      } finally {
+        backend.blockAfterPublication = false;
+        backend.release.countDown();
+      }
+      committing.get(5, TimeUnit.SECONDS);
+      try (var cold = builder(backend, "confirmation-cold", incremental).open();
+          var restored = cold.vectorIndex(EMBEDDER).orElseThrow()) {
+        assertThat(restored.contains(SCOPE, "tail")).isTrue();
+        assertThat(cold.documentStore().get("tail")).contains("await this producer's confirmation");
+        closeStores(cold);
+      }
+      closeStores(floor);
     }
   }
 
@@ -509,6 +568,94 @@ class GroupedVectorCheckpointTest {
       }
     } finally {
       reopened.abandon();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void closingUngroupedIndexCannotHideItsFailedUpload(boolean incremental) throws Exception {
+    var backend = new GatedBackend();
+    var floor = builder(backend, "closed-ungrouped", incremental).groupVectorCommits(false).open();
+    try {
+      var index = (VectorCollectionIndex) floor.vectorIndex(EMBEDDER).orElseThrow();
+      write(floor, index, "base", "committed base");
+      floor.commit();
+      byte[] committed = backend.get(PREFIX + "MANIFEST");
+      backend.failUpload = true;
+      write(floor, index, "tail", "failed upload before index close");
+      assertThat(backend.failed.await(10, TimeUnit.SECONDS)).isTrue();
+      index.close();
+      try (var executor = Executors.newSingleThreadExecutor()) {
+        var committing = executor.submit(floor::commit);
+        try {
+          assertThatThrownBy(() -> committing.get(5, TimeUnit.SECONDS))
+              .isInstanceOf(java.util.concurrent.ExecutionException.class)
+              .hasCauseInstanceOf(IllegalStateException.class);
+        } finally {
+          committing.cancel(true);
+        }
+      }
+      assertThat(backend.get(PREFIX + "MANIFEST")).isEqualTo(committed);
+    } finally {
+      floor.abandon();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void unrelatedCurrentCannotConfirmAnUnfinishedLocalCheckpoint(boolean incremental)
+      throws Exception {
+    var backend = new GatedBackend();
+    var original = builder(backend, "unconfirmed", incremental).open();
+    long restoredGeneration;
+    long unfinishedGeneration;
+    byte[] committedFloor;
+    try {
+      var index = (VectorCollectionIndex) original.vectorIndex(EMBEDDER).orElseThrow();
+      write(original, index, "base", "committed base");
+      original.commit();
+      restoredGeneration = index.storedGeneration();
+      committedFloor = backend.get(PREFIX + "MANIFEST");
+      backend.failUpload = true;
+      write(original, index, "tail", "unconfirmed local checkpoint");
+      index.checkpointForFloor();
+      unfinishedGeneration = index.storedGeneration();
+      assertThat(backend.failed.await(10, TimeUnit.SECONDS)).isTrue();
+    } finally {
+      original.abandon();
+    }
+    backend.failUpload = false;
+    try (var unrelated =
+        VectorCollectionIndex.persistentIn(
+            backend,
+            PREFIX + "vectors/",
+            directory.resolve("unrelated"),
+            3,
+            restoredGeneration,
+            incremental)) {
+      unrelated.upsert(
+          MemoryRecord.create(
+              "orphan", SCOPE, MemoryType.SEMANTIC, "unrelated upload", Map.of(), Instant.EPOCH),
+          new float[] {1, 0, 0});
+      unrelated.commit();
+    }
+    assertThat(GenerationSync.currentGeneration(backend, PREFIX + "vectors/"))
+        .isGreaterThan(unfinishedGeneration);
+    var refused = builder(backend, "unconfirmed", incremental).open();
+    try {
+      assertThatThrownBy(() -> refused.vectorIndex(EMBEDDER))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("cannot resume the local vector checkpoint upload");
+      assertThat(backend.get(PREFIX + "MANIFEST")).isEqualTo(committedFloor);
+    } finally {
+      refused.abandon();
+    }
+    try (var cold = builder(backend, "unconfirmed-cold", incremental).open();
+        var index = cold.vectorIndex(EMBEDDER).orElseThrow()) {
+      assertThat(index.contains(SCOPE, "base")).isTrue();
+      assertThat(index.contains(SCOPE, "tail")).isFalse();
+      assertThat(index.contains(SCOPE, "orphan")).isFalse();
+      closeStores(cold);
     }
   }
 

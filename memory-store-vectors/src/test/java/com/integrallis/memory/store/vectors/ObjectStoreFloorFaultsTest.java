@@ -329,19 +329,19 @@ class ObjectStoreFloorFaultsTest {
     // A commit is under way; while it is between its reads, a record and its vector are written
     // and the vector shipped. Whichever generation the commit records, no vector may come back
     // without its record.
-    gated.vectorsCurrentGate = new java.util.concurrent.CountDownLatch(1);
-    gated.vectorsCurrentEntered = new java.util.concurrent.CountDownLatch(1);
+    var captured = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    pauseAfterLogSnapshot(a, captured, release);
     a.documentStore().put("memory:m1", "first, revised"); // something to commit
     var commit = CompletableFuture.runAsync(a::commit);
-    assertThat(gated.vectorsCurrentEntered.await(10, java.util.concurrent.TimeUnit.SECONDS))
-        .isTrue();
+    assertThat(captured.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
     a.documentStore().put("memory:m2", "second");
     index.upsert(
         MemoryRecord.create("m2", SCOPE, MemoryType.SEMANTIC, "second", Map.of(), T0),
         new float[] {0, 1, 0});
     index.commit();
     awaitVectorsCurrentAtLeast(heap, index.storedGeneration());
-    gatedRelease(gated); // release the commit
+    release.countDown(); // release the commit after the old log snapshot was captured
     commit.get();
     a.abandon();
 
@@ -359,12 +359,36 @@ class ObjectStoreFloorFaultsTest {
     }
   }
 
-  private static void gatedRelease(Faults gated) {
-    // The gate is the latch the backend is waiting on; counting it down lets the commit continue.
-    var latch = gated.waitingOn;
-    if (latch != null) {
-      latch.countDown();
-    }
+  /** Pause after the records are captured, so a late vector read would violate the assertion. */
+  private static void pauseAfterLogSnapshot(
+      ObjectStoreFloor floor,
+      java.util.concurrent.CountDownLatch captured,
+      java.util.concurrent.CountDownLatch release)
+      throws ReflectiveOperationException {
+    var chainsField = ObjectStoreFloor.class.getDeclaredField("chains");
+    chainsField.setAccessible(true);
+    var chain = ((List<?>) chainsField.get(floor)).getFirst();
+    var readerField = chain.getClass().getDeclaredField("reader");
+    readerField.setAccessible(true);
+    var original = readerField.get(chain);
+    var armed = new java.util.concurrent.atomic.AtomicBoolean(true);
+    var readerType = readerField.getType();
+    var proxy =
+        java.lang.reflect.Proxy.newProxyInstance(
+            readerType.getClassLoader(),
+            new Class<?>[] {readerType},
+            (instance, method, arguments) -> {
+              method.setAccessible(true);
+              var snapshot = method.invoke(original, arguments);
+              if (armed.compareAndSet(true, false)) {
+                captured.countDown();
+                if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                  throw new AssertionError("log snapshot gate timed out");
+                }
+              }
+              return snapshot;
+            });
+    readerField.set(chain, proxy);
   }
 
   @Test
@@ -529,9 +553,15 @@ class ObjectStoreFloorFaultsTest {
         new java.util.concurrent.CountDownLatch(1);
     private String lateVectorKey;
     private byte[] lateVectorValue;
+    private String lateVectorEtag;
+    private boolean lateVectorConditional;
 
     void finishLateVectorCurrent() throws IOException {
-      delegate.put(lateVectorKey, lateVectorValue);
+      if (lateVectorConditional) {
+        delegate.conditionalPut(lateVectorKey, lateVectorValue, lateVectorEtag);
+      } else {
+        delegate.put(lateVectorKey, lateVectorValue);
+      }
     }
 
     volatile long segmentPutDelayMillis;
@@ -583,24 +613,9 @@ class ObjectStoreFloorFaultsTest {
       delegate.put(key, value);
     }
 
-    volatile java.util.concurrent.CountDownLatch vectorsCurrentGate;
-    volatile java.util.concurrent.CountDownLatch vectorsCurrentEntered;
-    volatile java.util.concurrent.CountDownLatch waitingOn;
-
     @Override
     public byte[] get(String key) throws IOException {
       up();
-      var gate = vectorsCurrentGate;
-      if (gate != null && key.endsWith("/vectors/CURRENT")) {
-        vectorsCurrentGate = null;
-        waitingOn = gate;
-        vectorsCurrentEntered.countDown();
-        try {
-          gate.await(10, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-          Thread.currentThread().interrupt();
-        }
-      }
       return delegate.get(key);
     }
 
@@ -636,6 +651,15 @@ class ObjectStoreFloorFaultsTest {
     public ConditionalPutResult conditionalPut(String key, byte[] value, String expectedEtag)
         throws IOException {
       up();
+      if (key.endsWith("/vectors/CURRENT") && applyNextVectorCurrentLate) {
+        applyNextVectorCurrentLate = false;
+        lateVectorKey = key;
+        lateVectorValue = value.clone();
+        lateVectorEtag = expectedEtag;
+        lateVectorConditional = true;
+        vectorCurrentDelayed.countDown();
+        throw new IOException("vector CURRENT request timed out but can still land");
+      }
       if (key.endsWith("MANIFEST") && lateKey != null) {
         delegate.conditionalPut(lateKey, lateValue, lateEtag); // the delayed request lands
         lateKey = null;

@@ -65,6 +65,7 @@ class IncrementalObjectStoreFloorTest {
   void recoveryDoesNotAdoptAnUploadThatLandsAfterOpening(boolean incremental, boolean grouped)
       throws Exception {
     var backend = new ObjectStoreFloorFaultsTest.Faults(new HeapStorageBackend());
+    long abandonedUpload;
     try (var original = floor(backend, "late-original", incremental).open()) {
       var index = (VectorCollectionIndex) original.vectorIndex(EMBEDDER).orElseThrow();
       put(original, index, "committed", "committed record");
@@ -72,11 +73,12 @@ class IncrementalObjectStoreFloorTest {
       original.commit();
       backend.applyNextVectorCurrentLate = true;
       put(original, index, "orphan", "uncommitted record");
+      abandonedUpload = index.storedGeneration();
       assertThat(backend.vectorCurrentDelayed.await(30, TimeUnit.SECONDS)).isTrue();
       original.abandon();
     }
-    try (var restored = floor(backend, "late-restored", incremental)
-            .groupVectorCommits(grouped).open();
+    try (var restored =
+            floor(backend, "late-restored", incremental).groupVectorCommits(grouped).open();
         var index = restored.vectorIndex(EMBEDDER).orElseThrow()) {
       assertThat(index.contains(SCOPE, "committed")).isTrue();
       assertThat(index.contains(SCOPE, "orphan")).isFalse();
@@ -85,13 +87,61 @@ class IncrementalObjectStoreFloorTest {
       assertThat(restored.commit())
           .as("a delayed orphan publication is not this writer's vector snapshot")
           .isEqualTo(committedFloor);
+      restored.sessionStore().put("session", "log-only commit after the delayed upload");
+      restored.commit();
+      try (var logs = floor(backend, "late-logs", incremental).open();
+          var snapshot = logs.vectorIndex(EMBEDDER).orElseThrow()) {
+        assertThat(logs.sessionStore().get("session"))
+            .contains("log-only commit after the delayed upload");
+        assertThat(snapshot.contains(SCOPE, "committed")).isTrue();
+        assertThat(snapshot.contains(SCOPE, "orphan")).isFalse();
+        closeStores(logs);
+      }
+      put(restored, (VectorCollectionIndex) index, "fresh", "new writer's record");
+      if (!grouped) awaitShipped(backend, (VectorCollectionIndex) index);
+      restored.commit();
+      assertThat(((VectorCollectionIndex) index).storedGeneration()).isGreaterThan(abandonedUpload);
       closeStores(restored);
     }
     try (var last = floor(backend, "late-last", incremental).open();
         var index = last.vectorIndex(EMBEDDER).orElseThrow()) {
       assertThat(index.contains(SCOPE, "committed")).isTrue();
       assertThat(index.contains(SCOPE, "orphan")).isFalse();
+      assertThat(index.contains(SCOPE, "fresh")).isTrue();
+      assertThat(last.documentStore().get("fresh")).contains("new writer's record");
       closeStores(last);
+    }
+  }
+
+  @ParameterizedTest
+  @CsvSource({"false, false", "true, false", "false, true", "true, true"})
+  void logsOnlyRecoveryDoesNotAdoptALateUpload(boolean incremental, boolean grouped)
+      throws Exception {
+    var backend = new ObjectStoreFloorFaultsTest.Faults(new HeapStorageBackend());
+    try (var original = floor(backend, "logs-original", incremental).open()) {
+      var index = (VectorCollectionIndex) original.vectorIndex(EMBEDDER).orElseThrow();
+      put(original, index, "committed", "committed record");
+      original.commit();
+      backend.applyNextVectorCurrentLate = true;
+      put(original, index, "orphan", "uncommitted record");
+      assertThat(backend.vectorCurrentDelayed.await(30, TimeUnit.SECONDS)).isTrue();
+      original.abandon();
+    }
+    try (var logs =
+        floor(backend, "logs-recovered", incremental).groupVectorCommits(grouped).open()) {
+      long committed = logs.currentGeneration();
+      backend.finishLateVectorCurrent();
+      assertThat(logs.commit()).isEqualTo(committed);
+      logs.sessionStore().put("session", "log-only recovery");
+      logs.commit();
+      closeStores(logs);
+    }
+    try (var cold = floor(backend, "logs-cold", incremental).open();
+        var index = cold.vectorIndex(EMBEDDER).orElseThrow()) {
+      assertThat(cold.sessionStore().get("session")).contains("log-only recovery");
+      assertThat(index.contains(SCOPE, "committed")).isTrue();
+      assertThat(index.contains(SCOPE, "orphan")).isFalse();
+      closeStores(cold);
     }
   }
 

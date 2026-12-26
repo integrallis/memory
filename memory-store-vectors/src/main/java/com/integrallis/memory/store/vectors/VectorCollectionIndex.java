@@ -814,6 +814,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     private final boolean grouped;
     private com.integrallis.vectors.db.GenerationShippingSubscriber active;
     private FloorVectorShipping floorShipping;
+    private long restoredGeneration = -1;
 
     private Shipping(StorageBackend backend, String prefix, boolean incremental, boolean grouped) {
       this.backend = backend;
@@ -843,6 +844,23 @@ public final class VectorCollectionIndex implements VectorIndex {
       return active;
     }
 
+    /** Include unpublished objects: a timed-out CURRENT can leave a reserved generation behind. */
+    long highestObservedGeneration() throws IOException {
+      long highest = com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix);
+      String base = prefix + (incremental ? "replication-v1/generations/" : "");
+      for (String key : backend.list(base + FileFormat.GENERATION_DIR_PREFIX)) {
+        String name = key.substring(base.length());
+        int slash = name.indexOf('/');
+        if (slash >= 0) name = name.substring(0, slash);
+        try {
+          highest = Math.max(highest, FileFormat.parseGenerationDirName(name));
+        } catch (IllegalArgumentException unrelatedKey) {
+          // Other objects under this prefix do not reserve generation numbers.
+        }
+      }
+      return highest;
+    }
+
     /**
      * A process can die after folding its WAL but before shipping the new local generation. Opening
      * validates that generation first. Before this index escapes to writers, finish its upload; the
@@ -852,20 +870,15 @@ public final class VectorCollectionIndex implements VectorIndex {
       long target = collection.generationNumber();
       if (target <= 0) return;
       try {
-        if (com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix)
-            >= target) {
-          return;
-        }
+        if (target <= restoredGeneration) return;
         var root = collection.config().storageRoot();
         floorShipping.onGenerationCommitted(
             new com.integrallis.vectors.db.GenerationCommitEvent(
                 target, generationDirectory(root, target), root));
         long deadline = System.nanoTime() + java.time.Duration.ofSeconds(30).toNanos();
-        while (com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix)
-            < target) {
+        while (active.lastSuccessfullyShippedGeneration() < target) {
           if (floorShipping.finished(target)
-              && com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix)
-                  < target) {
+              && active.lastSuccessfullyShippedGeneration() < target) {
             throw new IllegalStateException(
                 "cannot resume the local vector checkpoint upload", active.lastShipFailure());
           }
@@ -875,8 +888,6 @@ public final class VectorCollectionIndex implements VectorIndex {
           }
           Thread.sleep(50);
         }
-      } catch (IOException e) {
-        throw new UncheckedIOException("cannot resume the local vector checkpoint upload", e);
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
         throw new IllegalStateException(
@@ -889,6 +900,7 @@ public final class VectorCollectionIndex implements VectorIndex {
      * holds no collection; a local collection is the working copy and is left alone.
      */
     void hydrate(Path localCache, long generation) {
+      restoredGeneration = generation;
       if (holdsCollection(localCache)) {
         return;
       }
@@ -969,8 +981,8 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   /**
-   * The number of the generation the collection serves: what a caller that ships it compares with
-   * the bucket's {@code CURRENT} to tell whether shipping has caught up (#61).
+   * The number of the generation the collection serves. This local number alone does not confirm an
+   * upload, and a bucket's {@code CURRENT} can belong to an interrupted previous writer.
    */
   public long storedGeneration() {
     return collection.generationNumber();
@@ -1101,9 +1113,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     var built = builder.build();
     try {
       if (shipping != null) {
-        built.advanceGenerationPast(
-            com.integrallis.vectors.db.GenerationSync.currentGeneration(
-                shipping.backend, shipping.prefix));
+        built.advanceGenerationPast(shipping.highestObservedGeneration());
       }
       return built;
     } catch (IOException e) {
@@ -2874,32 +2884,32 @@ public final class VectorCollectionIndex implements VectorIndex {
     }
   }
 
-  /** Fold the local WAL before the floor captures its logs. Never publish a WAL-only tail. */
+  /** Capture the committed target, folding a grouped WAL before the floor captures its logs. */
   long checkpointForFloor() {
     synchronized (commitLock) {
       if (closeFailure != null) {
         throw new IllegalStateException("vector checkpoint failed during close", closeFailure);
       }
       if (closed) return closedGeneration;
-      commitCollection();
+      if (shipping != null && shipping.grouped) commitCollection();
       long current = collection.generationNumber();
-      if (shipping != null && shipping.grouped && current > 0) {
-        try {
-          if (com.integrallis.vectors.db.GenerationSync.currentGeneration(
-                  shipping.backend, shipping.prefix)
-              < current) {
-            shipping.floorShipping.retry(current);
-          }
-        } catch (IOException e) {
-          throw new UncheckedIOException("cannot inspect vector checkpoint shipping", e);
-        }
+      if (shipping != null && shipping.grouped && current > confirmedShippedGeneration()) {
+        shipping.floorShipping.retry(current);
       }
       // Bootstrap gen-0 has never been shipped; an empty floor must not wait for it.
       return current == 0 && collection.physicalSize() == 0 ? -1 : current;
     }
   }
 
+  /** Only this producer's completed uploads, plus the explicitly restored snapshot. */
+  long confirmedShippedGeneration() {
+    if (shipping == null || shipping.active == null) return -1;
+    return Math.max(
+        shipping.restoredGeneration, shipping.active.lastSuccessfullyShippedGeneration());
+  }
+
   boolean checkpointUploadFinished(long target) {
+    if (closed && target <= closedGeneration) return true;
     return shipping != null
         && shipping.floorShipping != null
         && shipping.floorShipping.finished(target);
