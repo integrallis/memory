@@ -23,7 +23,7 @@ server:
 steps:
   - remember: {userId: rita, authority: HUMAN, text: "Rita's train leaves at 07:40."}
   - remember: {userId: rita, authority: HUMAN, text: "Rita parks on level three."}
-  - remember: {userId: kade, authority: HUMAN, text: "Kade's locker code is 5521."}
+  - remember: {userId: kade, authority: HUMAN, text: "Kade's locker code is KADE-PRIVATE-LOCKER-5521."}
   - remember: {userId: noor, authority: HUMAN, text: "Noor's desk is by the east window."}
   - note: erase kade with four generations kept
     request:
@@ -51,7 +51,7 @@ steps:
       count: {data: 0}
   - recall: {userId: kade, query: "What is Kade's locker code?", limit: 3}
     expect:
-      excludes: ["5521"]
+      excludes: ["KADE-PRIVATE-LOCKER-5521"]
   - restart: {env: {MEMORY_VECTORS_RETAIN_GENERATIONS: "2"}}
   - note: erase noor at the default retention
     request:
