@@ -1,0 +1,26 @@
+[
+  {
+    "attempt": "v1",
+    "phase": "configuration",
+    "result": "failed",
+    "cause": "Groovy Project variable shadowed project-dependency method; corrected dependency declaration"
+  },
+  {
+    "attempt": "v2",
+    "phase": "compilation",
+    "result": "failed",
+    "cause": "Jackson asText deprecations rejected by Werror; switched to asString"
+  },
+  {
+    "attempt": "v3",
+    "phase": "synthetic",
+    "result": "passed",
+    "rankings": 12
+  },
+  {
+    "attempt": "v4",
+    "phase": "synthetic with input/source pins and timeout",
+    "result": "passed",
+    "rankings": 12
+  }
+]

@@ -55,12 +55,13 @@ import org.springframework.ai.session.SessionRepository;
  * not by time, and the tool's description, which promises keyword matches oldest first, describes
  * only its first part. A search the keyword channel fills to the page's limit embeds nothing.
  *
- * <p><b>Not measured.</b> Whether this finds the answering turn more often than keyword search is
- * the recall@k comparison #443 calls for, on published multi-turn data under a frozen protocol; it
- * has not been run. The similarity floor has no default for the same reason: the application
- * chooses it. Because it can add matches the reference does not, this repository does not claim
- * Spring AI's contract for search; with a semantic channel that finds nothing it passes the
- * contract unmodified ({@code SemanticSearchDelegationContractTest}).
+ * <p>The frozen published-data evaluation in {@code benchmark-results/2026-12-25-session-search}
+ * found no consistent recall improvement in its primary ANY mode: keyword results already filled
+ * almost every first page. The separately reported ALL sensitivity mode improved. This fixed
+ * keyword constructor and dataset selection do not establish a general similarity floor; the
+ * application chooses it. Because it can add matches the reference does not, this repository does
+ * not claim Spring AI's contract for search; with a semantic channel that finds nothing it passes
+ * the contract unmodified ({@code SemanticSearchDelegationContractTest}).
  *
  * <p>Each message's embedding is cached by session and event id (events never change), up to a
  * bound, least recently used first out, and dropped with its session: on delete, on an expiry
@@ -86,7 +87,7 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
     if (builder.minSimilarity == null) {
       throw new IllegalStateException(
           "minSimilarity is required: the floor a semantic hit's cosine similarity must reach is"
-              + " unmeasured, so the application chooses it");
+              + " application-specific, so the application chooses it");
     }
     this.minSimilarity = builder.minSimilarity;
     var bound = builder.cacheSize;

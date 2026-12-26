@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-12-25 | [#443 conversation-search retrieval](2026-12-25-session-search/README.md) | Single frozen run: 1,575 eligible questions and 9,450 rankings. Primary ANY mode shows no improvement on both datasets; keyword pages are almost always full. ALL sensitivity is reported separately. No default, reader or latency claim. |
 | 2026-12-25 | [#339 grouped floor checkpoints](2026-12-25-floor-checkpoints/README.md) | All twelve 32-write arms publish one generation instead of 32, with at least 96.8% fewer summed logical payload bytes. Both published subsets retain complete vector/text and ordered top-10 parity across cold restores. No latency or physical-I/O claim. |
 | 2026-12-24 | [#83 credential-bound poisoning conformance](2026-12-24-principal-poisoning/README.md) | All 20,500 pinned inputs accounted for. Semantic/hybrid isolation-off controls returned 347/362 hostile slots; private arms returned zero; grants returned 182/184, never more than two per query. Independent derivation, restore inventories and journals retained. No evaluator-overhead or reader-utility claim. |
 | 2026-12-24 | [#61 durable floor on SeaweedFS and R2](2026-12-23-live-floor/README.md) | Full and incremental server scenarios pass on both backends: restored file hashes match, historical queries isolate the older generation, purge removes the erased sentinel while preserving another subject, and all run namespaces are empty after cleanup. Single-run restore observations retained; functional conformance only. |

@@ -162,10 +162,11 @@ public class MemorySessionAutoConfiguration {
   /**
    * Answers {@code searchEvents}, and Spring AI's {@code conversation_search}, with keyword matches
    * and then semantic hits (#443), over the memory repository. Off unless {@code
-   * integrallis.memory.session.semantic-search.enabled=true}: whether it finds the answering turn
-   * more often than keyword search is unmeasured. Enabled, it needs an {@code Embedder} bean and
-   * {@code integrallis.memory.session.semantic-search.min-similarity}, which has no default for the
-   * same reason. Primary, so Spring AI's session service is built on it.
+   * integrallis.memory.session.semantic-search.enabled=true}. The published evaluation found no
+   * consistent improvement in its primary ANY mode; see {@link SemanticSearchSessionRepository}.
+   * Enabled, it needs an {@code Embedder} bean and the application-chosen {@code
+   * integrallis.memory.session.semantic-search.min-similarity}, which has no general default.
+   * Primary, so Spring AI's session service is built on it.
    */
   @Bean
   @org.springframework.context.annotation.Primary
@@ -192,7 +193,7 @@ public class MemorySessionAutoConfiguration {
       throw new IllegalStateException(
           "integrallis.memory.session.semantic-search.enabled=true needs"
               + " integrallis.memory.session.semantic-search.min-similarity: the floor a semantic"
-              + " hit must reach is unmeasured, so it has no default");
+              + " hit must reach is application-specific, so it has no default");
     }
     return SemanticSearchSessionRepository.builder()
         .delegate(repository)
