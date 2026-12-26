@@ -977,8 +977,7 @@ public final class ObjectStoreFloor implements DurableStorage {
       // completed snapshot, not an earlier upload that may have failed before it caught up.
       vectorsGeneration = vectorsCurrent();
     }
-    if ((incrementalVectors || groupVectorCommits)
-        && vectorsGeneration > vectorsGenerationAtOpen
+    if (vectorsGeneration > vectorsGenerationAtOpen
         && vectorsGeneration <= vectorsPublishedAtOpen) {
       // Uploads beyond the restored descriptor can belong to an interrupted floor commit.
       // Keep naming the committed snapshot until this producer publishes a fresh generation

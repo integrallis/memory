@@ -38,8 +38,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class IncrementalObjectStoreFloorTest {
   private static final String PREFIX = "scope/";
@@ -62,8 +62,8 @@ class IncrementalObjectStoreFloorTest {
 
   @ParameterizedTest
   @CsvSource({"false, false", "true, false", "false, true", "true, true"})
-  void laggingDescriptorSurvivesUploadsAndColdRecoveryResumesBeyondThem(boolean localFile, boolean incremental)
-      throws Exception {
+  void laggingDescriptorSurvivesUploadsAndColdRecoveryResumesBeyondThem(
+      boolean localFile, boolean incremental) throws Exception {
     StorageBackend backend = backend(localFile);
     long uploaded;
     try (var original = floor(backend, "original", incremental).open()) {
@@ -79,29 +79,52 @@ class IncrementalObjectStoreFloorTest {
       assertThat(backend.list(RECIPES)).hasSize(incremental ? 7 : 0);
       original.abandon(); // No final floor commit: the local working directory is then lost.
     }
+    try (var logsOnly = floor(backend, "logs-only", incremental).open()) {
+      long committedFloor = logsOnly.currentGeneration();
+      assertThat(logsOnly.commit())
+          .as("a floor without an open index must not adopt orphan uploads")
+          .isEqualTo(committedFloor);
+      logsOnly.sessionStore().put("logs-only", "a committed session after recovery");
+      assertThat(logsOnly.commit()).isGreaterThan(committedFloor);
+      closeStores(logsOnly);
+    }
     try (var restored = floor(backend, "restored", incremental).open();
         var index = (VectorCollectionIndex) restored.vectorIndex(EMBEDDER).orElseThrow()) {
       assertThat(index.contains(SCOPE, "committed")).isTrue();
       assertThat(index.contains(SCOPE, "orphan-0")).isFalse();
       assertThat(restored.documentStore().get("orphan-0")).isEmpty();
+      assertThat(restored.sessionStore().get("logs-only"))
+          .contains("a committed session after recovery");
       long committedFloor = restored.currentGeneration();
       assertThat(restored.commit())
           .as("do not adopt orphan vector uploads")
           .isEqualTo(committedFloor);
-      put(restored, index, "fresh", "fresh after recovery");
+      restored.sessionStore().put("with-index", "log-only commit with an open index");
+      restored.commit();
+      closeStores(restored);
+    }
+    try (var continued = floor(backend, "continued", incremental).open();
+        var index = (VectorCollectionIndex) continued.vectorIndex(EMBEDDER).orElseThrow()) {
+      assertThat(index.contains(SCOPE, "committed")).isTrue();
+      assertThat(index.contains(SCOPE, "orphan-0")).isFalse();
+      assertThat(continued.documentStore().get("orphan-0")).isEmpty();
+      assertThat(continued.sessionStore().get("with-index"))
+          .contains("log-only commit with an open index");
+      put(continued, index, "fresh", "fresh after recovery");
       assertThat(index.storedGeneration()).isGreaterThan(uploaded);
       awaitShipped(backend, index);
-      restored.commit();
-      restored.sessionStore().put("advance", "retire the old floor descriptor");
-      restored.commit();
+      continued.commit();
+      continued.sessionStore().put("advance", "retire the old floor descriptor");
+      continued.commit();
       assertThat(backend.list(RECIPES)).hasSize(incremental ? 1 : 0);
-      closeStores(restored);
+      closeStores(continued);
     }
     try (var last = floor(backend, "last", incremental).open();
         var index = last.vectorIndex(EMBEDDER).orElseThrow()) {
       assertThat(index.contains(SCOPE, "fresh")).isTrue();
       assertThat(index.contains(SCOPE, "orphan-0")).isFalse();
-      assertThat(last.describe()).containsEntry("vectorShipping", incremental ? "incremental" : "full");
+      assertThat(last.describe())
+          .containsEntry("vectorShipping", incremental ? "incremental" : "full");
       closeStores(last);
     }
   }
