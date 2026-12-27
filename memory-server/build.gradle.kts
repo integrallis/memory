@@ -51,6 +51,8 @@ dependencies {
     // locally; CI (ubuntu runners, Docker present) runs it and fails if Docker is missing there.
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("com.integrallis:vectors-storage-testkit:${property("vectorsVersion")}")
+    // Assert that S3 cold restore and erasure actually exercise the segmented on-disk format.
+    testImplementation("com.integrallis:vectors-db:${property("vectorsVersion")}")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     // The CLI's parity gate (#128): every command, embedded and against this server on a real port.
     testImplementation(project(":memory-cli"))
