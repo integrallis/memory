@@ -354,8 +354,14 @@ history can return from a backup even when no selected key is live. This rewrite
 writer startup when selected-erasure certificates exist; a failed recheck leaves them pending.
 An older binary cannot read selected-record ledger entries and must not be used to open that store.
 Backups and independent external copies are not physically rewritten by this endpoint.
-The HTTP disk-scan/restart/restore tests and scenario `265-author-record-erasure.yaml` cover this
-contract; the existing whole-segment erasure coverage below is broader for auxiliary stores.
+Session staging also refuses a permanently erased record ID or a record derived from one. If an
+old session log is restored, reads hide those staged copies immediately and the restore guard and
+purge pass remove them before certifying `PURGED`. Unrelated turns, candidates and other tenants'
+identically named records survive. This does not add selective erasure of source turns or remove
+the session-provenance coverage limits above.
+The HTTP disk-scan/restart/restore tests and scenario `265-author-record-erasure.yaml` cover direct
+record erasure; `SelectedErasurePurgeTest` also covers session staging and restored copies. The
+existing whole-segment erasure coverage below is broader for auxiliary stores.
 
 **Erasure is two steps: hidden at once, purged by a deadline** (#317). A deletion only makes a
 key unreadable: a file log keeps the value behind a deletion record, and the vector collection keeps

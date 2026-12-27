@@ -398,6 +398,79 @@ class AuthorErasureHttpTest {
     }
   }
 
+  @Test
+  void restoringAnOlderSessionLogCannotResurrectAnErasedRecordThroughHttp() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    write(credentials, fields(List.of(DANA, TOM, CONNECTOR)));
+    var scope =
+        com.integrallis.memory.api.model.MemoryScope.of("acme", CHANNEL)
+            .withSession("restore-thread");
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      remember(app, CHANNEL, "dana", "semantic", ERASED);
+      remember(app, CHANNEL, "dana", "decision", DECISION);
+      remember(app, CHANNEL, "tom", "semantic", OTHER);
+      var memory = app.getBean(Memory.class);
+      var selected =
+          memory.engine().records(scope.segment()).stream()
+              .filter(record -> record.content().equals(ERASED))
+              .findFirst()
+              .orElseThrow();
+      var now = java.time.Instant.now();
+      // A historical working copy, before the session was cleared and erasure became possible.
+      var copy =
+          com.integrallis.memory.api.model.MemoryRecord.create(
+              selected.id(), scope.segment(), "semantic", ERASED, Map.of(), now);
+      var kept =
+          com.integrallis.memory.api.model.MemoryRecord.create(
+              "session-kept",
+              scope.segment(),
+              "semantic",
+              "Surviving session candidate",
+              Map.of(),
+              now);
+      memory
+          .sessions()
+          .save(
+              com.integrallis.memory.api.model.WorkingMemory.create(scope, now)
+                  .withMessages(
+                      List.of(
+                          com.integrallis.memory.api.model.MemoryMessage.user(
+                              "Surviving conversation", now)))
+                  .stage(copy)
+                  .stage(kept));
+    }
+    var backup = Files.readAllBytes(dataDirectory().resolve("sessions.log"));
+    try (var app = boot(credentials)) {
+      var memory = app.getBean(Memory.class);
+      memory.sessions().delete(scope, java.time.Instant.now());
+      ok(erase(app, false), 200);
+      memory.purgePending();
+      assertThat(DiskScan.find(dataDirectory(), ERASED)).isEmpty();
+    }
+    Files.write(dataDirectory().resolve("sessions.log"), backup);
+    assertThat(DiskScan.find(dataDirectory(), ERASED)).isNotEmpty();
+    try (var app = boot(credentials)) {
+      var response =
+          send(
+              app,
+              "GET",
+              "/api/v1/sessions/restore-thread?namespace=acme&userId=" + CHANNEL,
+              null,
+              CONNECTOR.token());
+      ok(response, 200);
+      assertThat(data(response).path("staged").asInt()).isEqualTo(1);
+      assertThat(response.body()).contains("Surviving conversation");
+      assertThat(records(app, CHANNEL)).contains(DECISION, OTHER).doesNotContain(ERASED);
+      var memory = app.getBean(Memory.class);
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "S9-author-records").orElseThrow().purgeStatus())
+          .isEqualTo(com.integrallis.memory.api.erasure.PurgeStatus.PURGED);
+      assertThat(DiskScan.find(dataDirectory(), ERASED)).isEmpty();
+      assertThat(DiskScan.find(dataDirectory(), "Surviving session candidate")).isNotEmpty();
+    }
+  }
+
   private static void copyTree(Path source, Path target) throws Exception {
     try (var paths = Files.walk(source)) {
       for (var path : paths.toList()) {
