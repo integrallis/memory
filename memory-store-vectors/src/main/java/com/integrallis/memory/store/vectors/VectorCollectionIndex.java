@@ -1201,6 +1201,15 @@ public final class VectorCollectionIndex implements VectorIndex {
     writeCurrent(storageRoot, newest);
     try {
       var adopted = build(storageRoot, dimension, recipe, shipping, retain);
+      if (adopted.generationNumber() != newest) {
+        long actual = adopted.generationNumber();
+        adopted.close();
+        throw new IllegalStateException(
+            "vectors recovered generation "
+                + actual
+                + " instead of requested generation "
+                + newest);
+      }
       LOG.log(
           System.Logger.Level.INFO,
           "vectors collection at "
@@ -1348,11 +1357,11 @@ public final class VectorCollectionIndex implements VectorIndex {
    * null} when it would pass.
    *
    * <p>The same checks as vectors' {@code GenerationDirectory.tryReadManifest} and {@code
-   * tryVerifyPayloadCrcs} (vectors-db 0.1.32 {@code GenerationDirectory.java:695-707} and {@code
-   * :787-870}), which are package-private there: the manifest parses and passes its self-checksum
-   * ({@link Manifest#fromBytes}), names this generation, and every payload file the manifest
-   * declares has the declared length and CRC-32 over that prefix. integrallis/vectors#120 asks for
-   * the check to be public.
+   * tryVerifyPayloadCrcs}, which are package-private there: the manifest parses and passes its
+   * self-checksum ({@link Manifest#fromBytes}), names this generation, and every payload file the
+   * manifest declares has the declared length and CRC-32 over that prefix. Segmented payload
+   * descriptors and parts are immutable: their complete length, CRC and descriptor shape must
+   * match.
    *
    * <p><b>Only content counts.</b> A missing file, a short file, a bad magic or version, or a CRC
    * mismatch is damage. "Missing" means a read that fails with {@link
@@ -1378,6 +1387,12 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (manifest.generationNumber() != number) {
       return "manifest names generation " + manifest.generationNumber();
     }
+    if (manifest.segmentedPayloads()) {
+      var damage = SegmentedPayloadValidation.readable(directory, manifest);
+      if (damage != null) {
+        return damage;
+      }
+    }
     long[][] payloads = {
       {manifest.vectorsBinLength(), manifest.vectorsBinCrc32()},
       {manifest.idmapBinLength(), manifest.idmapBinCrc32()},
@@ -1395,6 +1410,9 @@ public final class VectorCollectionIndex implements VectorIndex {
       FileFormat.TOMBSTONES_FILE
     };
     for (var i = 0; i < files.length; i++) {
+      if (manifest.segmentedPayloads() && (i == 0 || i == 2)) {
+        continue; // complete descriptors and their parts were checked above
+      }
       var length = payloads[i][0];
       if (length == 0L) {
         continue; // not materialised, as vectors' own check treats it

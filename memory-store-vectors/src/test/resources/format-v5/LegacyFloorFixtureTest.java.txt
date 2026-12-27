@@ -1,0 +1,93 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.store.vectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.vectors.db.VectorCollection;
+import com.integrallis.vectors.db.storage.FileFormat;
+import com.integrallis.vectors.storage.backend.LocalFileStorageBackend;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** One-time fixture producer executed on Memory 74798a542 with Central Vectors 0.1.50. */
+class LegacyFloorFixtureTest {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void writeActualVersionFiveFloor(boolean incremental) throws Exception {
+    assertThat(FileFormat.VERSION_MANIFEST).isEqualTo(5);
+    Path root = Path.of("build", "legacy-floor-fixtures", incremental ? "incremental" : "full");
+    assertThat(root).doesNotExist();
+    Files.createDirectories(root);
+    Embedder embedder =
+        new Embedder() {
+          public float[] embed(String text) {
+            return new float[] {1, 0, 0};
+          }
+
+          public int dimension() {
+            return 3;
+          }
+        };
+    var scope = MemoryScope.of("tenant", "person");
+    var backend = new LocalFileStorageBackend(root.resolve("bucket"));
+    try (var floor =
+            ObjectStoreFloor.builder(backend, "scope/", root.resolve("working"))
+                .commitInterval(Duration.ZERO)
+                .ownsBackend(true)
+                .incrementalVectors(incremental)
+                .open();
+        var index = (VectorCollectionIndex) floor.vectorIndex(embedder).orElseThrow()) {
+      for (String id : new String[] {"first", "second"}) {
+        String text = "legacy content " + id;
+        floor.documentStore().put(id, text);
+        index.upsert(
+            MemoryRecord.create(id, scope, MemoryType.SEMANTIC, text, Map.of(), Instant.EPOCH),
+            id.equals("first") ? new float[] {1, 0, 0} : new float[] {0, 1, 0});
+        index.commit();
+        floor.commit();
+      }
+      floor.sessionStore().put("session", "legacy session content");
+      floor.commit();
+      assertThat(index.size()).isEqualTo(2);
+      floor.documentStore().close();
+      floor.sessionStore().close();
+      floor.attachmentStore().close();
+      floor.erasureLedger().close();
+    }
+    Path jar =
+        Path.of(VectorCollection.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    var digest = java.security.MessageDigest.getInstance("SHA-256");
+    String sha = java.util.HexFormat.of().formatHex(digest.digest(Files.readAllBytes(jar)));
+    Files.writeString(
+        root.resolve("producer.txt"),
+        "Memory=74798a542e05471fbf8d6e0144f37b2d15ce81bb\nVectors=0.1.50\n"
+            + "artifact="
+            + jar
+            + "\nsha256="
+            + sha
+            + "\n");
+  }
+}

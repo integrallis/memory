@@ -13,9 +13,11 @@ object reads and listing. The floor's conditional manifest updates do not turn t
 publisher into a multi-writer service.
 
 The publisher uploads content-addressed chunks and a complete recipe for each vector generation.
-Unchanged chunks can be reused across generations. This changes remote transfer and retention;
-local vector generation files are still rewritten. It does not promise lower request counts,
-latency or storage-provider cost for every workload.
+Unchanged chunks can be reused across generations. Local unquantized FLAT/HNSW mutations also
+reuse immutable vector and metadata parts, with consolidation at the fixed 32-part limit. Both
+shipping modes use those local parts; full shipping still transfers the complete logical generation.
+Neither mechanism promises lower request counts, latency or storage-provider cost for every workload.
+Existing format-5 stores require the explicit [format-6 upgrade procedure](vector-format-upgrade.md).
 
 ## Recovery and retention
 

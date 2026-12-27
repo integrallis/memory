@@ -38,7 +38,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /** Memory's recovery decisions must include every immutable Vectors payload part. */
 class SegmentedGenerationValidationTest {
@@ -94,14 +93,15 @@ class SegmentedGenerationValidationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"vectors", "metadata"})
-  void unreadablePartIsAnIoFailureAndNeverProvenCorruption(String kind) throws Exception {
+  @CsvSource({"vectors,true", "metadata,true", "vectors,false", "metadata,false"})
+  void unreadablePayloadIsAnIoFailureAndNeverProvenCorruption(String kind, boolean partFile)
+      throws Exception {
     Assumptions.assumeTrue(
         directory.getFileSystem().supportedFileAttributeViews().contains("posix"));
     Path root = directory.resolve("vectors");
     long number = writeSegmented(root);
     Path snapshot = generation(root, number);
-    Path part = snapshot.resolve(kind + "-part-01.bin");
+    Path part = snapshot.resolve(kind + (partFile ? "-part-01.bin" : ".bin"));
     var originalPermissions = Files.getPosixFilePermissions(part);
     var generations = GenerationDirectory.listGenerationDirectories(root);
     try {

@@ -39,13 +39,11 @@ import java.util.zip.CRC32;
  * The vectors index's write-ahead log (#339): the writes committed since the collection last wrote
  * a generation, appended one frame per commit and made durable with one {@code fsync} per commit.
  *
- * <p><b>Why.</b> vectors' {@code FLAT} commit writes every document of the collection into a new
- * generation (vectors-db 0.1.36 {@code VectorCollectionImpl.commitPersistent}: {@code vectors.bin},
- * {@code metadata.bin} and {@code idmap.bin} in full; the append path that avoids it is HNSW-only).
- * Committing one generation per memory write made a write cost a copy of the whole collection.
- * Appending the write here costs its own bytes; {@link VectorCollectionIndex} folds the log into a
- * generation once it reaches a fraction of the generation's size, so the folds cost a bounded
- * number of records per write however large the collection grows.
+ * <p><b>Why.</b> A generation commit rebuilds index bookkeeping and can consolidate vector and
+ * metadata payloads. Shipped unquantized FLAT/HNSW mutations reuse immutable parts between those
+ * consolidations, but still publish a generation. Appending the write here costs its own bytes;
+ * {@link VectorCollectionIndex} folds the log after its size threshold or the configured floor
+ * checkpoint boundary, amortizing generation work across multiple writes.
  *
  * <p><b>Format.</b> A 20-byte header (magic, version, dimension, and a random 8-byte salt drawn
  * when the log is created), then one frame per commit: a big-endian payload length, the CRC-32 of

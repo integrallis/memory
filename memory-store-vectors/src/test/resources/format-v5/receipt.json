@@ -1,0 +1,17 @@
+{
+  "memoryCommit": "74798a542e05471fbf8d6e0144f37b2d15ce81bb",
+  "vectorsCoordinate": "com.integrallis:vectors-db:0.1.50",
+  "vectorsJarSha256": "f1271409dd293d3c4bd4212667cab9cd8e7ca4b9ac9166c639a312e0060494f1",
+  "mavenLocal": false,
+  "manifestVersion": 5,
+  "fixtures": {
+    "full-floor.zip": {
+      "sha256": "cafe6c2e9376be46f8c94cd0950b6d0cfb5b696e4c30e890d67fbd49e7304bbf",
+      "bytes": 7487
+    },
+    "incremental-floor.zip": {
+      "sha256": "a1995cdea7069c45c78681f7c2f6b7ad4ee375cd8ed40446a4b5cdd308075618",
+      "bytes": 9520
+    }
+  }
+}

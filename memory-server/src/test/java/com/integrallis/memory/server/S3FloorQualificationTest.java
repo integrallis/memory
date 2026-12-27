@@ -179,6 +179,21 @@ class S3FloorQualificationTest {
         remember(app, "kept", KEPT);
       }
 
+      Path vectorRoot = second.resolve("vectors");
+      long segmentedGeneration =
+          com.integrallis.vectors.db.storage.GenerationDirectory.readCurrent(vectorRoot);
+      var segmentedManifest =
+          com.integrallis.vectors.db.storage.Manifest.readFrom(
+              vectorRoot
+                  .resolve(
+                      com.integrallis.vectors.db.storage.FileFormat.generationDirName(
+                          segmentedGeneration))
+                  .resolve(com.integrallis.vectors.db.storage.FileFormat.MANIFEST_FILE));
+      assertThat(segmentedManifest.segmentedPayloads())
+          .as("the subsequent cold restore and erasure must exercise immutable payload parts")
+          .isTrue();
+      receipt.put("segmentedGeneration", segmentedGeneration);
+
       receipt.put("stage", "historical-query");
       Path older = directory.resolve("older");
       ObjectStoreFloor.restoreAt(backend, prefix, historical, older);
