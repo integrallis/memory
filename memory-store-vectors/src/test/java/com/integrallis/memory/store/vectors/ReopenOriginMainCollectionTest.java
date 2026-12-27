@@ -79,6 +79,16 @@ class ReopenOriginMainCollectionTest {
             }
           });
     }
+    // Preserve the historical bare-ID payloads; only migrate the copied manifest format.
+    assertThat(
+            com.integrallis.vectors.db.storage.ManifestMigration.migrate(
+                dir.resolve(OriginMainCollectionFixture.VECTORS)))
+        .hasSize(2)
+        .allSatisfy(
+            result ->
+                assertThat(result.outcome())
+                    .isEqualTo(
+                        com.integrallis.vectors.db.storage.ManifestMigration.Outcome.MIGRATED));
   }
 
   private MemoryStore open() {

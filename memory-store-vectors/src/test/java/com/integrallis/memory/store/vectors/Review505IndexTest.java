@@ -78,6 +78,16 @@ class Review505IndexTest {
             }
           });
     }
+    // Preserve the historical tenant/vector mismatch; migrate only the copied manifest format.
+    assertThat(
+            com.integrallis.vectors.db.storage.ManifestMigration.migrate(
+                dir.resolve(OriginMainCollectionFixture.VECTORS)))
+        .hasSize(2)
+        .allSatisfy(
+            result ->
+                assertThat(result.outcome())
+                    .isEqualTo(
+                        com.integrallis.vectors.db.storage.ManifestMigration.Outcome.MIGRATED));
   }
 
   private MemoryStore openFixtureStore() {
