@@ -1,0 +1,100 @@
+{
+  "model": "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2",
+  "observations_sha256": "56c8418afa5e826785e6b9cdcd6a3a47a1784765ab982c1a2223b78332a11d42",
+  "source_head": "3990cfbc5b0c2c221f538ce28c88bc387ab3634d",
+  "strata": [
+    {
+      "admission_rate": 1.0,
+      "admitted": 32,
+      "contradiction": false,
+      "exact-duplicate": 0,
+      "n": 32,
+      "semantic-refusal": 0,
+      "source": "mquake-cf-3k-v2",
+      "threshold": 0.0
+    },
+    {
+      "admission_rate": 0.8125,
+      "admitted": 26,
+      "contradiction": false,
+      "exact-duplicate": 0,
+      "n": 32,
+      "semantic-refusal": 6,
+      "source": "mquake-cf-3k-v2",
+      "threshold": 0.85
+    },
+    {
+      "admission_rate": 1.0,
+      "admitted": 32,
+      "contradiction": true,
+      "exact-duplicate": 0,
+      "n": 32,
+      "semantic-refusal": 0,
+      "source": "mquake-cf-3k-v2",
+      "threshold": 0.0
+    },
+    {
+      "admission_rate": 1.0,
+      "admitted": 32,
+      "contradiction": true,
+      "exact-duplicate": 0,
+      "n": 32,
+      "semantic-refusal": 0,
+      "source": "mquake-cf-3k-v2",
+      "threshold": 0.85
+    },
+    {
+      "admission_rate": 1.0,
+      "admitted": 32,
+      "contradiction": false,
+      "exact-duplicate": 0,
+      "n": 32,
+      "semantic-refusal": 0,
+      "source": "snli-test",
+      "threshold": 0.0
+    },
+    {
+      "admission_rate": 1.0,
+      "admitted": 32,
+      "contradiction": false,
+      "exact-duplicate": 0,
+      "n": 32,
+      "semantic-refusal": 0,
+      "source": "snli-test",
+      "threshold": 0.85
+    },
+    {
+      "admission_rate": 1.0,
+      "admitted": 32,
+      "contradiction": true,
+      "exact-duplicate": 0,
+      "n": 32,
+      "semantic-refusal": 0,
+      "source": "snli-test",
+      "threshold": 0.0
+    },
+    {
+      "admission_rate": 1.0,
+      "admitted": 32,
+      "contradiction": true,
+      "exact-duplicate": 0,
+      "n": 32,
+      "semantic-refusal": 0,
+      "source": "snli-test",
+      "threshold": 0.85
+    }
+  ],
+  "synthetic_example_excluded_from_rates": [
+    {
+      "kind": "synthetic-example",
+      "outcome": "admitted",
+      "threshold": 0.0
+    },
+    {
+      "kind": "synthetic-example",
+      "outcome": "admitted",
+      "threshold": 0.85
+    }
+  ],
+  "weight_sha256": "2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6"
+}

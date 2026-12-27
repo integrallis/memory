@@ -4957,9 +4957,10 @@ public final class MemoryStore implements AutoCloseable {
     // #389: Semantic near-duplicate rejection gate (MemClaw insight).
     // When a candidate is both semantically similar AND textually overlapping (Jaccard) to an
     // existing record of the same type, reject it BEFORE contradiction detection — because
-    // naturally-phrased contradictions ("Jordan prefers email" vs "Jordan prefers phone") are
-    // near-identical text and would be swallowed as near-duplicates before the adjudicator sees
-    // them. The gate runs after exact dedup and before (s,p) lookup.
+    // a contradiction can share enough words to be swallowed before the adjudicator sees it.
+    // Both thresholds must hold: the short "Jordan prefers email" / "Jordan prefers phone"
+    // example has Jaccard 0.5 and is not rejected at 0.85. The gate runs after exact dedup and
+    // before (s,p) lookup; the frozen #389 labelled comparison measures the actual refusal rate.
     if (settings.semanticNearDuplicateRejection() > 0.0) {
       var threshold = (float) settings.semanticNearDuplicateRejection();
       var neighbours = visibleNeighbours(embedding, candidate.scope(), 5, access);
