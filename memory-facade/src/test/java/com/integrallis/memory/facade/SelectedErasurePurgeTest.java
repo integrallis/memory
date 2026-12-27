@@ -88,6 +88,87 @@ class SelectedErasurePurgeTest {
     memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "request");
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"stage", "save", "update"})
+  void aPurgedRecordCannotBeWrittenBackThroughSessionStaging(String path) {
+    var sessions = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(sessions).build()) {
+      seed(memory);
+      erase(memory);
+      memory.purgePending();
+      var scope = SCOPE.withSession("fresh-thread");
+      memory.append(OPERATOR, scope, MemoryMessage.user("new conversation", AT));
+      var kept =
+          MemoryRecord.create("fresh", SCOPE, MemoryType.SEMANTIC, "new candidate", Map.of(), AT);
+      memory.sessions().stage(scope, kept, AT);
+      var before = new java.util.TreeMap<String, String>();
+      sessions.keysWithPrefix("").forEach(key -> before.put(key, sessions.get(key).orElseThrow()));
+      var erased =
+          MemoryRecord.create(
+              "selected", SCOPE, MemoryType.SEMANTIC, "Willowglass private", Map.of(), AT);
+      var held = memory.sessions().get(scope, AT).orElseThrow();
+      var replacement = held.withoutStaged(java.util.Set.of("fresh")).stage(erased);
+      assertThatThrownBy(
+              () -> {
+                switch (path) {
+                  case "stage" -> memory.sessions().stage(scope, erased, AT);
+                  case "save" -> memory.sessions().save(replacement);
+                  case "update" -> memory.sessions().update(scope, AT, previous -> replacement);
+                  default -> throw new AssertionError(path);
+                }
+              })
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("erased");
+      var after = new java.util.TreeMap<String, String>();
+      sessions.keysWithPrefix("").forEach(key -> after.put(key, sessions.get(key).orElseThrow()));
+      assertThat(after).isEqualTo(before);
+      assertThat(memory.sessions().get(scope, AT).orElseThrow().staged()).containsExactly(kept);
+      assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void restoredSessionCopiesOfSelectedRecordsStayHiddenAndArePurged(boolean resume) {
+    var sessions = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(sessions).build()) {
+      seed(memory);
+      var scope = SCOPE.withSession("old-thread");
+      memory.append(OPERATOR, scope, MemoryMessage.user("surviving conversation", AT));
+      var selected =
+          MemoryRecord.create(
+              "selected", SCOPE, MemoryType.SEMANTIC, "Willowglass private", Map.of(), AT);
+      var kept =
+          MemoryRecord.create(
+              "fresh", SCOPE, MemoryType.SEMANTIC, "surviving candidate", Map.of(), AT);
+      memory.sessions().stage(scope, selected, AT);
+      memory.sessions().stage(scope, kept, AT);
+      var backup = new java.util.TreeMap<String, String>();
+      sessions
+          .keysWithPrefix("wm\u001f")
+          .forEach(key -> backup.put(key, sessions.get(key).orElseThrow()));
+      assertThat(backup).hasSize(1);
+      memory.sessions().delete(scope, AT);
+      erase(memory);
+      memory.purgePending();
+      backup.forEach(sessions::put);
+      if (resume) {
+        memory.erasurePurge().resume();
+        memory.purgePending();
+        assertThat(sessions.keysWithPrefix("").stream().map(key -> sessions.get(key).orElseThrow()))
+            .noneMatch(value -> value.contains("Willowglass private"));
+        assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+            .isEqualTo(PurgeStatus.PURGED);
+      }
+      var restored = memory.sessions().get(scope, AT).orElseThrow();
+      assertThat(restored.staged()).containsExactly(kept);
+      assertThat(restored.messages())
+          .extracting(MemoryMessage::content)
+          .containsExactly("surviving conversation");
+    }
+  }
+
   @Test
   void failedCompactionNeverCertifiesPurgedAndRecoveryKeepsOtherRecords() {
     try (var memory = builder().build()) {
