@@ -85,8 +85,9 @@ import java.util.concurrent.atomic.AtomicReference;
  *       chain with the whole rewritten log.
  *   <li>{@code vectors/}: the vector collection, as vectors' {@code GenerationShippingSubscriber}
  *       ships it ({@code gen-N/*}, then {@code CURRENT}) plus its {@code recipe.json}; each
- *       descriptor records the vectors {@code CURRENT} at its commit, a restore hydrates exactly
- *       that generation, and pruning keeps it while a retained descriptor names it.
+ *       descriptor records the restored generation or this writer's confirmed upload, a restore
+ *       hydrates exactly that generation, and pruning keeps it while a retained descriptor names
+ *       it.
  * </ul>
  *
  * <h2>The outcome of a conditional put</h2>
@@ -150,12 +151,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * vectors generations still in the bucket, exactly as they stay in the local log until it is
  * compacted. An erasure purge pass compacts the local logs and the vector collection and then runs
  * {@link #purgeHistory()}, which: commits a generation whose rewritten logs start new chains; waits
- * until the bucket's vectors {@code CURRENT} has reached the compacted collection; deletes every
- * other generation descriptor, every segment the new generation does not reference, and every
- * vectors generation older than the one it records; then lists the prefix and throws if any of them
- * is still there. Only then does the pass certify {@code PURGED}. So after a purge the bucket holds
- * no more than the local stores hold, and point-in-time reads cannot reach behind it. The ledger is
- * never compacted and holds segment keys and request metadata, no memory content.
+ * until this writer confirms the compacted collection's upload; deletes every other generation
+ * descriptor, every segment the new generation does not reference, and every vectors generation
+ * older than the one it records; then lists the prefix and throws if any of them is still there.
+ * Only then does the pass certify {@code PURGED}. So after a purge the bucket holds no more than
+ * the local stores hold, and point-in-time reads cannot reach behind it. The ledger is never
+ * compacted and holds segment keys and request metadata, no memory content.
  *
  * <p>What this does not cover: versions the bucket itself keeps (S3 object versioning, R2 or MinIO
  * retention, backups of the bucket). A deleted object can survive there; a bucket used as a floor
@@ -173,7 +174,7 @@ public final class ObjectStoreFloor implements DurableStorage {
   /** The largest object a commit writes; a longer append ships as several segments. */
   static final int MAX_SEGMENT_BYTES = 64 << 20;
 
-  /** How long a purge waits for vectors' shipping to reach the compacted collection. */
+  /** How long a floor commit or purge waits for its vector upload to be confirmed. */
   static final Duration VECTORS_WAIT = Duration.ofSeconds(30);
 
   static final String MEMORIES = "memories";
@@ -221,7 +222,6 @@ public final class ObjectStoreFloor implements DurableStorage {
   private final long restoredGeneration;
   private final long restoreMillis;
   private final long vectorsGenerationAtOpen;
-  private final long vectorsPublishedAtOpen;
 
   private final Object markerLock = new Object();
 
@@ -567,8 +567,6 @@ public final class ObjectStoreFloor implements DurableStorage {
       this.restoredGeneration = restoredLogs ? current.generation() : -1;
       this.restoreMillis = restoredLogs ? (System.nanoTime() - started) / 1_000_000 : -1;
       this.vectorsGenerationAtOpen = current == null ? -1 : current.vectorsGeneration();
-      this.vectorsPublishedAtOpen =
-          com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix + VECTORS);
       if (current != null) {
         this.lastVectorsGeneration = current.vectorsGeneration();
         loadRetained(current);
@@ -968,23 +966,15 @@ public final class ObjectStoreFloor implements DurableStorage {
     var attempt = writer + "." + session + "." + attempts.incrementAndGet();
     // Read before the logs: a vectors generation shipped before the logs are read holds no record
     // the logs do not, so a restore never brings vectors back ahead of their records.
-    var vectorsGeneration = vectorsCurrent();
-    if (groupVectorCommits && vectors != null) {
-      // Use this producer's checkpoint, never a newer orphan CURRENT from an interrupted floor.
-      vectorsGeneration = vectors.checkpointForFloor();
-      awaitVectorsShipped(vectorsGeneration);
-      // A concurrent write can fold and ship a newer complete snapshot while we wait. Name that
-      // completed snapshot, not an earlier upload that may have failed before it caught up.
-      vectorsGeneration = vectorsCurrent();
+    var vectorsGeneration = confirmedVectorsGeneration();
+    if (vectors != null) {
+      long target = vectors.checkpointForFloor();
+      // The empty bootstrap has never been shipped. All actual snapshots start above zero.
+      if (target > 0) awaitVectorsShipped(target);
+      // Capture only this producer's confirmed publication before reading the record logs.
+      vectorsGeneration = confirmedVectorsGeneration();
     }
-    if (vectorsGeneration > vectorsGenerationAtOpen
-        && vectorsGeneration <= vectorsPublishedAtOpen) {
-      // Uploads beyond the restored descriptor can belong to an interrupted floor commit.
-      // Keep naming the committed snapshot until this producer publishes a fresh generation
-      // beyond the observed remote range; never adopt those orphan snapshots into new logs.
-      vectorsGeneration = vectorsGenerationAtOpen;
-    }
-    // The writes this attempt carries are those appended before it reads the logs.
+
     var carried = unshippedSince;
     unshippedSince = 0;
     if (carried != 0 && (inFlightSince == 0 || carried < inFlightSince)) {
@@ -1722,26 +1712,20 @@ public final class ObjectStoreFloor implements DurableStorage {
     }
   }
 
-  /** The bucket's vectors {@code CURRENT}, or -1 when nothing has been shipped. */
-  private long vectorsCurrent() {
-    try {
-      return com.integrallis.vectors.db.GenerationSync.currentGeneration(backend, prefix + VECTORS);
-    } catch (IOException e) {
-      throw new UncheckedIOException("cannot read the floor's vectors CURRENT", e);
-    }
+  private long confirmedVectorsGeneration() {
+    return vectors == null
+        ? lastVectorsGeneration
+        : Math.max(lastVectorsGeneration, vectors.confirmedShippedGeneration());
   }
 
   private void awaitVectorsShipped(long target) {
     var deadline = System.nanoTime() + vectorsWait.toNanos();
-    while (vectorsCurrent() < target) {
-      if (groupVectorCommits
-          && vectors != null
+    while (confirmedVectorsGeneration() < target) {
+      if (vectors != null
           && vectors.checkpointUploadFinished(target)
-          && vectorsCurrent() < target) {
+          && confirmedVectorsGeneration() < target) {
         throw new IllegalStateException(
-            "vector checkpoint "
-                + target
-                + " failed to upload; the floor remains uncommitted and a later commit can retry");
+            "vector checkpoint " + target + " failed to upload; the floor remains uncommitted");
       }
       if (System.nanoTime() >= deadline) {
         throw new IllegalStateException(

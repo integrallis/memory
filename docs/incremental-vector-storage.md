@@ -46,7 +46,22 @@ A cold restore reads that exact generation, verifies its payload, and fails if i
 corrupt. It does not silently substitute the latest vector upload. A crashed producer may have
 uploaded newer vector snapshots without committing the corresponding floor descriptor. A restored
 producer keeps those uploads out of new descriptors and allocates new vector generation numbers
-above the observed remote head.
+above both the observed remote head and visible unfinished generation keys.
+
+In both shipping modes, a floor commit waits for its own vector publisher to confirm the upload
+before it captures the record logs. A remote `CURRENT` update from an interrupted previous writer
+does not confirm the recovered writer's checkpoint, even if it arrives after recovery opens.
+A floor opened without a vector index carries forward its committed vector generation. Closing
+the index does not discard an unconfirmed target: the floor refuses to commit that snapshot.
+Both grouped and per-write shipping retain their latest checkpoint for a later floor commit to
+retry without another write. Reopening a surviving local checkpoint also waits for its upload;
+an unavailable backend refuses that reopen rather than treating the checkpoint as confirmed.
+
+Generation payloads use conditional creation and `CURRENT` uses a conditional update. An identical
+payload can be retried; a conflicting payload or pointer is refused. A surviving local checkpoint
+that conflicts with another writer's publication is refused during recovery, without advancing the
+floor. These checks protect publication integrity; they do not provide concurrent-writer support.
+Stop older writers that use unconditional publication before upgrading a prefix to this version.
 
 Vector retention follows the floor's retained descriptors
 (`memory.server.storage.retain-generations`). Uploading several vector generations while a floor

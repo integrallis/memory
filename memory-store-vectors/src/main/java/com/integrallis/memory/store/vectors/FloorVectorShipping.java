@@ -49,7 +49,10 @@ final class FloorVectorShipping implements GenerationSubscriber, AutoCloseable {
     latest.submit();
   }
 
-  /** Called only when remote CURRENT is behind this checkpoint; never duplicates an active put. */
+  /**
+   * Called only when this producer has not confirmed this checkpoint; never duplicates an active
+   * put.
+   */
   synchronized void retry(long generation) {
     if (!closed
         && latest != null
