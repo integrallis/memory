@@ -61,6 +61,38 @@ class SelectedRecordErasureTest {
   }
 
   @Test
+  void sessionRestoreUsesTheCertificateAndPreservesTranscriptFlags() {
+    try (var store = new MemoryStore(new InMemoryDocumentStore(), new BruteForceVectorIndex(2))) {
+      var documents = new InMemoryDocumentStore();
+      var sessions = new WorkingMemorySessions(documents, store);
+      var scope = SHARED.withSession("restored");
+      var hidden = com.integrallis.memory.api.model.MemoryMessage.user("hidden turn", AT);
+      var failed =
+          com.integrallis.memory.api.model.MemoryMessage.user("failed turn", AT.plusSeconds(1))
+              .markFailed();
+      var kept = MemoryRecord.create("kept", SHARED, MemoryType.SEMANTIC, "kept", Map.of(), AT);
+      var selected =
+          MemoryRecord.create("selected", SHARED, MemoryType.SEMANTIC, "selected", Map.of(), AT);
+      sessions.save(
+          com.integrallis.memory.api.model.WorkingMemory.create(scope, AT)
+              .withMessages(java.util.List.of(hidden, failed))
+              .withData(com.integrallis.memory.api.model.WorkingMemory.hiddenKey(hidden), "true")
+              .stage(selected)
+              .stage(kept));
+      var before = sessions.get(scope, AT).orElseThrow();
+      var entry = begun("request", Set.of("selected"));
+      assertThat(store.erasureLedger().entries()).isEmpty();
+      assertThat(sessions.eraseRestored(entry)).isEqualTo(1);
+      var after = sessions.get(scope, AT).orElseThrow();
+      assertThat(after.staged()).containsExactly(kept);
+      assertThat(after.messages()).isEqualTo(before.messages());
+      assertThat(after.data()).isEqualTo(before.data());
+      assertThat(after.contextMessages()).isEmpty();
+      assertThat(sessions.eraseRestored(entry)).isZero();
+    }
+  }
+
+  @Test
   void selectedIdsCannotBeReusedOrCitedAfterPurgeButOtherSegmentsCanUseThem() {
     var vectors = new BruteForceVectorIndex(2);
     try (var store = new MemoryStore(new InMemoryDocumentStore(), vectors)) {

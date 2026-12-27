@@ -88,6 +88,228 @@ class SelectedErasurePurgeTest {
     memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "request");
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"stage", "save", "update"})
+  void aPurgedRecordCannotBeWrittenBackThroughSessionStaging(String path) {
+    var sessions = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(sessions).build()) {
+      seed(memory);
+      erase(memory);
+      memory.purgePending();
+      var scope = SCOPE.withSession("fresh-thread");
+      memory.append(OPERATOR, scope, MemoryMessage.user("new conversation", AT));
+      var kept =
+          MemoryRecord.create("fresh", SCOPE, MemoryType.SEMANTIC, "new candidate", Map.of(), AT);
+      memory.sessions().stage(scope, kept, AT);
+      var before = new java.util.TreeMap<String, String>();
+      sessions.keysWithPrefix("").forEach(key -> before.put(key, sessions.get(key).orElseThrow()));
+      var erased =
+          MemoryRecord.create(
+              "selected", SCOPE, MemoryType.SEMANTIC, "Willowglass private", Map.of(), AT);
+      var held = memory.sessions().get(scope, AT).orElseThrow();
+      var replacement = held.withoutStaged(java.util.Set.of("fresh")).stage(erased);
+      var discards = memory.sessionDiscards();
+      assertThatThrownBy(
+              () -> {
+                switch (path) {
+                  case "stage" -> memory.sessions().stage(scope, erased, AT);
+                  case "save" -> memory.sessions().save(replacement);
+                  case "update" -> memory.sessions().update(scope, AT, previous -> replacement);
+                  default -> throw new AssertionError(path);
+                }
+              })
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("erased");
+      var after = new java.util.TreeMap<String, String>();
+      sessions.keysWithPrefix("").forEach(key -> after.put(key, sessions.get(key).orElseThrow()));
+      assertThat(after).isEqualTo(before);
+      assertThat(memory.sessionDiscards()).isEqualTo(discards);
+      assertThat(memory.sessions().get(scope, AT).orElseThrow().staged()).containsExactly(kept);
+      assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"read", "resume", "purge"})
+  void restoredSessionCopiesOfSelectedRecordsStayHiddenAndArePurged(String mode) {
+    var sessions = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    var documents = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(sessions).documentStore(documents).build()) {
+      seed(memory);
+      var recordBackup = new java.util.TreeMap<String, String>();
+      documents
+          .keysWithPrefix("")
+          .forEach(
+              key -> {
+                var value = documents.get(key).orElseThrow();
+                if (value.contains("Willowglass private")) recordBackup.put(key, value);
+              });
+      assertThat(recordBackup).isNotEmpty();
+      var scope = SCOPE.withSession("old-thread");
+      memory.append(OPERATOR, scope, MemoryMessage.user("surviving conversation", AT));
+      var selected =
+          MemoryRecord.create(
+              "selected", SCOPE, MemoryType.SEMANTIC, "Willowglass private", Map.of(), AT);
+      var kept =
+          MemoryRecord.create(
+              "fresh", SCOPE, MemoryType.SEMANTIC, "surviving candidate", Map.of(), AT);
+      memory.sessions().stage(scope, selected, AT);
+      memory.sessions().stage(scope, kept, AT);
+      var backup = new java.util.TreeMap<String, String>();
+      sessions
+          .keysWithPrefix("wm\u001f")
+          .forEach(key -> backup.put(key, sessions.get(key).orElseThrow()));
+      assertThat(backup).hasSize(1);
+      memory.sessions().delete(scope, AT);
+      erase(memory);
+      if (!mode.equals("purge")) memory.purgePending();
+      backup.forEach(sessions::put);
+      recordBackup.forEach(documents::put);
+      if (!mode.equals("read")) {
+        if (mode.equals("resume")) memory.erasurePurge().resume();
+        memory.purgePending();
+        assertThat(sessions.keysWithPrefix("").stream().map(key -> sessions.get(key).orElseThrow()))
+            .noneMatch(value -> value.contains("Willowglass private"));
+        assertThat(
+                documents.keysWithPrefix("").stream().map(key -> documents.get(key).orElseThrow()))
+            .noneMatch(value -> value.contains("Willowglass private"));
+        assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+            .isEqualTo(PurgeStatus.PURGED);
+      }
+      var restored = memory.sessions().get(scope, AT).orElseThrow();
+      assertThat(restored.staged()).containsExactly(kept);
+      assertThat(restored.messages())
+          .extracting(MemoryMessage::content)
+          .containsExactly("surviving conversation");
+    }
+  }
+
+  @Test
+  void failedSessionRewriteCannotCertifyAPendingSelection() {
+    var documents = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    var fail = new AtomicBoolean();
+    var sessions =
+        (com.integrallis.memory.api.store.DocumentStore)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {com.integrallis.memory.api.store.DocumentStore.class},
+                (proxy, method, args) -> {
+                  if (fail.get() && method.getName().equals("put")) {
+                    throw new IllegalStateException("injected session rewrite failure");
+                  }
+                  try {
+                    return method.invoke(documents, args);
+                  } catch (java.lang.reflect.InvocationTargetException failure) {
+                    throw failure.getCause();
+                  }
+                });
+    try (var memory = builder().sessionStore(sessions).build()) {
+      seed(memory);
+      var scope = SCOPE.withSession("restored");
+      memory.append(OPERATOR, scope, MemoryMessage.user("kept conversation", AT));
+      memory
+          .sessions()
+          .stage(
+              scope,
+              MemoryRecord.create(
+                  "selected", SCOPE, MemoryType.SEMANTIC, "Willowglass private", Map.of(), AT),
+              AT);
+      var backup = new java.util.TreeMap<String, String>();
+      documents
+          .keysWithPrefix("wm\u001f")
+          .forEach(key -> backup.put(key, documents.get(key).orElseThrow()));
+      memory.sessions().delete(scope, AT);
+      erase(memory);
+      backup.forEach(documents::put);
+      fail.set(true);
+      assertThatThrownBy(memory::purgePending)
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("injected session rewrite failure");
+      assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+      fail.set(false);
+      assertThat(memory.purgePending()).hasSize(1);
+      assertThat(documents.keysWithPrefix("").stream().map(key -> documents.get(key).orElseThrow()))
+          .noneMatch(value -> value.contains("Willowglass private"));
+      assertThat(memory.sessions().get(scope, AT).orElseThrow().messages())
+          .extracting(MemoryMessage::content)
+          .containsExactly("kept conversation");
+    }
+  }
+
+  @Test
+  void diskRestoreReappliesSelectionAndRetainsAnotherTenantsSameId(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+    var scope = SCOPE.withSession("old-thread");
+    var other = MemoryScope.of("other-tenant", "channel").withSession("old-thread");
+    var kept =
+        MemoryRecord.create(
+            "fresh", SCOPE, MemoryType.SEMANTIC, "surviving candidate", Map.of(), AT);
+    var selected =
+        MemoryRecord.create(
+            "selected", SCOPE, MemoryType.SEMANTIC, "Willowglass private", Map.of(), AT);
+    var elsewhere =
+        MemoryRecord.create(
+            "selected",
+            other.segment(),
+            MemoryType.SEMANTIC,
+            "other tenant candidate",
+            Map.of(),
+            AT);
+    try (var memory = builder().persistentIn(directory).build()) {
+      seed(memory);
+      memory.append(OPERATOR, scope, MemoryMessage.user("surviving conversation", AT));
+      memory.sessions().stage(scope, selected, AT);
+      memory.sessions().stage(scope, kept, AT);
+      var staged = memory.sessions().get(scope, AT).orElseThrow();
+      memory
+          .sessions()
+          .save(
+              staged.stage(
+                  MemoryRecord.create(
+                      "derived-copy",
+                      SCOPE,
+                      MemoryType.SEMANTIC,
+                      "Willowglass private derivative",
+                      Map.of("derivedFrom", "selected"),
+                      AT)));
+      memory
+          .sessions()
+          .save(com.integrallis.memory.api.model.WorkingMemory.create(other, AT).stage(elsewhere));
+    }
+    var backup = java.nio.file.Files.readAllBytes(directory.resolve("sessions.log"));
+    try (var memory = builder().persistentIn(directory).build()) {
+      memory.sessions().delete(scope, AT);
+      erase(memory);
+      memory.purgePending();
+    }
+    // Restore an actual old session log while preserving the current durable erasure ledger.
+    java.nio.file.Files.write(directory.resolve("sessions.log"), backup);
+    try (var memory = builder().persistentIn(directory).build()) {
+      memory.purgePending();
+      assertThat(memory.sessions().get(scope, AT).orElseThrow().staged()).containsExactly(kept);
+      assertThat(memory.sessions().get(other, AT).orElseThrow().staged())
+          .containsExactly(elsewhere);
+      assertThatThrownBy(() -> memory.sessions().stage(scope, selected, AT))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("erased");
+      assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+    assertThat(
+            new String(
+                java.nio.file.Files.readAllBytes(directory.resolve("sessions.log")),
+                java.nio.charset.StandardCharsets.UTF_8))
+        .doesNotContain("Willowglass private")
+        .contains("surviving candidate", "other tenant candidate", "surviving conversation");
+    try (var memory = builder().persistentIn(directory).build()) {
+      assertThat(memory.sessions().get(scope, AT).orElseThrow().staged()).containsExactly(kept);
+      assertThat(memory.sessions().get(other, AT).orElseThrow().staged())
+          .containsExactly(elsewhere);
+    }
+  }
+
   @Test
   void failedCompactionNeverCertifiesPurgedAndRecoveryKeepsOtherRecords() {
     try (var memory = builder().build()) {

@@ -1859,6 +1859,11 @@ public final class WorkingMemorySessions {
 
   /** {@link #save}'s body, under the session lock. */
   private void replace(WorkingMemory memory) {
+    longTerm.withSelectedSourcesLive(memory.staged(), () -> replaceLive(memory));
+  }
+
+  /** Reject erased candidates before discarding or journalling anything the replacement removes. */
+  private void replaceLive(WorkingMemory memory) {
     var key = keyOf(memory.scope());
     var previous = stored(key).orElse(null);
     requireExtractedSpeakersAsStaged(memory, previous);
@@ -2522,6 +2527,44 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * Reapplies an erasure to restored session data. Selected-record erasure removes only staged
+   * copies of permanently erased IDs and their derivatives; unrelated turns and candidates stay.
+   */
+  public int eraseRestored(com.integrallis.memory.api.erasure.ErasureCertificate erasure) {
+    if (erasure.selection().isEmpty()) {
+      return eraseRestored(erasure.segment(), erasure.segmentEpoch());
+    }
+    return exclusive(
+        erasure.segment(),
+        () -> {
+          int removed = 0;
+          for (var key : documents.keysWithPrefix(segmentPrefix(erasure.segment()))) {
+            removed +=
+                locked(
+                        List.of(key),
+                        true,
+                        () -> {
+                          var value = documents.get(key).orElse(null);
+                          if (value == null) return 0;
+                          var stored = decodeStamped(value);
+                          var kept =
+                              withoutSelected(
+                                  stored,
+                                  record ->
+                                      MemoryStore.selectedSourcesLive(
+                                          record, erasure.selection().orElseThrow().recordIds()));
+                          if (stored == kept) return 0;
+                          documents.put(key, encodeStamped(kept));
+                          return stored.memory().staged().size() - kept.memory().staged().size();
+                        })
+                    .orElseThrow()
+                    .value();
+          }
+          return removed;
+        });
+  }
+
+  /**
    * Removes every session in {@code scope}'s segment, live or expired, for a segment erasure
    * (#300): the turns, the staging area and any task state the session carries, and the records
    * {@link #recordSettled} kept for the segment's settled sessions. Each session's staged memories
@@ -2921,11 +2964,10 @@ public final class WorkingMemorySessions {
       var known = stagedStamps.get(id);
       staged[i] = known != null ? known : Math.min(current, newStaged.getOrDefault(id, current));
     }
-    documents.put(
-        key,
-        encodeStamped(
-            new Stamped(
-                previous == null ? current : previous.session(), memory, messages, staged)));
+    var stamped =
+        new Stamped(previous == null ? current : previous.session(), memory, messages, staged);
+    longTerm.withSelectedSourcesLive(
+        memory.staged(), () -> documents.put(key, encodeStamped(stamped)));
     return memory;
   }
 
@@ -3076,7 +3118,52 @@ public final class WorkingMemorySessions {
     if (stamped.session() < epoch) {
       return Optional.empty();
     }
-    return Optional.of(below(stamped, epoch).memory());
+    return Optional.of(withoutSelected(below(stamped, epoch)).memory());
+  }
+
+  /** Filters a restored staging area without lifting any surviving element's storage epoch. */
+  private Stamped withoutSelected(Stamped stamped) {
+    return withoutSelected(stamped, longTerm::selectedSourcesLive);
+  }
+
+  private static Stamped withoutSelected(
+      Stamped stamped, java.util.function.Predicate<MemoryRecord> keep) {
+    var memory = stamped.memory();
+    var kept = new ArrayList<MemoryRecord>();
+    var stamps = new ArrayList<Long>();
+    for (int i = 0; i < memory.staged().size(); i++) {
+      var record = memory.staged().get(i);
+      if (keep.test(record)) {
+        kept.add(record);
+        stamps.add(stamped.staged()[i]);
+      }
+    }
+    if (kept.size() == memory.staged().size()) return stamped;
+    var data = new java.util.LinkedHashMap<>(memory.data());
+    if (data.containsKey(MOVED_PROVENANCE_KEY)) {
+      var moved = movedProvenance(memory);
+      var ids = new java.util.HashSet<String>();
+      kept.forEach(record -> ids.add(record.id()));
+      moved.keySet().retainAll(ids);
+      if (moved.isEmpty()) data.remove(MOVED_PROVENANCE_KEY);
+      else data.put(MOVED_PROVENANCE_KEY, encodeMoved(moved));
+    }
+    var filtered =
+        new WorkingMemory(
+            memory.scope(),
+            memory.messages(),
+            memory.summary(),
+            kept,
+            data,
+            memory.maxTokens(),
+            memory.ttl(),
+            memory.createdAt(),
+            memory.lastAccessedAt());
+    return new Stamped(
+        stamped.session(),
+        filtered,
+        stamped.turns(),
+        stamps.stream().mapToLong(Long::longValue).toArray());
   }
 
   /** {@code stamped} without the turns and staged memories stamped below {@code epoch}. */

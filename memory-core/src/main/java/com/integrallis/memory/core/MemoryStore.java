@@ -1876,11 +1876,31 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   private void requireSelectedSourcesLive(MemoryRecord record) {
-    var erased = erasedRecordIds.get(record.scope().segmentKey());
-    if (erased != null
-        && (erased.contains(record.id())
-            || erasureSources(record).stream().anyMatch(erased::contains))) {
+    if (!selectedSourcesLive(record)) {
       throw new IllegalStateException("record or its source was physically erased");
+    }
+  }
+
+  /** The same permanent-ID check for long-term records and session staging. */
+  boolean selectedSourcesLive(MemoryRecord record) {
+    return selectedSourcesLive(record, erasedRecordIds.get(record.scope().segmentKey()));
+  }
+
+  static boolean selectedSourcesLive(MemoryRecord record, java.util.Set<String> erased) {
+    return erased == null
+        || (!erased.contains(record.id())
+            && erasureSources(record).stream().noneMatch(erased::contains));
+  }
+
+  /** Holds the selected-ID write barrier through a session mutation, including its side effects. */
+  void withSelectedSourcesLive(List<MemoryRecord> records, Runnable write) {
+    if (records.isEmpty()) {
+      write.run();
+      return;
+    }
+    synchronized (writeLock) {
+      records.forEach(this::requireSelectedSourcesLive);
+      write.run();
     }
   }
 

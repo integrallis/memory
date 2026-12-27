@@ -522,10 +522,11 @@ public final class ErasurePurge implements AutoCloseable {
                 sessions.exclusive(
                     entry.segment(),
                     () -> {
-                      var segment = entry.segment();
-                      var epoch = entry.segmentEpoch();
-                      long removed = engine.eraseRestored(segment, epoch);
-                      removed += sessions.eraseRestored(segment, epoch);
+                      if (entry.selection().isPresent()) {
+                        requireRecordErasureSupport();
+                      }
+                      long removed = engine.eraseRestored(entry);
+                      removed += sessions.eraseRestored(entry);
                       RuntimeException failed = null;
                       for (var store : guards) {
                         try {
@@ -558,13 +559,11 @@ public final class ErasurePurge implements AutoCloseable {
 
   /** Deletes, in every store, what is stamped below the erasure's epoch. */
   private Removed eraseBelowEpoch(ErasureCertificate entry) {
-    var segment = entry.segment();
-    var epoch = entry.segmentEpoch();
     if (entry.selection().isPresent()) {
       requireRecordErasureSupport();
     }
     var records = engine.eraseRestored(entry);
-    var sessionCount = entry.selection().isPresent() ? 0 : sessions.eraseRestored(segment, epoch);
+    var sessionCount = sessions.eraseRestored(entry);
     var journal = engine.reRedactJournal(entry);
     if (entry.selection().isPresent() && journal.isEmpty()) {
       throw new IllegalStateException("selected-record journal redaction failed");
