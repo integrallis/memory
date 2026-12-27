@@ -9,9 +9,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   Recovery reserves visible unfinished generation numbers, and a failed upload still prevents
   publication after the index closes. Both grouped and per-write uploads can retry without a
   new write and resume surviving local checkpoints on reopen. Full and incremental shipping,
-  grouped and per-write
-  commits, and recovery without a vector index are covered. This uses the Vectors 0.1.49
-  publication confirmation API; grouping remains off by default.
+  grouped and per-write commits, and recovery without a vector index are covered. This uses
+  the publication confirmation API introduced in Vectors 0.1.49; grouping remains off by default.
+  The runtime chain is aligned at Vectors 0.1.50, Models 0.5.27 and ModelJars 0.1.85.
 - Cold object-store recovery keeps the committed vector snapshot across no-op and log-only
   floor commits in full shipping mode, even when interrupted writes left newer remote uploads
   (#780). Later vector writes publish beyond those uploads. Recovery tests cover both shipping
