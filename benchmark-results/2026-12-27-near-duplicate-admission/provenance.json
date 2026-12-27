@@ -1,0 +1,141 @@
+{
+  "dataset": "admission-v2",
+  "derived_from": {
+    "dataset": "admission-v1",
+    "sha256": "a8fd062e56a31a4d3343e4a636f153ee67c071e2bec61f980412d1fd293196b0"
+  },
+  "rules": {
+    "fever-label": {
+      "family": "fever",
+      "labels": [
+        "derivable"
+      ],
+      "no_second_rule": "one label per claim; the 'verifiable' field restates it",
+      "second_rule": null,
+      "text": "claim = claim, derivable = label verbatim (SUPPORTS / REFUTES / NOT ENOUGH INFO) against the Wikipedia evidence the annotators cited; context.evidence_sets lists each evidence set as [page, sentence index] pairs (empty for NOT ENOUGH INFO). The sentence text lives in FEVER's wiki-pages dump, which this build does not fetch."
+    },
+    "longmemeval-has-answer": {
+      "family": "longmemeval",
+      "labels": [
+        "memory_worthy",
+        "type"
+      ],
+      "second_rule": "Lexical: memory_worthy = the normalized gold answer (lowercase, alphanumeric runs) occurs in the normalized turn. It measures how much of has_answer a string match recovers, not an independent annotation.",
+      "text": "Every turn of every evidence session of every non-abstention question (question_id not ending in _abs), keyed by session id and turn index: claim = content, memory_worthy = has_answer (absent = false), type = the question_type of the question(s) citing it when memory_worthy, else null. False means 'not marked as evidence for a published question', not 'judged worthless'."
+    },
+    "mquake-alias": {
+      "family": "mquake",
+      "labels": [
+        "contradiction",
+        "duplicate"
+      ],
+      "no_second_rule": "both sentences cite the same triple; no other field restates the alias",
+      "second_rule": null,
+      "text": "For each single_hops entry (cloze, answer) with an answer_alias holding a letter or digit and differing from the answer, first occurrence of the cloze: incumbent = cloze + ' ' + answer + '.', claim = cloze + ' ' + alias + '.', the alias picked by the smallest SHA-256 of seed, cloze and alias. MQuAKE states the alias names the same Wikidata entity: duplicate = true, contradiction = false."
+    },
+    "mquake-distinct-hops": {
+      "family": "mquake",
+      "labels": [
+        "contradiction",
+        "duplicate"
+      ],
+      "second_rule": "Wikidata ids: orig.triples[j] and orig.triples[j+1]; contradiction = same subject and relation with a different object, duplicate = the same triple.",
+      "text": "For consecutive single_hops j, j+1 of one case, first occurrence of the pair: incumbent = hop j's cloze + answer, claim = hop j+1's. They are different (subject, relation) triples of one chain: contradiction = false, duplicate = false."
+    },
+    "mquake-rewrite": {
+      "family": "mquake",
+      "labels": [
+        "contradiction",
+        "duplicate"
+      ],
+      "second_rule": "Wikidata ids: the hop j whose orig.triples[j] is (s, relation_id, target_true.id) and whose new_triples[j] is (s, relation_id, target_new.id); contradiction = the object ids differ, duplicate = they are equal. Unresolved when the rewrite is not on the original chain (it edits a hop only the counterfactual chain reaches).",
+      "text": "For each requested_rewrite (subject, relation_id), first occurrence: incumbent = prompt.format(subject) + ' ' + target_true.str + '.', claim = the same with target_new.str. MQuAKE states target_new as a counterfactual replacement of target_true for that subject and relation: contradiction = true, duplicate = false."
+    },
+    "paws-label": {
+      "family": "paws",
+      "labels": [
+        "duplicate"
+      ],
+      "no_second_rule": "the release carries one label per pair; no annotator-level field",
+      "second_rule": null,
+      "text": "incumbent = sentence1, claim = sentence2, duplicate = (label == 1), PAWS's human paraphrase label. Non-paraphrases share most words by construction."
+    },
+    "snli-gold-label": {
+      "family": "snli",
+      "labels": [
+        "contradiction"
+      ],
+      "no_second_rule": "this release drops annotator_labels; the original Stanford archive that carries them was not reachable (HTTP 403) when this set was built",
+      "second_rule": null,
+      "text": "incumbent = premise, claim = hypothesis, contradiction = (label == 2), the gold (majority) label; label -1 (no gold label) is excluded. Entailment is not duplication, so duplicate is null."
+    }
+  },
+  "sources": {
+    "fever-paper-dev": {
+      "family": "fever",
+      "license": "CC BY-SA 3.0 (Wikipedia-derived annotations; FEVER license text on the dataset card)",
+      "sha256": "41158707810008747946bf23471e82df53e77a513524b9e3ec1c2e674ef5ef8c",
+      "split": "dev",
+      "url": "https://fever.ai/download/fever/paper_dev.jsonl",
+      "version": "FEVER 1.0 paper_dev.jsonl as served by fever.ai (no release tag; identified by its SHA-256)"
+    },
+    "fever-paper-test": {
+      "family": "fever",
+      "license": "CC BY-SA 3.0 (Wikipedia-derived annotations; FEVER license text on the dataset card)",
+      "sha256": "fb7b0280a0adc2302bbb29bfb7af37274fa585de3171bcf908f180642d11d88e",
+      "split": "heldout",
+      "url": "https://fever.ai/download/fever/paper_test.jsonl",
+      "version": "FEVER 1.0 paper_test.jsonl as served by fever.ai (no release tag; identified by its SHA-256)"
+    },
+    "longmemeval-oracle": {
+      "family": "longmemeval",
+      "license": "MIT",
+      "sha256": "821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c",
+      "split": null,
+      "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval/resolve/2ec2a557f339b6c0369619b1ed5793734cc87533/longmemeval_oracle",
+      "version": "huggingface.co/datasets/xiaowu0162/longmemeval revision 2ec2a557f339b6c0369619b1ed5793734cc87533, longmemeval_oracle (the digest DatasetSource pins for longmemeval-oracle)"
+    },
+    "mquake-cf-3k-v2": {
+      "family": "mquake",
+      "license": "MIT",
+      "sha256": "f82091cbb668cef8f2537f79f1768af1840184450b347ff8c344336090ddc71e",
+      "split": null,
+      "url": "https://raw.githubusercontent.com/princeton-nlp/MQuAKE/fb43dadc2d8cd19d08ce81c63d957b59deb3f3cd/datasets/MQuAKE-CF-3k-v2.json",
+      "version": "github.com/princeton-nlp/MQuAKE commit fb43dadc2d8cd19d08ce81c63d957b59deb3f3cd, datasets/MQuAKE-CF-3k-v2.json"
+    },
+    "paws-wiki-test": {
+      "family": "paws",
+      "license": "PAWS terms: \"may be freely used for any purpose, although acknowledgement of Google LLC as the data source would be appreciated\" (dataset card)",
+      "sha256": "ae342ff12bb84b84b95f468abf5db6cb7c7bd578271299fe9c99be75b8132f4d",
+      "split": "heldout",
+      "url": "https://huggingface.co/datasets/google-research-datasets/paws/resolve/161ece9501cf0a11f3e48bd356eaa82de46d6a09/labeled_final/test-00000-of-00001.parquet",
+      "version": "huggingface.co/datasets/google-research-datasets/paws revision 161ece9501cf0a11f3e48bd356eaa82de46d6a09, labeled_final/test"
+    },
+    "paws-wiki-validation": {
+      "family": "paws",
+      "license": "PAWS terms: \"may be freely used for any purpose, although acknowledgement of Google LLC as the data source would be appreciated\" (dataset card)",
+      "sha256": "7760d829453764ba342a6f562809a8ed21c2c3eec3fd9ffa544089f145d42f6d",
+      "split": "dev",
+      "url": "https://huggingface.co/datasets/google-research-datasets/paws/resolve/161ece9501cf0a11f3e48bd356eaa82de46d6a09/labeled_final/validation-00000-of-00001.parquet",
+      "version": "huggingface.co/datasets/google-research-datasets/paws revision 161ece9501cf0a11f3e48bd356eaa82de46d6a09, labeled_final/validation"
+    },
+    "snli-test": {
+      "family": "snli",
+      "license": "CC BY-SA 4.0",
+      "sha256": "4696deda851c4d2385f26b58f2e13f9ed9f08ea7b42a3f4c2b97a9d08448878c",
+      "split": "heldout",
+      "url": "https://huggingface.co/datasets/stanfordnlp/snli/resolve/cdb5c3d5eed6ead6e5a341c8e56e669bb666725b/plain_text/test-00000-of-00001.parquet",
+      "version": "huggingface.co/datasets/stanfordnlp/snli revision cdb5c3d5eed6ead6e5a341c8e56e669bb666725b, plain_text/test"
+    },
+    "snli-validation": {
+      "family": "snli",
+      "license": "CC BY-SA 4.0",
+      "sha256": "00f5ed8deaed007fef3022f0215b287efbab815b1bb31ac3f3ff4f4129d41ffe",
+      "split": "dev",
+      "url": "https://huggingface.co/datasets/stanfordnlp/snli/resolve/cdb5c3d5eed6ead6e5a341c8e56e669bb666725b/plain_text/validation-00000-of-00001.parquet",
+      "version": "huggingface.co/datasets/stanfordnlp/snli revision cdb5c3d5eed6ead6e5a341c8e56e669bb666725b, plain_text/validation"
+    }
+  },
+  "seed": "admission-v1",
+  "text_isolation": "exact claim/incumbent text across sources; heldout retained; no refill"
+}
