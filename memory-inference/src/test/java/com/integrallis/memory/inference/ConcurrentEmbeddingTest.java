@@ -90,12 +90,14 @@ class ConcurrentEmbeddingTest {
                         ModelLoadOptions.builder().offline(!fetchWeights()).build()),
                     c);
               } catch (RuntimeException | LinkageError e) {
+                if (System.getenv("CI") != null || fetchWeights()) {
+                  throw new IllegalStateException(
+                      "required concurrent embedding fixture could not load: " + c, e);
+                }
+                abort("offline embedding fixture unavailable: " + c + ": " + e);
                 return null;
               }
             });
-    if (embedder == null) {
-      abort("embedding model " + coordinate + " not in the local cache, skipping");
-    }
     SEQUENTIAL.computeIfAbsent(coordinate, c -> TEXTS.stream().map(embedder::embed).toList());
     return embedder;
   }
