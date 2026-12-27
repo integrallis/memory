@@ -4,6 +4,22 @@ plugins {
     application
 }
 
+// Frozen labelled prefilter comparison (#389); cached model only, no hosted calls.
+tasks.register<JavaExec>("nearDuplicateAdmissionSweep") {
+    group = "application"
+    description = "Compares exact-hash and near-duplicate admission on the frozen labelled sample."
+    mainClass.set("com.integrallis.memory.bench.NearDuplicateAdmissionSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs("--add-modules", "jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
+    maxHeapSize = "2g"
+    systemProperty("admission.commit", providers.gradleProperty("admissionCommit").getOrElse(""))
+    doFirst {
+        args(providers.gradleProperty("admissionCorpus").get(),
+            providers.gradleProperty("admissionSample").get(),
+            providers.gradleProperty("admissionOutput").get())
+    }
+}
+
 val runtimeCompositionClasspath by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
