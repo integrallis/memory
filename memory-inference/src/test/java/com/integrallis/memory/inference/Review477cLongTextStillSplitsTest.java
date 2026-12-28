@@ -41,14 +41,20 @@ class Review477cLongTextStillSplitsTest {
       })
   void anOverLongTextIsSplitNotFailed(String coordinate) {
     ModelJarsEmbedder embedder;
+    var fetchWeights = "true".equals(System.getenv("MEMORY_FETCH_TEST_WEIGHTS"));
     try {
       embedder =
           new ModelJarsEmbedder(
               ModelJars.openEmbedding(
-                  ModelJar.of(coordinate), ModelLoadOptions.builder().offline(true).build()),
+                  ModelJar.of(coordinate),
+                  ModelLoadOptions.builder().offline(!fetchWeights).build()),
               coordinate);
     } catch (RuntimeException | LinkageError e) {
-      abort("not cached: " + coordinate);
+      if (System.getenv("CI") != null || fetchWeights) {
+        throw new IllegalStateException(
+            "required long-text embedding fixture could not load: " + coordinate, e);
+      }
+      abort("offline embedding fixture unavailable: " + coordinate + ": " + e);
       return;
     }
     try (embedder) {
