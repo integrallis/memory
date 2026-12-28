@@ -316,6 +316,7 @@ def campaign_cells(runs):
 
 # Records with no cell on the page, and why. Text only: no number belongs here.
 UNCOVERED_REASON = {
+    "2026-12-27-near-duplicate-admission": "labelled admission-gate comparison on pinned published pairs, with retained null and false-refusal observations; not downstream reader accuracy or latency",
     "2026-12-25-session-search": "published conversation evidence-turn retrieval with a fixed keyword constructor; primary null and separate match-mode sensitivity, not reader accuracy or latency",
     "2026-12-25-floor-checkpoints": "local structural checkpoint counts and published-vector cold-restore parity; not physical disk I/O, latency or reader accuracy",
     "2026-12-24-principal-poisoning": "credential-bound retrieval conformance on the pinned poisoning fixture, with actual hits, complete restore inventories and grant journals; not reader accuracy or evaluator-overhead evidence",

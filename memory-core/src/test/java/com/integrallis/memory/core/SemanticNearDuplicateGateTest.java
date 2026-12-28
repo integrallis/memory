@@ -37,9 +37,9 @@ import org.junit.jupiter.api.Test;
  * semantically similar (embedding cosine >= threshold) and textually overlapping (Jaccard >=
  * threshold) to an existing record of the same type, it is rejected BEFORE contradiction detection.
  *
- * <p>This catches the MemClaw case: "Jordan prefers email" and "Jordan prefers phone" share most
- * words but differ on one key term — high Jaccard AND similar embeddings. The gate rejects them
- * before the adjudicator sees them as a contradiction.
+ * <p>The rejection test uses a longer sentence at 0.70 and controlled identical embeddings. The
+ * short "Jordan prefers email" / "Jordan prefers phone" example has Jaccard 0.5, so it does not
+ * satisfy the issue's 0.85 acceptance; the labelled comparison records that gap separately.
  */
 class SemanticNearDuplicateGateTest {
 
