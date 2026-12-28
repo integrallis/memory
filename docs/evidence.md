@@ -133,3 +133,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-24-principal-poisoning`: credential-bound retrieval conformance on the pinned poisoning fixture, with actual hits, complete restore inventories and grant journals; not reader accuracy or evaluator-overhead evidence
 - `benchmark-results/2026-12-25-floor-checkpoints`: local structural checkpoint counts and published-vector cold-restore parity; not physical disk I/O, latency or reader accuracy
 - `benchmark-results/2026-12-25-session-search`: published conversation evidence-turn retrieval with a fixed keyword constructor; primary null and separate match-mode sensitivity, not reader accuracy or latency
+- `benchmark-results/2026-12-27-near-duplicate-admission`: labelled admission-gate comparison on pinned published pairs, with retained null and false-refusal observations; not downstream reader accuracy or latency
