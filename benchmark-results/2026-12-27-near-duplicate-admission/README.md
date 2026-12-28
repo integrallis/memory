@@ -36,7 +36,9 @@ the exact example or required API acceptance.
 - [Raw JSONL](raw/observations.jsonl) retains all 256 observations, text hashes, labels,
   separate synthetic results, model identity, JVM/OS and hashes of 107 runtime JARs. The completion
   marker is required. [Gradle log](raw/gradle.log) records offline weight verification and SIMD
-  configuration. No source sentences or credentials are copied into this record.
+  configuration. Local home-directory prefixes in that log are scrubbed with the
+  repository's `home_paths.py`; observations, hashes and numeric output are unchanged.
+  No source sentences or credentials are copied into this record.
 
 ## Reproduce and verify
 
