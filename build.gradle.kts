@@ -288,6 +288,9 @@ configure(benchmarkProjects) {
 
     configure<com.diffplug.gradle.spotless.SpotlessExtension> {
         java {
+            if (project.name == "demos") {
+                target("src/**/*.java", "released/src/**/*.java")
+            }
             googleJavaFormat("1.35.0")
             removeUnusedImports()
             trimTrailingWhitespace()

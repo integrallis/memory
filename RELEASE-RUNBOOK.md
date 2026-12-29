@@ -108,6 +108,18 @@ verifier can be rerun with the retained staging directory, manifest and JRelease
 python3 tools/release/verify_publication.py --central
 ```
 
+Run the consumer gate from the release commit against its exact release manifest. Expected family
+versions come from that commit's `gradle.properties`:
+
+```bash
+python3 tools/release/verify_consumers.py --central --output build/consumer-central --run-demo
+```
+
+It resolves each module separately through both Maven and Gradle with fresh caches, compares their
+runtime graphs and the family pins, and runs the [released demo](demos/released/README.md).
+CI and the release workflow also run this gate against staging before any upload. Retain the logs
+and `results.json`; staging success is not Central success.
+
 One resolvable POM cannot qualify the other modules. The released-coordinate demo and changelog
 must name the actual family pins and all published modules; their acceptance remains tracked in #49.
 
