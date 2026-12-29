@@ -26,10 +26,9 @@ import org.modeljars.ModelJars;
 import org.modeljars.ModelLoadOptions;
 
 /**
- * Review of PR #477 at 9ef87003: ModelJarsEmbedder now wraps every model RuntimeException in
- * InferenceFailedException except an IllegalArgumentException whose message contains "context
- * length". WindowedEmbedder (#65) splits a text only on IllegalArgumentException, so an over-long
- * text must still reach it as one, on both server embedder tiers.
+ * ModelJarsEmbedder preserves Models' typed InputTooLongException (an IllegalArgumentException)
+ * while wrapping model failures. WindowedEmbedder (#65) must still split an over-long text on both
+ * server embedder tiers with the released runtime, regardless of the exception's message.
  */
 class Review477cLongTextStillSplitsTest {
 

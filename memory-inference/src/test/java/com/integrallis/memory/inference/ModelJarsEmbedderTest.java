@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.models.api.EmbeddingBackend;
+import com.integrallis.models.api.InputTooLongException;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -192,27 +193,27 @@ class ModelJarsEmbedderTest {
   @Test
   void anInputLongerThanTheModelsContextIsStillTheCallersError() {
     // Consolidation compresses a summary that outgrew the window on exactly this exception.
-    var embedder =
-        new ModelJarsEmbedder(
-            failing(new IllegalArgumentException("input exceeds the context length of 2048")), "m");
+    // Preserve the typed limit even when a backend uses a different human-readable message.
+    var failure = new InputTooLongException("the input does not fit", 3000, 2048);
+    var embedder = new ModelJarsEmbedder(failing(failure), "m");
 
-    assertThatThrownBy(() -> embedder.embed("long"))
-        .isExactlyInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("context length");
+    assertThatThrownBy(() -> embedder.embed("long")).isSameAs(failure);
+    assertThatThrownBy(() -> embedder.embedAll(List.of("long", "also long"))).isSameAs(failure);
   }
 
   @Test
-  void anInputLongerThanTheSequenceLimitIsTheCallersErrorOnEveryModelFamily() {
-    // Review of #477: EmbeddingGemma 2 refuses an over-long input as "sequence length must be in
-    // [1, N]", not "context length". models gives no typed exception yet, so both are recognised
-    // and stay IllegalArgumentException, which WindowedEmbedder splits on.
-    var embedder =
-        new ModelJarsEmbedder(
-            failing(new IllegalArgumentException("sequence length must be in [1, 2048]")), "m");
+  void mentioningContextLengthDoesNotTurnAModelFailureIntoACallerError() {
+    var failure = new IllegalArgumentException("context length state is inconsistent");
+    var embedder = new ModelJarsEmbedder(failing(failure), "m");
 
-    assertThatThrownBy(() -> embedder.embed("long"))
-        .isExactlyInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("sequence length");
+    assertThatThrownBy(() -> embedder.embed("short"))
+        .isInstanceOf(com.integrallis.memory.api.inference.InferenceFailedException.class)
+        .hasNoCause()
+        .satisfies(error -> assertThat(error.getSuppressed()).containsExactly(failure));
+    assertThatThrownBy(() -> embedder.embedAll(List.of("short")))
+        .isInstanceOf(com.integrallis.memory.api.inference.InferenceFailedException.class)
+        .hasNoCause()
+        .satisfies(error -> assertThat(error.getSuppressed()).containsExactly(failure));
   }
 
   @Test
