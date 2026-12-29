@@ -323,6 +323,14 @@ public final class ErasurePurge implements AutoCloseable {
                     certificate.journalEntriesRedacted()));
         var done = counted.purged(at);
         ledger.record(done);
+        // A copy obligation can arrive between the comparison above and the durable write.
+        // The ledger retains it and refuses the stale PURGED state; do not return that state.
+        if (!ledger
+            .find(done.segment().tenantId(), done.requestId())
+            .filter(done::equals)
+            .isPresent()) {
+          continue;
+        }
         purged.add(done);
         if (done.purgedLate()) {
           LOG.log(
@@ -412,7 +420,7 @@ public final class ErasurePurge implements AutoCloseable {
     var deadline = clock.instant().plus(engine.purgeWindow());
     for (var entry : ledger.entries()) {
       if (entry.selection().isPresent() && entry.purgeStatus() == PurgeStatus.PURGED) {
-        ledger.record(MemoryStore.pendingFrom(entry, deadline));
+        ledger.record(MemoryStore.pendingFrom(latest(entry), deadline));
         count++;
       }
     }
@@ -450,7 +458,7 @@ public final class ErasurePurge implements AutoCloseable {
         // must not stay certified while it might; the backstop retries the guard.
         guardFailed(entry, failure);
         if (entry.purgeStatus() == PurgeStatus.PURGED) {
-          ledger.record(MemoryStore.pendingFrom(entry, now.plus(engine.purgeWindow())));
+          ledger.record(MemoryStore.pendingFrom(latest(entry), now.plus(engine.purgeWindow())));
         }
         continue;
       }
@@ -473,7 +481,7 @@ public final class ErasurePurge implements AutoCloseable {
           entry.purgeStatus() == PurgeStatus.PENDING
               ? entry.purgeDeadline()
               : now.plus(engine.purgeWindow());
-      ledger.record(MemoryStore.pendingFrom(entry, deadline));
+      ledger.record(MemoryStore.pendingFrom(latest(entry), deadline));
     }
     return restored;
   }
@@ -525,12 +533,15 @@ public final class ErasurePurge implements AutoCloseable {
                       if (entry.selection().isPresent()) {
                         requireRecordErasureSupport();
                       }
-                      long removed = engine.eraseRestored(entry);
-                      removed += sessions.eraseRestored(entry);
+                      // Freeze restored copy identities while all provenance edges still exist.
+                      long removed = sessions.eraseRestored(entry);
+                      var current = latest(entry);
+                      removed += engine.eraseRestored(current);
+                      current = latest(current);
                       RuntimeException failed = null;
                       for (var store : guards) {
                         try {
-                          removed += store.eraseRestored(entry);
+                          removed += store.eraseRestored(current);
                         } catch (RuntimeException failure) {
                           // Every guard runs; the pass then fails and certifies nothing.
                           if (failed == null) {
@@ -557,13 +568,19 @@ public final class ErasurePurge implements AutoCloseable {
     }
   }
 
+  private ErasureCertificate latest(ErasureCertificate entry) {
+    return engine.erasureLedger().find(entry.segment().tenantId(), entry.requestId()).orElse(entry);
+  }
+
   /** Deletes, in every store, what is stamped below the erasure's epoch. */
   private Removed eraseBelowEpoch(ErasureCertificate entry) {
     if (entry.selection().isPresent()) {
       requireRecordErasureSupport();
     }
-    var records = engine.eraseRestored(entry);
     var sessionCount = sessions.eraseRestored(entry);
+    entry = latest(entry);
+    var records = engine.eraseRestored(entry);
+    entry = latest(entry);
     var journal = engine.reRedactJournal(entry);
     if (entry.selection().isPresent() && journal.isEmpty()) {
       throw new IllegalStateException("selected-record journal redaction failed");
@@ -609,7 +626,7 @@ public final class ErasurePurge implements AutoCloseable {
         .erasureLedger()
         .record(
             MemoryStore.rolledForward(
-                entry, entry.purgeDeadline(), removed.records(), removed.journal()));
+                latest(entry), entry.purgeDeadline(), removed.records(), removed.journal()));
   }
 
   /**

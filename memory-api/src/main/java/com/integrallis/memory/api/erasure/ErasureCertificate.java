@@ -72,15 +72,81 @@ public record ErasureCertificate(
     boolean journalRedactable,
     Optional<Selection> selection) {
 
-  /** Durable record identities, never record content. New writes by the author are not selected. */
-  public record Selection(String author, Optional<String> typeId, Set<String> recordIds) {
+  /**
+   * Durable record identities, never record content. New writes by the author are not selected.
+   *
+   * @param author the requested author
+   * @param typeId the optional requested type
+   * @param recordIds the original, frozen selection
+   * @param copyIds restored derivatives discovered after selection; monotonic across ledger writes
+   */
+  public record Selection(
+      String author, Optional<String> typeId, Set<String> recordIds, Set<String> copyIds) {
+    /**
+     * A frozen selection before any restored copies have been discovered.
+     *
+     * @param author the requested author
+     * @param typeId the optional requested type
+     * @param recordIds the original record identities
+     */
+    public Selection(String author, Optional<String> typeId, Set<String> recordIds) {
+      this(author, typeId, recordIds, Set.of());
+    }
+
+    /**
+     * Frozen requested IDs plus restored derivatives discovered before their copies are removed.
+     *
+     * @return every record identity covered by this obligation
+     */
+    public Set<String> allRecordIds() {
+      var ids = new java.util.HashSet<>(recordIds);
+      ids.addAll(copyIds);
+      return Set.copyOf(ids);
+    }
+
     public Selection {
       author = requireNonBlank(author, "author");
       typeId = Objects.requireNonNull(typeId, "typeId");
       typeId.ifPresent(value -> requireNonBlank(value, "typeId"));
       recordIds = Set.copyOf(Objects.requireNonNull(recordIds, "recordIds"));
       recordIds.forEach(value -> requireNonBlank(value, "recordId"));
+      copyIds = Set.copyOf(Objects.requireNonNull(copyIds, "copyIds"));
+      copyIds.forEach(value -> requireNonBlank(value, "copyId"));
+      if (!java.util.Collections.disjoint(recordIds, copyIds)) {
+        throw new IllegalArgumentException("copyIds must not repeat frozen recordIds");
+      }
     }
+  }
+
+  /**
+   * Adds content-free identities of restored copies without changing the requested selection.
+   * Discovering new copies invalidates PURGED until their bytes have been checked again.
+   *
+   * @param copies additional derivative identities; original IDs are ignored
+   * @return this certificate with the union of its previous and newly discovered copy identities
+   */
+  public ErasureCertificate withCopies(Set<String> copies) {
+    var selected = selection.orElseThrow();
+    var ids = new java.util.HashSet<>(selected.copyIds());
+    ids.addAll(copies);
+    ids.removeAll(selected.recordIds());
+    if (ids.equals(selected.copyIds())) return this;
+    var status = purgeStatus == PurgeStatus.PURGED ? PurgeStatus.PENDING : purgeStatus;
+    return new ErasureCertificate(
+        segment,
+        requestId,
+        erasedAt,
+        recordsErased,
+        method,
+        issuedBy,
+        journalEntriesRedacted,
+        status,
+        purgeDeadline,
+        Optional.empty(),
+        segmentEpoch,
+        journalRedactable,
+        Optional.of(
+            new Selection(selected.author(), selected.typeId(), selected.recordIds(), ids)));
   }
 
   /** The original whole-segment certificate constructor. */

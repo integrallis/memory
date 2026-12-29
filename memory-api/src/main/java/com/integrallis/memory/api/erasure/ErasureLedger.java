@@ -45,10 +45,40 @@ public interface ErasureLedger extends AutoCloseable {
 
   /**
    * Records {@code certificate}, replacing any entry with the same identity. Durable on return.
+   * Discovered copy identities are monotonic: a stale writer must retain them via {@link
+   * #retainingCopies}. A stale PURGED certificate missing copies becomes PENDING.
    *
    * @throws java.io.UncheckedIOException if the entry could not be made durable
    */
   void record(ErasureCertificate certificate);
+
+  /**
+   * Merges durable copy obligations when replacing an entry, before the atomic store write.
+   *
+   * @param next the proposed replacement
+   * @param previous the stored entry with the same identity, or null for a new entry
+   * @return the replacement retaining every previously discovered copy obligation
+   */
+  static ErasureCertificate retainingCopies(ErasureCertificate next, ErasureCertificate previous) {
+    if (previous == null || previous.selection().isEmpty()) return next;
+    if (!identityOf(next).equals(identityOf(previous))
+        || next.selection().isEmpty()
+        || !next.selection()
+            .orElseThrow()
+            .recordIds()
+            .equals(previous.selection().orElseThrow().recordIds())
+        || !next.selection()
+            .orElseThrow()
+            .author()
+            .equals(previous.selection().orElseThrow().author())
+        || !next.selection()
+            .orElseThrow()
+            .typeId()
+            .equals(previous.selection().orElseThrow().typeId())) {
+      throw new IllegalArgumentException("a frozen record-erasure selection cannot be replaced");
+    }
+    return next.withCopies(previous.selection().orElseThrow().copyIds());
+  }
 
   /** Every entry, in {@code erasedAt} order, each in its latest state. */
   List<ErasureCertificate> entries();
@@ -110,7 +140,9 @@ public interface ErasureLedger extends AutoCloseable {
       @Override
       public synchronized void record(ErasureCertificate certificate) {
         Objects.requireNonNull(certificate, "certificate");
-        entries.put(identityOf(certificate), certificate);
+        entries.put(
+            identityOf(certificate),
+            retainingCopies(certificate, entries.get(identityOf(certificate))));
       }
 
       @Override

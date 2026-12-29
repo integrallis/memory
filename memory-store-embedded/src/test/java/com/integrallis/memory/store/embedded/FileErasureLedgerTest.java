@@ -60,7 +60,10 @@ class FileErasureLedgerTest {
             true,
             Optional.of(
                 new ErasureCertificate.Selection(
-                    "dana", Optional.of("semantic"), Set.of("record:1\n2:boundary", "record2"))));
+                    "dana",
+                    Optional.of("semantic"),
+                    Set.of("record:1\n2:boundary", "record2"),
+                    Set.of("copy:1\n2:boundary"))));
     try (var ledger = new FileErasureLedger(file())) {
       ledger.record(selected);
     }
@@ -71,6 +74,77 @@ class FileErasureLedgerTest {
     try (var ledger = new FileErasureLedger(file())) {
       assertThat(ledger.entries()).containsExactly(selected.purged(AT.plusSeconds(1)));
       assertThat(ledger.pending()).isEmpty();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"missing-count", "truncated", "duplicate", "negative", "root-overlap"})
+  void malformedCopyIdentitiesCannotWeakenAnErasure(String fault) {
+    var fields = legacy();
+    fields.set(11, "0");
+    fields.addAll(
+        List.of("true", "records-v2", "dana", "semantic", "1", "root", "2", "copy", "leaf"));
+    switch (fault) {
+      case "missing-count" -> fields.subList(18, fields.size()).clear();
+      case "truncated" -> fields.removeLast();
+      case "duplicate" -> fields.set(20, "copy");
+      case "negative" -> fields.set(18, "-1");
+      case "root-overlap" -> fields.set(20, "root");
+      default -> throw new AssertionError(fault);
+    }
+    raw(fields);
+    try (var ledger = new FileErasureLedger(file())) {
+      assertThatThrownBy(ledger::entries).isInstanceOf(RuntimeException.class);
+    }
+  }
+
+  @Test
+  void oldFrozenSelectionsDecodeWithoutDiscoveredCopies() {
+    var fields = legacy();
+    fields.set(11, "0");
+    fields.addAll(List.of("true", "records-v1", "dana", "semantic", "1", "root"));
+    raw(fields);
+    try (var ledger = new FileErasureLedger(file())) {
+      var selection = ledger.entries().getFirst().selection().orElseThrow();
+      assertThat(selection.recordIds()).containsExactly("root");
+      assertThat(selection.copyIds()).isEmpty();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void stalePurgeCannotDropNewCopyObligations(boolean persistent) {
+    var entry =
+        new ErasureCertificate(
+            MemoryScope.of("acme", "channel"),
+            "request",
+            AT,
+            1,
+            ErasureMethod.PHYSICAL_DELETE,
+            "operator",
+            OptionalInt.of(0),
+            PurgeStatus.PENDING,
+            AT.plusSeconds(60),
+            Optional.empty(),
+            0,
+            true,
+            Optional.of(
+                new ErasureCertificate.Selection("dana", Optional.empty(), Set.of("root"))));
+    try (var ledger =
+        persistent
+            ? new FileErasureLedger(file())
+            : com.integrallis.memory.api.erasure.ErasureLedger.inMemory()) {
+      ledger.record(entry);
+      ledger.record(entry.withCopies(Set.of("bridge")));
+      ledger.record(entry.withCopies(Set.of("leaf")));
+      ledger.record(entry.purged(AT.plusSeconds(1)));
+      var latest = ledger.entries().getFirst();
+      assertThat(latest.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+      assertThat(latest.purgedAt()).isEmpty();
+      assertThat(latest.selection().orElseThrow().copyIds())
+          .containsExactlyInAnyOrder("bridge", "leaf");
+      ledger.record(latest.purged(AT.plusSeconds(2)));
+      assertThat(ledger.entries().getFirst().purgeStatus()).isEqualTo(PurgeStatus.PURGED);
     }
   }
 
@@ -123,7 +197,7 @@ class FileErasureLedgerTest {
     fields.set(11, "0");
     fields.addAll(List.of("true", "records-v1", "dana", "semantic", "2", "one", "two"));
     switch (fault) {
-      case "unknown-version" -> fields.set(13, "records-v2");
+      case "unknown-version" -> fields.set(13, "records-v999");
       case "truncated" -> fields.removeLast();
       case "duplicate-id" -> fields.set(18, "one");
       case "negative-count" -> fields.set(16, "-1");
