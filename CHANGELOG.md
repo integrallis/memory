@@ -4,6 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Qualify each of the eleven allowlisted Maven publications with independent Maven and Gradle
+  consumers before upload (#49). Both graphs must agree and resolve the configured family pins.
+  A standalone Central-only demo exercises recall, scoped reads and persistence through the
+  public facade, with model-open, warm-up and subsequent-call timings reported separately.
+  MCP explicitly declares the SLF4J runtime already selected by Gradle, so Maven consumers
+  of MCP and LangChain4j no longer resolve an older logging API through nearest-wins mediation.
+  The library quick start also documents the required reindex step after reopening a directory.
+  Release builds enable the same required test fixtures as PR CI on a clean runner.
+  Staged validation does not establish publication; Memory's first release remains pending.
+
 - Object-store floor commits wait for their own vector publisher's confirmed upload (#782).
   A delayed `CURRENT` from an interrupted writer cannot become a recovered floor's snapshot.
   Recovery reserves visible unfinished generation numbers, and a failed upload still prevents

@@ -121,6 +121,10 @@ The model's weights download once, on first use, and are verified against the ma
 is refused. This includes CLI reads, since opening the store can run restart maintenance. Use
 memory-server and the CLI's `--server` mode for concurrent clients.
 
+After reopening through the library, call `memory.reindexAll()` before recall or admitting more
+memories: the default vector/text indexes and admission lookups must be rebuilt from the restored
+records. The server and CLI perform this step on startup.
+
 ### Spring AI
 
 Add `com.integrallis:memory-spring-ai` and `memory-inference` (same version) beside your Spring AI

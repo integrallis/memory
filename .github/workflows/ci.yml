@@ -80,6 +80,7 @@ jobs:
           ./gradlew cleanReleaseStaging --no-daemon
           ./gradlew publish writeReleaseManifest -Pversion=0.0.0-validation -PreleasedArtifactsOnly=true --max-workers=4 --no-daemon
           python3 tools/release/verify_publication.py
+          python3 tools/release/verify_consumers.py --repository build/staging-deploy --output build/consumer-staging --run-demo
       - name: Count the test results
         if: always()
         run: |
@@ -99,6 +100,7 @@ jobs:
           name: test-results
           path: |
             build/ci/
+            build/consumer-staging/
             **/build/test-results/test/
             **/build/reports/tests/
             memory-server/build/s3-floor-qualification/

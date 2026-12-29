@@ -65,6 +65,10 @@ jobs:
       - name: Build and check the release candidate
         # README coordinates are checked against the committed version. A dry-run override
         # applies only to staging; a real release already requires tag == committed version.
+        env:
+          # Match PR CI on a fresh runner: required real-model tests must fetch on a cache miss.
+          MEMORY_FETCH_TEST_WEIGHTS: "true"
+          MEMORY_REQUIRE_OKF_BINARY: "1"
         run: ./gradlew build check javadoc -PreleasedArtifactsOnly=true --max-workers=4 --no-daemon
 
       - name: Stage every allowlisted publication locally
@@ -75,6 +79,7 @@ jobs:
           ./gradlew publish writeReleaseManifest -Pversion="$VERSION" -PreleasedArtifactsOnly=true --max-workers=4 --no-daemon
           python3 tools/release/verify_publication.py
           python3 -m unittest discover -s tools/release -p 'test_*.py'
+          python3 tools/release/verify_consumers.py --repository build/staging-deploy --output build/consumer-staging --run-demo
 
       - name: Validate the signed Central bundle without upload
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
@@ -111,6 +116,10 @@ jobs:
           MAVENCENTRAL_PASSWORD: ${{ secrets.MAVENCENTRAL_PASSWORD }}
         run: python3 tools/release/verify_publication.py --central
 
+      - name: Verify the public Central consumers and demo without credentials
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: python3 tools/release/verify_consumers.py --central --output build/consumer-central --run-demo
+
       - name: Retain release verification evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -119,6 +128,8 @@ jobs:
           path: |
             build/release-publications.json
             build/central-verification.json
+            build/consumer-staging/
+            build/consumer-central/
             out/jreleaser/output.properties
             out/jreleaser/deploy/
           retention-days: 30
