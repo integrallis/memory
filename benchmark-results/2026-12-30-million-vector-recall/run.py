@@ -33,13 +33,14 @@ def main():
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT).strip():
         raise SystemExit('source must be committed and clean')
     source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    deadline = time.monotonic() + 3.8 * 3600
+    deadline = time.monotonic() + 5.8 * 3600
     env = dict(os.environ)
     suppressed = [key for key in ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'] if env.pop(key, None) is not None]
     host = {'source': source, 'status': 'started', 'startedUtc': datetime.now(timezone.utc).isoformat(),
             'protocolSha256': gist_matrix.digest(HERE / 'PROTOCOL.md'),
             'sourceAmendmentSha256': gist_matrix.digest(HERE / 'AMENDMENT-source-mirror.md'),
             'zeroAmendmentSha256': gist_matrix.digest(HERE / 'AMENDMENT-native-zero-rows.md'),
+            'capacityAmendmentSha256': gist_matrix.digest(HERE / 'AMENDMENT-runtime-capacity.md'),
             'dependencyAmendmentSha256': gist_matrix.digest(HERE / 'AMENDMENT-vectors-0.1.52.md'),
             'hardware': preflight.hardware(), 'suppressedLauncherVariableNames': suppressed,
             'workflowRun': os.environ.get('GITHUB_RUN_ID'), 'workflowAttempt': os.environ.get('GITHUB_RUN_ATTEMPT'),

@@ -21,7 +21,7 @@ concurrency:
 jobs:
   qualify:
     runs-on: ${{ (inputs.experiment == 'recipe-rebuild' || inputs.experiment == 'million-vector' || github.ref_name == 'bench/34-recipe-rebuild') && 'ubuntu-latest' || 'macos-latest' }}
-    timeout-minutes: ${{ inputs.experiment == 'million-vector' && 240 || 35 }}
+    timeout-minutes: ${{ inputs.experiment == 'million-vector' && 360 || 35 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5

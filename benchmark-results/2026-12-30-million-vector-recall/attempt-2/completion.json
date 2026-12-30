@@ -1,0 +1,36 @@
+{
+  "workflowRun": "52773235325",
+  "source": "21a31dc5de176301cc798ad68687f5f359fbbb5e",
+  "status": "incomplete: whole-run deadline during second brute-force fork",
+  "populationChanged": false,
+  "forks": {
+    "fork-1-brute": {
+      "complete": true,
+      "indexed": 1000000,
+      "queryCutoffRows": 2000,
+      "ingestionSeconds": 5.237166496,
+      "commitSeconds": 0.000750644
+    },
+    "fork-2-hnsw": {
+      "complete": true,
+      "indexed": 1000000,
+      "queryCutoffRows": 2000,
+      "ingestionSeconds": 11.009603746,
+      "commitSeconds": 5005.233310693
+    },
+    "fork-3-hnsw": {
+      "complete": true,
+      "indexed": 1000000,
+      "queryCutoffRows": 2000,
+      "ingestionSeconds": 10.424751942,
+      "commitSeconds": 5013.391084385
+    },
+    "fork-4-brute": {
+      "complete": false,
+      "indexed": 1000000,
+      "queryCutoffRows": 264,
+      "ingestionSeconds": 5.374256646,
+      "commitSeconds": 0.000786178
+    }
+  }
+}
