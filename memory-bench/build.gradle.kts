@@ -4,6 +4,27 @@ plugins {
     application
 }
 
+tasks.register<JavaExec>("trajectoryOutcomeSweep") {
+    group = "application"
+    description = "Runs the frozen prior-task-only SWE trajectory recall comparison."
+    mainClass.set("com.integrallis.memory.bench.TrajectoryOutcomeSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs("--add-modules", "jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
+    maxHeapSize = "4g"
+    systemProperty("trajectory.commit", providers.gradleProperty("trajectoryCommit").getOrElse(""))
+    systemProperty("vectors.gguf.threads", "2")
+    systemProperty("models.native.kernels.threads", "2")
+    systemProperty("models.encoder.threads", "2")
+    doFirst {
+        args(providers.gradleProperty("trajectoryInput").get(),
+            providers.gradleProperty("trajectoryOutput").get(),
+            providers.gradleProperty("trajectoryWeights").get(),
+            "benchmark-results/2026-12-30-trajectory-outcome-preflight/PROTOCOL.md",
+            providers.gradleProperty("trajectoryCache").get())
+    }
+    workingDir = rootProject.projectDir
+}
+
 // Frozen labelled prefilter comparison (#389); cached model only, no hosted calls.
 tasks.register<JavaExec>("nearDuplicateAdmissionSweep") {
     group = "application"
