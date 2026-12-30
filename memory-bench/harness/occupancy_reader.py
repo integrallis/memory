@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import signal
 import socket
+import sys
 import subprocess
 import time
 import zipfile
@@ -97,34 +98,34 @@ class Reader:
                 except (ConnectionError, http.client.HTTPException, socket.timeout):
                     time.sleep(.25)
             raise TimeoutError('reader startup budget exhausted')
-        except BaseException as error:
-            self.__exit__(type(error), error, error.__traceback__)
+        except BaseException:
+            self.__exit__(*sys.exc_info())
             raise
 
     def __exit__(self, _kind, primary, _traceback):
-        cleanup_error = None
         try:
-            if self.process is not None and self.process.poll() is None:
-                self.process.terminate()
-                try:
-                    self.process.wait(timeout=20)
-                except subprocess.TimeoutExpired:
-                    self.process.kill(); self.process.wait(timeout=10)
-                    raise TimeoutError('reader did not stop cleanly (forced kill)')
-        except BaseException as error:
-            cleanup_error = error
-        try:
-            if self.log:
-                self.log.close()
-        except BaseException as error:
-            if cleanup_error is None:
-                cleanup_error = error
-            else:
-                cleanup_error.add_note('reader log close failed: ' + str(error))
-        if cleanup_error is not None:
-            if primary is None:
-                raise cleanup_error
-            primary.add_note('reader cleanup failed: ' + str(cleanup_error))
+            try:
+                if self.process is not None and self.process.poll() is None:
+                    self.process.terminate()
+                    try:
+                        self.process.wait(timeout=20)
+                    except subprocess.TimeoutExpired:
+                        self.process.kill(); self.process.wait(timeout=10)
+                        raise TimeoutError('reader did not stop cleanly (forced kill)')
+            except BaseException as error:
+                if primary is None:
+                    raise
+                primary.add_note('reader cleanup failed: ' + redact(error))
+        finally:
+            # Preserve a shutdown error as well as an original execution error if log close fails.
+            pending = primary if primary is not None else sys.exception()
+            try:
+                if self.log:
+                    self.log.close()
+            except BaseException as error:
+                if pending is None:
+                    raise
+                pending.add_note('reader log close failed: ' + redact(error))
 
     def answer(self, question, hits):
         body = {'model': self.profile['model'], 'messages': [{'role': 'system', 'content': SYSTEM},
@@ -295,7 +296,7 @@ def run(args):
         p.dump(args.out / 'status.json', {'status': 'complete', 'endedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())})
     except BaseException as error:
         p.dump(args.out / 'status.json', {'status': 'failed', 'error': redact(error, start=args.work),
-                                        'cleanupNotes': [redact(note, start=args.work) for note in getattr(error, '__notes__', [])]})
+                                        'cleanupNotes': [redact(note, start=args.work) for note in getattr(sys.exception(), '__notes__', [])]})
         raise
     finally:
         credentials.unlink(missing_ok=True)

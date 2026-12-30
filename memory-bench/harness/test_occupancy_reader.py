@@ -70,6 +70,28 @@ class OccupancyReaderReportTest(unittest.TestCase):
         reader.process.kill.assert_called_once_with()
         reader.log.close.assert_called_once_with()
 
+    def test_cleanup_notes_redact_secrets_before_they_are_attached(self):
+        reader = object.__new__(driver.Reader)
+        reader.process = Mock(); reader.process.poll.return_value = None
+        reader.process.terminate.side_effect = OSError('Bearer cleanup-secret')
+        reader.log = Mock(); reader.log.close.side_effect = OSError('Bearer close-secret')
+        primary = TimeoutError('execution deadline')
+        with patch('model_ids.configured_keys', return_value=[]):
+            reader.__exit__(type(primary), primary, None)
+        notes = ' '.join(primary.__notes__)
+        self.assertIn('[redacted]', notes)
+        self.assertNotIn('cleanup-secret', notes)
+        self.assertNotIn('close-secret', notes)
+
+    def test_log_failure_does_not_replace_an_already_raised_shutdown_error(self):
+        reader = object.__new__(driver.Reader)
+        reader.process = Mock(); reader.process.poll.return_value = None
+        reader.process.terminate.side_effect = OSError('shutdown failed')
+        reader.log = Mock(); reader.log.close.side_effect = OSError('log failed')
+        with self.assertRaisesRegex(OSError, '^shutdown failed$') as caught:
+            reader.__exit__(None, None, None)
+        self.assertTrue(any('log failed' in note for note in caught.exception.__notes__))
+
     def test_reader_profiles_never_silently_substitute_a_model(self):
         old = driver.reader_profile('qwen06')
         new = driver.reader_profile('qwen17')
