@@ -5,6 +5,7 @@ import trunk_workload as t
 
 def rewrite(subject, predicate, old, new):
     return {'subject': subject, 'relation_id': predicate, 'prompt': '{} lives in',
+            'question': 'Where does ' + subject + ' live?',
             'target_true': {'str': old}, 'target_new': {'str': new}}
 
 
@@ -17,7 +18,7 @@ class TrunkWorkloadTest(unittest.TestCase):
         rows = t.derive(source)
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]['text'], 'A lives in North')
-        self.assertEqual(rows[0]['updatedText'], 'A lives in South')
+        self.assertEqual(rows[0]['updatedText'], 'Where does A live? North')
         self.assertEqual(rows[0]['nativeId'], 'case7/rewrite0')
         self.assertEqual(rows[1]['subject'], 'B')
         self.assertNotEqual(rows[0]['id'], rows[1]['id'])
@@ -27,7 +28,7 @@ class TrunkWorkloadTest(unittest.TestCase):
         a = rewrite('A', 'P1', 'North', 'South')
         b = dict(a, target_true={'str': 'Conflicting'})
         with self.assertRaises(ValueError): t.derive([{'case_id': 1, 'requested_rewrite': [a, b]}])
-        for key in ['subject', 'relation_id', 'prompt', 'target_true', 'target_new']:
+        for key in ['subject', 'relation_id', 'prompt', 'question', 'target_true', 'target_new']:
             invalid = copy.deepcopy(a); del invalid[key]
             with self.subTest(key=key), self.assertRaises(ValueError):
                 t.derive([{'case_id': 1, 'requested_rewrite': [invalid]}])
