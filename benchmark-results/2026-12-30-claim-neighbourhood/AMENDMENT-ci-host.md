@@ -11,3 +11,8 @@ comparison, never a deployment throughput promise. No paid runner or separately 
 machine is used. The >=90% idle threshold, workload inventory, forks, iterations and decision gate
 remain unchanged. Use --no-daemon so Gradle exits before the preflight preceding measurement.
 Retain every CI attempt and its preflight, runtime hashes, oracle output and raw observations.
+
+The first CI attempt failed its initial idle check (39-51% idle), with operating-system startup
+services active and no Java/model workload. No build, oracle or timing ran. Permit bounded waiting
+for up to 18 readiness windows, retaining each failed window. The >=90% threshold and all timing
+settings stay unchanged. This waits for resources; it never retries a measurement or its outcomes.
