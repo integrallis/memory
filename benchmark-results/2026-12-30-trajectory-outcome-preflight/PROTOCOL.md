@@ -62,6 +62,8 @@ Fresh dedicated embedding cache with hashes, one model instance, two kernel thre
 calls. Exact cosine retrieval through the production MemoryStore/BruteForceIndex path, semantic
 only, semanticWeight=1, no touch, reranking, recency, importance, diversity, or generation.
 Equal fixed timestamps. Stable task-ID insertion order; deterministic tie-breaks recorded.
+Implementation detail fixed before outcomes: similarity floor -1 includes the full cosine range;
+the release's default zero floor is not an extra outcome-dependent exclusion in this experiment.
 
 Arms: (A) all previous memories; (S) resolved-only admitted; (F) all admitted and status filtered
 before recall; (L) A's exact retrieved records with status rendered. Assert S=F and A=L rankings
