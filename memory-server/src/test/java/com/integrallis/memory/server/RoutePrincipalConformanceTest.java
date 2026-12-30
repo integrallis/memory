@@ -531,6 +531,9 @@ class RoutePrincipalConformanceTest {
                 "no-principal Memory#taskOutcomeGate()Z at ConfigController#config#1",
                 CONFIG_GETTER),
             Map.entry(
+                "no-principal Memory#projectionPolicy()Lcore/projection/ProjectionPolicy; at ConfigController#config#1",
+                "the configuration report reads only the installed entry/token limits and tokenizer identity; no record, projection text or tokenizer execution is exposed"),
+            Map.entry(
                 "no-principal Memory#tierDerivationsDroppedByErasure()J at ConfigController#config#1",
                 CONFIG_GETTER),
             Map.entry(
