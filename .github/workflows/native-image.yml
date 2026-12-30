@@ -87,7 +87,13 @@ jobs:
         run: python3 packaging/native/test_check_executable.py || python packaging/native/test_check_executable.py
 
       - name: build native image
-        run: ./gradlew :memory-cli:nativeCompile --parallel
+        # Windows' 16 GiB runner also hosts Gradle and the OS. Graal's CI default gives its
+        # builder 85% of all RAM; run 52745751401 reached 13.07 GiB RSS and spent 457s in GC
+        # before compiler timeouts. Reserve headroom and bound simultaneously live compilations.
+        # These are builder limits, not executable runtime limits or reduced optimization.
+        env:
+          NATIVE_IMAGE_OPTIONS: ${{ runner.os == 'Windows' && '-J-Xmx10g --parallelism=2' || '' }}
+        run: ./gradlew :memory-cli:nativeCompile --max-workers=2
 
       - name: executable check
         run: |
