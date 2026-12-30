@@ -5,6 +5,14 @@ Four preflights found the development host busy and stopped before collecting an
 The frozen [protocol](PROTOCOL.md), Java probe and independent report are ready for the recorded dev-desktop condition defined by the pre-data amendment.
 The two-second acceptance item remains open; this record does not close #402.
 
+The first executable attempt on 2026-12-30 failed before its first prompt: opening a fresh
+collection asked the lazy embedder for its dimension and invoked its model factory. The retained
+[failed attempt](failed-eager-embedder-1/status.json) includes the original receipt, oracle reports,
+empty observation stream and stack trace. No weights were fetched: the probe's factory throws.
+The candidate product fix defers only a new, absent collection until the first actual vector
+operation. The probe, sample population, timing gate and model-open assertions are unchanged.
+A further attempt is warranted only after this product fix passes its correctness checks.
+
 The preflight observations are retained in [preflight-deferred.json](preflight-deferred.json).
 They are scheduling failures, not failed timing trials. No threshold was relaxed and no other
 user's process was stopped. Read-only inventories also found no existing Hetzner or Vultr servers,

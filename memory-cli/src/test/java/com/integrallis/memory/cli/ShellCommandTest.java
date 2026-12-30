@@ -212,6 +212,26 @@ class ShellCommandTest {
   }
 
   @Test
+  void emptyShellAndLogOnlyCommandsDoNotOpenAModel() throws IOException {
+    var opens = new AtomicInteger();
+    var unopened =
+        new EmbedderSource(
+            EmbedderSource.DEFAULT_COORDINATE,
+            () -> {
+              opens.incrementAndGet();
+              throw new AssertionError("Shell readiness must not open a model");
+            },
+            true,
+            EmbedderSource.modelJars().identity());
+    var session = shell(unopened, "help\nconfig\nlist\nexit\n");
+    assertThat(session.code()).isZero();
+    assertThat(session.err()).isEmpty();
+    assertThat(session.out()).contains("goodbye");
+    assertThat(home.resolve("store")).isDirectory();
+    assertThat(opens).hasValue(0);
+  }
+
+  @Test
   void opensTheBackendOnceForTheWholeSession() throws IOException {
     var opened = new AtomicInteger();
     var counting =
