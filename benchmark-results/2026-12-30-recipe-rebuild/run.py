@@ -62,6 +62,7 @@ def main():
     # Record the actual heap from the child; do not inherit arbitrary Java launcher overrides.
     overrides = {k: env.pop(k) for k in ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'] if k in env}
     host = {'source': source, 'mode': mode, 'protocol_sha256': digest(HERE / 'PROTOCOL.md'),
+            'amendment_sha256': digest(HERE / 'AMENDMENT-ci-host.md'),
             'started_utc': datetime.now(timezone.utc).isoformat(), 'platform': platform.platform(),
             'suppressed_launcher_variable_names': sorted(overrides),
             'hardware': {k: subprocess.check_output(['sysctl', '-n', k], text=True).strip()
@@ -69,7 +70,7 @@ def main():
     (out / 'host.json').write_text(json.dumps(host, indent=2, sort_keys=True) + '\n')
     with (out / 'build.log').open('w') as log:
         subprocess.run(['./gradlew', '-I', str(HERE / 'runtime.init.gradle'), 'recipeRebuildRuntime',
-                        '-PreleasedArtifactsOnly=true', '--max-workers=2'], cwd=ROOT,
+                        '-PreleasedArtifactsOnly=true', '--max-workers=2', '--no-daemon'], cwd=ROOT,
                        env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
     lines = (out / 'build.log').read_text().splitlines()
     cp = next(line.split('=', 1)[1] for line in lines if line.startswith('RECIPE_CLASSPATH='))
