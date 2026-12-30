@@ -184,3 +184,18 @@ the brief's, written before any lookahead arm ran.
   `lme-a-k2-L9`'s startup and before it printed a result, because its log line recorded the
   machine's host name; the runner now writes `host=laptop` (or `$BENCH_HOST`). The partial log was
   deleted. No other change.
+- 2026-12-30T22:25Z, **amendment after data, gate G5.** A sanity read of the first eight logs
+  (`lme-a`, k = 2) showed `hybrid-recency-off` differing between `L0` and `L9` on 12 of 119 queries
+  (`L3` equal to `L9`), so G5 as frozen will fail. Cause, from source: `fuseByPlace`
+  (`ReciprocalRankFusion.java:117-171`) gives fused place n the RRF score summed over the first
+  `n x perPlace` entries of each ranking, so a later place can carry a higher score than an earlier
+  one; `placeByLookahead` then picks the highest-scored hit within the lookahead even with recency off
+  (`scoreOf` reduces to the normalised fused score). On hybrid, the lookahead therefore re-sorts fused
+  places by fused score whether or not recency is on; with `L = 0` it keeps fused place order. The
+  README's premise that the lookahead touches only the recency blend was wrong for hybrid; it holds
+  for a single channel, whose scores fall with position. Change, made before any decision number was
+  computed: the frozen G5 is still evaluated and its outcome printed as a failure of the frozen
+  protocol; interpretation is gated instead on **G5a**, the same check on
+  `semantic-only-recency-off` only, and `hybrid-recency-off` is reported per arm as data. The arms,
+  metrics, bars and decision rule are unchanged. Whether the frozen-protocol failure invalidates the
+  record is for the reader; both outcomes are printed.

@@ -158,14 +158,21 @@ for d in list(SHARDS) + list(CONTROLS):
                 gate(rows[on][q][2] == rows[off][q][2], "G4 %s k=%d %s %s: %s vs %s" % (d, k, on, q, rows[on][q][2], rows[off][q][2]))
 
 # ---------------------------------------------------------------- G5: recency off ignores L
+g5_frozen = []
 for d in SHARDS:
     for k in KS:
         base = ROWS[name(d, k, "L9")]
         for a in L_ARMS:
             rows = ROWS[name(d, k, a)]
-            for c in ("hybrid-recency-off", "semantic-only-recency-off"):
-                same = all(rows[c][q][2] == base[c][q][2] for q in base[c])
-                gate(same, "G5 %s k=%d %s: %s differs from L9" % (d, k, c, a))
+            # G5a (amendment, README log): single channel only, where scores fall with position.
+            c = "semantic-only-recency-off"
+            same = all(rows[c][q][2] == base[c][q][2] for q in base[c])
+            gate(same, "G5a %s k=%d %s: %s differs from L9" % (d, k, c, a))
+            # The frozen G5 on hybrid, reported and not gating (README log).
+            c = "hybrid-recency-off"
+            differ = sum(1 for q in base[c] if rows[c][q][2] != base[c][q][2])
+            if differ:
+                g5_frozen.append("%s k=%d %s: %d of %d queries differ from L9" % (d, k, a, differ, len(base[c])))
 
 # ---------------------------------------------------------------- G6: untimed controls are flat
 for d in CONTROLS:
@@ -242,8 +249,12 @@ p("- G3 one order under every lookahead (k=2 prefix of k=5 prefix of k=10), %d q
   % (g3_checked, "pass" if not any(f.startswith("G3") for f in failures) else "FAIL"))
 p("- G4 `L0` equals recency off, %d query-configurations: **%s**"
   % (g4_checked, "pass" if not any(f.startswith("G4") for f in failures) else "FAIL"))
-p("- G5 recency-off rows identical across the six `L` arms: **%s**"
-  % ("pass" if not any(f.startswith("G5") for f in failures) else "FAIL"))
+p("- G5 as frozen, recency-off rows identical across the six `L` arms: **%s** (not gating after the "
+  "amendment in the README log)" % ("pass" if not g5_frozen else "FAIL, %d arm-runs" % len(g5_frozen)))
+for line in g5_frozen:
+    p("  - hybrid-recency-off, " + line)
+p("- G5a (amendment) `semantic-only-recency-off` identical across the six `L` arms: **%s**"
+  % ("pass" if not any(f.startswith("G5a") for f in failures) else "FAIL"))
 p("- G6 untimed controls identical across `L0`, `L9`, `L27` and to recency off: **%s**"
   % ("pass" if not any(f.startswith("G6") for f in failures) else "FAIL"))
 p("- G7 replicate byte-identical: **%s**" % ("pass" if g7 else "FAIL"))
