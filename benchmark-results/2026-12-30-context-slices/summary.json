@@ -1,0 +1,4787 @@
+{
+  "casesPerReplica": 1654,
+  "decision": "Diagnostic policies only; no recommended allocation or reader-quality claim.",
+  "nativeCounts": {
+    "lmeScanned": 125,
+    "lmeWithoutGold": 6,
+    "locomoCategory5": 446,
+    "locomoWithoutGold": 5,
+    "malformedFacts": 51,
+    "unresolvedObservationCitations": 0,
+    "unresolvedQuestionCitations": 5
+  },
+  "replicas": 3,
+  "rows": [
+    {
+      "allDelta": 0.0,
+      "allGold": 0.5713355048859935,
+      "answerContains": 0.30293159609120524,
+      "anyDelta": 0.0,
+      "anyGold": 0.7029315960912053,
+      "arm": "baseline",
+      "budget": 512,
+      "cases": 1535,
+      "contextTokens": 480.1087947882736,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.4254071661237785,
+      "rawAnyGold": 0.5185667752442997,
+      "selected": 15.427361563517914,
+      "slices": {},
+      "totalTokens": 492.31661237785016,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.5263157894736842,
+      "answerContains": 0.5263157894736842,
+      "anyDelta": 0.0,
+      "anyGold": 0.6842105263157895,
+      "arm": "baseline",
+      "budget": 512,
+      "cases": 19,
+      "contextTokens": 474.63157894736844,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.3157894736842105,
+      "rawAnyGold": 0.3684210526315789,
+      "selected": 14.947368421052632,
+      "slices": {},
+      "totalTokens": 486.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.5266323024054983,
+      "answerContains": 0.32989690721649484,
+      "anyDelta": 0.0,
+      "anyGold": 0.686426116838488,
+      "arm": "baseline",
+      "budget": 512,
+      "cases": 1164,
+      "contextTokens": 480.4682130584192,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.38917525773195877,
+      "rawAnyGold": 0.5,
+      "selected": 15.45446735395189,
+      "slices": {},
+      "totalTokens": 492.4037800687285,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.5555555555555556,
+      "answerContains": 0.5185185185185185,
+      "anyDelta": 0.0,
+      "anyGold": 0.7037037037037037,
+      "arm": "baseline",
+      "budget": 512,
+      "cases": 27,
+      "contextTokens": 478.6666666666667,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.25925925925925924,
+      "rawAnyGold": 0.3333333333333333,
+      "selected": 17.555555555555557,
+      "slices": {},
+      "totalTokens": 489.7037037037037,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.7353846153846154,
+      "answerContains": 0.1753846153846154,
+      "anyDelta": 0.0,
+      "anyGold": 0.7630769230769231,
+      "arm": "baseline",
+      "budget": 512,
+      "cases": 325,
+      "contextTokens": 479.26153846153846,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.5753846153846154,
+      "rawAnyGold": 0.6092307692307692,
+      "selected": 15.181538461538462,
+      "slices": {},
+      "totalTokens": 492.59076923076924,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.6788273615635179,
+      "answerContains": 0.3537459283387622,
+      "anyDelta": 0.0,
+      "anyGold": 0.8241042345276873,
+      "arm": "baseline",
+      "budget": 2048,
+      "cases": 1535,
+      "contextTokens": 2013.9472312703583,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.5811074918566775,
+      "rawAnyGold": 0.7127035830618893,
+      "selected": 64.28664495114006,
+      "slices": {},
+      "totalTokens": 2026.1550488599348,
+      "truncated": 0.996742671009772
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.6842105263157895,
+      "answerContains": 0.631578947368421,
+      "anyDelta": 0.0,
+      "anyGold": 0.8421052631578947,
+      "arm": "baseline",
+      "budget": 2048,
+      "cases": 19,
+      "contextTokens": 2008.3157894736842,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.631578947368421,
+      "rawAnyGold": 0.7368421052631579,
+      "selected": 60.421052631578945,
+      "slices": {},
+      "totalTokens": 2019.6842105263158,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.6314432989690721,
+      "answerContains": 0.38402061855670105,
+      "anyDelta": 0.0,
+      "anyGold": 0.8092783505154639,
+      "arm": "baseline",
+      "budget": 2048,
+      "cases": 1164,
+      "contextTokens": 2014.3230240549829,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.5309278350515464,
+      "rawAnyGold": 0.6890034364261168,
+      "selected": 64.36340206185567,
+      "slices": {},
+      "totalTokens": 2026.2585910652922,
+      "truncated": 0.9965635738831615
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.7777777777777778,
+      "answerContains": 0.6666666666666666,
+      "anyDelta": 0.0,
+      "anyGold": 0.9629629629629629,
+      "arm": "baseline",
+      "budget": 2048,
+      "cases": 27,
+      "contextTokens": 2011.851851851852,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.4444444444444444,
+      "rawAnyGold": 0.6296296296296297,
+      "selected": 70.37037037037037,
+      "slices": {},
+      "totalTokens": 2022.888888888889,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.84,
+      "answerContains": 0.20307692307692307,
+      "anyDelta": 0.0,
+      "anyGold": 0.8646153846153846,
+      "arm": "baseline",
+      "budget": 2048,
+      "cases": 325,
+      "contextTokens": 2013.1046153846153,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.7692307692307693,
+      "rawAnyGold": 0.803076923076923,
+      "selected": 63.73230769230769,
+      "slices": {},
+      "totalTokens": 2026.4338461538462,
+      "truncated": 0.9969230769230769
+    },
+    {
+      "allDelta": 0.018241042345276872,
+      "allGold": 0.5895765472312704,
+      "answerContains": 0.30749185667752443,
+      "anyDelta": 0.02280130293159609,
+      "anyGold": 0.7257328990228012,
+      "arm": "equal",
+      "budget": 512,
+      "cases": 1535,
+      "contextTokens": 487.9973941368078,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.39609120521172636,
+      "rawAnyGold": 0.48534201954397393,
+      "selected": 17.93745928338762,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9348534201954397,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.697068403908794,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.240390879478827,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 500.2052117263844,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.05263157894736842,
+      "allGold": 0.5789473684210527,
+      "answerContains": 0.631578947368421,
+      "anyDelta": 0.05263157894736842,
+      "anyGold": 0.7368421052631579,
+      "arm": "equal",
+      "budget": 512,
+      "cases": 19,
+      "contextTokens": 488.2105263157895,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.3157894736842105,
+      "rawAnyGold": 0.3684210526315789,
+      "selected": 17.36842105263158,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.157894736842104,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 5.2105263157894735,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 499.57894736842104,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.014604810996563574,
+      "allGold": 0.5412371134020618,
+      "answerContains": 0.33075601374570446,
+      "anyDelta": 0.02147766323024055,
+      "anyGold": 0.7079037800687286,
+      "arm": "equal",
+      "budget": 512,
+      "cases": 1164,
+      "contextTokens": 488.3676975945017,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.3651202749140893,
+      "rawAnyGold": 0.4699312714776632,
+      "selected": 17.9733676975945,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9235395189003437,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.68127147766323,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.292096219931271,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 500.303264604811,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.07407407407407407,
+      "allGold": 0.6296296296296297,
+      "answerContains": 0.5185185185185185,
+      "anyDelta": 0.07407407407407407,
+      "anyGold": 0.7777777777777778,
+      "arm": "equal",
+      "budget": 512,
+      "cases": 27,
+      "contextTokens": 487.7037037037037,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.25925925925925924,
+      "rawAnyGold": 0.3333333333333333,
+      "selected": 18.925925925925927,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.666666666666666,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.2592592592592595,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 498.74074074074076,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.024615384615384615,
+      "allGold": 0.76,
+      "answerContains": 0.18769230769230769,
+      "anyDelta": 0.021538461538461538,
+      "anyGold": 0.7846153846153846,
+      "arm": "equal",
+      "budget": 512,
+      "cases": 325,
+      "contextTokens": 486.6830769230769,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.5230769230769231,
+      "rawAnyGold": 0.56,
+      "selected": 17.76,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9661538461538461,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.646153846153846,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.113846153846154,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 500.0123076923077,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.008469055374592834,
+      "allGold": 0.6872964169381107,
+      "answerContains": 0.3550488599348534,
+      "anyDelta": 0.009120521172638436,
+      "anyGold": 0.8332247557003257,
+      "arm": "equal",
+      "budget": 2048,
+      "cases": 1535,
+      "contextTokens": 2022.5934853420194,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.5726384364820847,
+      "rawAnyGold": 0.7042345276872964,
+      "selected": 68.18306188925081,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.08403908794788274,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 30.512052117263842,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9941368078175896,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 37.671009771986974,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2034.8013029315962,
+      "truncated": 0.996742671009772
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.6842105263157895,
+      "answerContains": 0.631578947368421,
+      "anyDelta": 0.0,
+      "anyGold": 0.8421052631578947,
+      "arm": "equal",
+      "budget": 2048,
+      "cases": 19,
+      "contextTokens": 2024.421052631579,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.5263157894736842,
+      "rawAnyGold": 0.631578947368421,
+      "selected": 66.05263157894737,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.10526315789473684,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 37.73684210526316,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 28.31578947368421,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2035.7894736842106,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.007731958762886598,
+      "allGold": 0.6391752577319587,
+      "answerContains": 0.3848797250859107,
+      "anyDelta": 0.00859106529209622,
+      "anyGold": 0.8178694158075601,
+      "arm": "equal",
+      "budget": 2048,
+      "cases": 1164,
+      "contextTokens": 2022.8178694158075,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.5231958762886598,
+      "rawAnyGold": 0.6812714776632303,
+      "selected": 68.19158075601375,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.08848797250859107,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 30.302405498281786,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9939862542955327,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 37.88917525773196,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2034.7534364261169,
+      "truncated": 0.9965635738831615
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.7777777777777778,
+      "answerContains": 0.6666666666666666,
+      "anyDelta": 0.0,
+      "anyGold": 0.9629629629629629,
+      "arm": "equal",
+      "budget": 2048,
+      "cases": 27,
+      "contextTokens": 2021.9259259259259,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.4444444444444444,
+      "rawAnyGold": 0.6296296296296297,
+      "selected": 73.70370370370371,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.07407407407407407,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 37.81481481481482,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 35.888888888888886,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2032.962962962963,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.012307692307692308,
+      "allGold": 0.8523076923076923,
+      "answerContains": 0.20615384615384616,
+      "anyDelta": 0.012307692307692308,
+      "anyGold": 0.8769230769230769,
+      "arm": "equal",
+      "budget": 2048,
+      "cases": 325,
+      "contextTokens": 2021.7384615384615,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.7630769230769231,
+      "rawAnyGold": 0.796923076923077,
+      "selected": 67.81846153846153,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.06769230769230769,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 30.233846153846155,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9938461538461538,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 37.58461538461538,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2035.0676923076924,
+      "truncated": 0.9969230769230769
+    },
+    {
+      "allDelta": -0.054071661237785014,
+      "allGold": 0.5172638436482084,
+      "answerContains": 0.25667752442996744,
+      "anyDelta": -0.05276872964169381,
+      "anyGold": 0.6501628664495114,
+      "arm": "facts-only",
+      "budget": 512,
+      "cases": 1535,
+      "contextTokens": 457.0403908794788,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 21.387622149837135,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.6918566775244299,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 21.387622149837135,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 469.2482084690554,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.5263157894736842,
+      "answerContains": 0.631578947368421,
+      "anyDelta": 0.0,
+      "anyGold": 0.6842105263157895,
+      "arm": "facts-only",
+      "budget": 512,
+      "cases": 19,
+      "contextTokens": 487.94736842105266,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 22.68421052631579,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.8947368421052632,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 22.68421052631579,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 499.3157894736842,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.058419243986254296,
+      "allGold": 0.468213058419244,
+      "answerContains": 0.26804123711340205,
+      "anyDelta": -0.05240549828178694,
+      "anyGold": 0.634020618556701,
+      "arm": "facts-only",
+      "budget": 512,
+      "cases": 1164,
+      "contextTokens": 454.2044673539519,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 21.24828178694158,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.6838487972508591,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 21.24828178694158,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 466.14003436426117,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.5555555555555556,
+      "answerContains": 0.5555555555555556,
+      "anyDelta": -0.037037037037037035,
+      "anyGold": 0.6666666666666666,
+      "arm": "facts-only",
+      "budget": 512,
+      "cases": 27,
+      "contextTokens": 486.25925925925924,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 23.703703703703702,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9259259259259259,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 23.703703703703702,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 497.2962962962963,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.046153846153846156,
+      "allGold": 0.6892307692307692,
+      "answerContains": 0.16923076923076924,
+      "anyDelta": -0.05846153846153846,
+      "anyGold": 0.7046153846153846,
+      "arm": "facts-only",
+      "budget": 512,
+      "cases": 325,
+      "contextTokens": 462.9630769230769,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 21.61846153846154,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.6892307692307692,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 21.61846153846154,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 476.2923076923077,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.13811074918566776,
+      "allGold": 0.5407166123778502,
+      "answerContains": 0.2625407166123778,
+      "anyDelta": -0.149185667752443,
+      "anyGold": 0.6749185667752443,
+      "arm": "facts-only",
+      "budget": 2048,
+      "cases": 1535,
+      "contextTokens": 688.771986970684,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 33.57328990228013,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 33.57328990228013,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 700.9798045602606,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.15789473684210525,
+      "allGold": 0.5263157894736842,
+      "answerContains": 0.631578947368421,
+      "anyDelta": -0.15789473684210525,
+      "anyGold": 0.6842105263157895,
+      "arm": "facts-only",
+      "budget": 2048,
+      "cases": 19,
+      "contextTokens": 829.6842105263158,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 41.21052631578947,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 41.21052631578947,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 841.0526315789474,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.13831615120274915,
+      "allGold": 0.49312714776632305,
+      "answerContains": 0.27405498281786944,
+      "anyDelta": -0.14948453608247422,
+      "anyGold": 0.6597938144329897,
+      "arm": "facts-only",
+      "budget": 2048,
+      "cases": 1164,
+      "contextTokens": 685.7920962199313,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 33.41151202749141,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 33.41151202749141,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 697.7276632302405,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.14814814814814814,
+      "allGold": 0.6296296296296297,
+      "answerContains": 0.5925925925925926,
+      "anyDelta": -0.14814814814814814,
+      "anyGold": 0.8148148148148148,
+      "arm": "facts-only",
+      "budget": 2048,
+      "cases": 27,
+      "contextTokens": 804.8148148148148,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 40.333333333333336,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 40.333333333333336,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 815.8518518518518,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.13538461538461538,
+      "allGold": 0.7046153846153846,
+      "answerContains": 0.1723076923076923,
+      "anyDelta": -0.1476923076923077,
+      "anyGold": 0.7169230769230769,
+      "arm": "facts-only",
+      "budget": 2048,
+      "cases": 325,
+      "contextTokens": 681.5661538461538,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 33.144615384615385,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 33.144615384615385,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 694.8953846153846,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.10488599348534201,
+      "allGold": 0.46644951140065144,
+      "answerContains": 0.23973941368078175,
+      "anyDelta": -0.13485342019543975,
+      "anyGold": 0.5680781758957655,
+      "arm": "history-only",
+      "budget": 512,
+      "cases": 1535,
+      "contextTokens": 477.38827361563517,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.46644951140065144,
+      "rawAnyGold": 0.5680781758957655,
+      "selected": 11.884690553745928,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9993485342019544,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.884690553745928,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 489.59609120521174,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.21052631578947367,
+      "allGold": 0.3157894736842105,
+      "answerContains": 0.3157894736842105,
+      "anyDelta": -0.3157894736842105,
+      "anyGold": 0.3684210526315789,
+      "arm": "history-only",
+      "budget": 512,
+      "cases": 19,
+      "contextTokens": 467.5263157894737,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.3157894736842105,
+      "rawAnyGold": 0.3684210526315789,
+      "selected": 9.894736842105264,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 9.894736842105264,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 478.89473684210526,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.0979381443298969,
+      "allGold": 0.42869415807560135,
+      "answerContains": 0.27147766323024053,
+      "anyDelta": -0.13487972508591065,
+      "anyGold": 0.5515463917525774,
+      "arm": "history-only",
+      "budget": 512,
+      "cases": 1164,
+      "contextTokens": 477.50429553264604,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.42869415807560135,
+      "rawAnyGold": 0.5515463917525774,
+      "selected": 11.918384879725085,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9991408934707904,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.918384879725085,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 489.4398625429553,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.18518518518518517,
+      "allGold": 0.37037037037037035,
+      "answerContains": 0.2962962962962963,
+      "anyDelta": -0.25925925925925924,
+      "anyGold": 0.4444444444444444,
+      "arm": "history-only",
+      "budget": 512,
+      "cases": 27,
+      "contextTokens": 478.6296296296296,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.37037037037037035,
+      "rawAnyGold": 0.4444444444444444,
+      "selected": 12.148148148148149,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.148148148148149,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 489.6666666666667,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.11692307692307692,
+      "allGold": 0.6184615384615385,
+      "answerContains": 0.11692307692307692,
+      "anyDelta": -0.11384615384615385,
+      "anyGold": 0.6492307692307693,
+      "arm": "history-only",
+      "budget": 512,
+      "cases": 325,
+      "contextTokens": 477.44615384615383,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.6184615384615385,
+      "rawAnyGold": 0.6492307692307693,
+      "selected": 11.858461538461539,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.858461538461539,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 490.7753846153846,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.07166123778501629,
+      "allGold": 0.6071661237785017,
+      "answerContains": 0.2996742671009772,
+      "anyDelta": -0.08794788273615635,
+      "anyGold": 0.7361563517915309,
+      "arm": "history-only",
+      "budget": 2048,
+      "cases": 1535,
+      "contextTokens": 1952.4325732899024,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.6071661237785017,
+      "rawAnyGold": 0.7361563517915309,
+      "selected": 50.27166123778502,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.7993485342019544,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 50.27166123778502,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1964.640390879479,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.05263157894736842,
+      "allGold": 0.631578947368421,
+      "answerContains": 0.5263157894736842,
+      "anyDelta": -0.10526315789473684,
+      "anyGold": 0.7368421052631579,
+      "arm": "history-only",
+      "budget": 2048,
+      "cases": 19,
+      "contextTokens": 1925.6842105263158,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.631578947368421,
+      "rawAnyGold": 0.7368421052631579,
+      "selected": 42.10526315789474,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.7894736842105263,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 42.10526315789474,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1937.0526315789473,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.07388316151202749,
+      "allGold": 0.5575601374570447,
+      "answerContains": 0.3281786941580756,
+      "anyDelta": -0.09621993127147767,
+      "anyGold": 0.7130584192439863,
+      "arm": "history-only",
+      "budget": 2048,
+      "cases": 1164,
+      "contextTokens": 1954.5498281786943,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.5575601374570447,
+      "rawAnyGold": 0.7130584192439863,
+      "selected": 50.49742268041237,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.8058419243986255,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 50.49742268041237,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1966.4853951890034,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.2962962962962963,
+      "allGold": 0.48148148148148145,
+      "answerContains": 0.5185185185185185,
+      "anyDelta": -0.2962962962962963,
+      "anyGold": 0.6666666666666666,
+      "arm": "history-only",
+      "budget": 2048,
+      "cases": 27,
+      "contextTokens": 1972.7407407407406,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.48148148148148145,
+      "rawAnyGold": 0.6666666666666666,
+      "selected": 52.888888888888886,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.5555555555555556,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 52.888888888888886,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1983.7777777777778,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.046153846153846156,
+      "allGold": 0.7938461538461539,
+      "answerContains": 0.16615384615384615,
+      "anyDelta": -0.04,
+      "anyGold": 0.8246153846153846,
+      "arm": "history-only",
+      "budget": 2048,
+      "cases": 325,
+      "contextTokens": 1944.726153846154,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.7938461538461539,
+      "rawAnyGold": 0.8246153846153846,
+      "selected": 49.723076923076924,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.796923076923077,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 49.723076923076924,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1958.0553846153846,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.01498371335504886,
+      "allGold": 0.5863192182410424,
+      "answerContains": 0.30684039087947884,
+      "anyDelta": 0.020846905537459284,
+      "anyGold": 0.7237785016286645,
+      "arm": "intent",
+      "budget": 512,
+      "cases": 1535,
+      "contextTokens": 486.6840390879479,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.4058631921824104,
+      "rawAnyGold": 0.4944625407166124,
+      "selected": 17.44169381107492,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9407166123778502,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 10.727687296416939,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.714006514657981,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 498.8918566775244,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.05263157894736842,
+      "allGold": 0.5789473684210527,
+      "answerContains": 0.631578947368421,
+      "anyDelta": 0.05263157894736842,
+      "anyGold": 0.7368421052631579,
+      "arm": "intent",
+      "budget": 512,
+      "cases": 19,
+      "contextTokens": 489.57894736842104,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.21052631578947367,
+      "rawAnyGold": 0.2631578947368421,
+      "selected": 20.31578947368421,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 17.789473684210527,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 2.526315789473684,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 500.94736842105266,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.014604810996563574,
+      "allGold": 0.5412371134020618,
+      "answerContains": 0.33075601374570446,
+      "anyDelta": 0.02147766323024055,
+      "anyGold": 0.7079037800687286,
+      "arm": "intent",
+      "budget": 512,
+      "cases": 1164,
+      "contextTokens": 488.3676975945017,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.3651202749140893,
+      "rawAnyGold": 0.4699312714776632,
+      "selected": 17.9733676975945,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9235395189003437,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.68127147766323,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.292096219931271,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 500.303264604811,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.1111111111111111,
+      "allGold": 0.6666666666666666,
+      "answerContains": 0.5925925925925926,
+      "anyDelta": 0.1111111111111111,
+      "anyGold": 0.8148148148148148,
+      "arm": "intent",
+      "budget": 512,
+      "cases": 27,
+      "contextTokens": 489.51851851851853,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.2222222222222222,
+      "rawAnyGold": 0.2962962962962963,
+      "selected": 21.74074074074074,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9629629629629629,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 18.48148148148148,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 3.259259259259259,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 500.55555555555554,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.006153846153846154,
+      "allGold": 0.7415384615384616,
+      "answerContains": 0.17846153846153845,
+      "anyDelta": 0.009230769230769232,
+      "anyGold": 0.7723076923076924,
+      "arm": "intent",
+      "budget": 512,
+      "cases": 325,
+      "contextTokens": 480.2492307692308,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.5784615384615385,
+      "rawAnyGold": 0.6123076923076923,
+      "selected": 15.012307692307692,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9969230769230769,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.2553846153846155,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 8.756923076923076,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 493.5784615384615,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0071661237785016286,
+      "allGold": 0.6859934853420195,
+      "answerContains": 0.3543973941368078,
+      "anyDelta": 0.007817589576547232,
+      "anyGold": 0.8319218241042345,
+      "arm": "intent",
+      "budget": 2048,
+      "cases": 1535,
+      "contextTokens": 2021.971986970684,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.5732899022801303,
+      "rawAnyGold": 0.704885993485342,
+      "selected": 67.5328990228013,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.1993485342019544,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 29.27296416938111,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9811074918566776,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 38.2599348534202,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2034.1798045602607,
+      "truncated": 0.996742671009772
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.6842105263157895,
+      "answerContains": 0.631578947368421,
+      "anyDelta": 0.0,
+      "anyGold": 0.8421052631578947,
+      "arm": "intent",
+      "budget": 2048,
+      "cases": 19,
+      "contextTokens": 2025.2105263157894,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.5263157894736842,
+      "rawAnyGold": 0.631578947368421,
+      "selected": 66.3157894736842,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 38.1578947368421,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 28.157894736842106,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2036.578947368421,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.007731958762886598,
+      "allGold": 0.6391752577319587,
+      "answerContains": 0.3848797250859107,
+      "anyDelta": 0.00859106529209622,
+      "anyGold": 0.8178694158075601,
+      "arm": "intent",
+      "budget": 2048,
+      "cases": 1164,
+      "contextTokens": 2022.8178694158075,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.5231958762886598,
+      "rawAnyGold": 0.6812714776632303,
+      "selected": 68.19158075601375,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.08848797250859107,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 30.302405498281786,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9939862542955327,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 37.88917525773196,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2034.7534364261169,
+      "truncated": 0.9965635738831615
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.7777777777777778,
+      "answerContains": 0.6666666666666666,
+      "anyDelta": 0.0,
+      "anyGold": 0.9629629629629629,
+      "arm": "intent",
+      "budget": 2048,
+      "cases": 27,
+      "contextTokens": 2022.6666666666667,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.4444444444444444,
+      "rawAnyGold": 0.6296296296296297,
+      "selected": 73.85185185185185,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 38.148148148148145,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 35.7037037037037,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2033.7037037037037,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.006153846153846154,
+      "allGold": 0.8461538461538461,
+      "answerContains": 0.20307692307692307,
+      "anyDelta": 0.006153846153846154,
+      "anyGold": 0.8707692307692307,
+      "arm": "intent",
+      "budget": 2048,
+      "cases": 325,
+      "contextTokens": 2018.6953846153847,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.7661538461538462,
+      "rawAnyGold": 0.8,
+      "selected": 64.72,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.6246153846153846,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 24.32923076923077,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9323076923076923,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 40.39076923076923,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2032.0246153846153,
+      "truncated": 0.9969230769230769
+    },
+    {
+      "allDelta": 0.013029315960912053,
+      "allGold": 0.5843648208469056,
+      "answerContains": 0.30814332247557,
+      "anyDelta": 0.016938110749185668,
+      "anyGold": 0.7198697068403909,
+      "arm": "intent-reversed",
+      "budget": 512,
+      "cases": 1535,
+      "contextTokens": 486.1511400651466,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.40781758957654723,
+      "rawAnyGold": 0.4977198697068404,
+      "selected": 17.2371335504886,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9407166123778502,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 10.31270358306189,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.92442996742671,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 498.3589576547231,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.05263157894736842,
+      "allGold": 0.5789473684210527,
+      "answerContains": 0.631578947368421,
+      "anyDelta": 0.05263157894736842,
+      "anyGold": 0.7368421052631579,
+      "arm": "intent-reversed",
+      "budget": 512,
+      "cases": 19,
+      "contextTokens": 490.7894736842105,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.21052631578947367,
+      "rawAnyGold": 0.2631578947368421,
+      "selected": 20.05263157894737,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 17.36842105263158,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 2.6842105263157894,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 502.1578947368421,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.013745704467353952,
+      "allGold": 0.5403780068728522,
+      "answerContains": 0.3324742268041237,
+      "anyDelta": 0.01804123711340206,
+      "anyGold": 0.7044673539518901,
+      "arm": "intent-reversed",
+      "budget": 512,
+      "cases": 1164,
+      "contextTokens": 487.930412371134,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.36769759450171824,
+      "rawAnyGold": 0.4742268041237113,
+      "selected": 17.7680412371134,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9235395189003437,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.256872852233677,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.511168384879725,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 499.8659793814433,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.1111111111111111,
+      "allGold": 0.6666666666666666,
+      "answerContains": 0.5925925925925926,
+      "anyDelta": 0.1111111111111111,
+      "anyGold": 0.8148148148148148,
+      "arm": "intent-reversed",
+      "budget": 512,
+      "cases": 27,
+      "contextTokens": 490.6666666666667,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.2222222222222222,
+      "rawAnyGold": 0.2962962962962963,
+      "selected": 21.666666666666668,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9629629629629629,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 18.11111111111111,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 3.5555555555555554,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 501.7037037037037,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.7353846153846154,
+      "answerContains": 0.17846153846153845,
+      "anyDelta": 0.003076923076923077,
+      "anyGold": 0.7661538461538462,
+      "arm": "intent-reversed",
+      "budget": 512,
+      "cases": 325,
+      "contextTokens": 479.1323076923077,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.5784615384615385,
+      "rawAnyGold": 0.6123076923076923,
+      "selected": 14.803076923076922,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.9969230769230769,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 5.8707692307692305,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 8.932307692307692,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 492.46153846153845,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0071661237785016286,
+      "allGold": 0.6859934853420195,
+      "answerContains": 0.3543973941368078,
+      "anyDelta": 0.007817589576547232,
+      "anyGold": 0.8319218241042345,
+      "arm": "intent-reversed",
+      "budget": 2048,
+      "cases": 1535,
+      "contextTokens": 2021.8547231270359,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.5732899022801303,
+      "rawAnyGold": 0.704885993485342,
+      "selected": 67.48534201954398,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.1993485342019544,
+          "candidateMean": 33.57328990228013,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 29.187622149837132,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9811074918566776,
+          "candidateMean": 66.33941368078176,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 38.29771986970684,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2034.0625407166124,
+      "truncated": 0.996742671009772
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.6842105263157895,
+      "answerContains": 0.631578947368421,
+      "anyDelta": 0.0,
+      "anyGold": 0.8421052631578947,
+      "arm": "intent-reversed",
+      "budget": 2048,
+      "cases": 19,
+      "contextTokens": 2025.2105263157894,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "ENTITY",
+      "rawAllGold": 0.5263157894736842,
+      "rawAnyGold": 0.631578947368421,
+      "selected": 66.3157894736842,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 41.21052631578947,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 38.1578947368421,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 58.78947368421053,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 28.157894736842106,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2036.578947368421,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.007731958762886598,
+      "allGold": 0.6391752577319587,
+      "answerContains": 0.3848797250859107,
+      "anyDelta": 0.00859106529209622,
+      "anyGold": 0.8178694158075601,
+      "arm": "intent-reversed",
+      "budget": 2048,
+      "cases": 1164,
+      "contextTokens": 2022.8230240549829,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.5231958762886598,
+      "rawAnyGold": 0.6812714776632303,
+      "selected": 68.16838487972508,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.08848797250859107,
+          "candidateMean": 33.41151202749141,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 30.262886597938145,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9939862542955327,
+          "candidateMean": 66.47680412371135,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 37.90549828178694,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2034.7585910652922,
+      "truncated": 0.9965635738831615
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.7777777777777778,
+      "answerContains": 0.6666666666666666,
+      "anyDelta": 0.0,
+      "anyGold": 0.9629629629629629,
+      "arm": "intent-reversed",
+      "budget": 2048,
+      "cases": 27,
+      "contextTokens": 2022.6666666666667,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.4444444444444444,
+      "rawAnyGold": 0.6296296296296297,
+      "selected": 73.85185185185185,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 40.333333333333336,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 38.148148148148145,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 59.666666666666664,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 35.7037037037037,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2033.7037037037037,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.006153846153846154,
+      "allGold": 0.8461538461538461,
+      "answerContains": 0.20307692307692307,
+      "anyDelta": 0.006153846153846154,
+      "anyGold": 0.8707692307692307,
+      "arm": "intent-reversed",
+      "budget": 2048,
+      "cases": 325,
+      "contextTokens": 2018.123076923077,
+      "dataset": "locomo",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.7661538461538462,
+      "rawAnyGold": 0.8,
+      "selected": 64.57846153846154,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.6246153846153846,
+          "candidateMean": 33.144615384615385,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 24.067692307692308,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 0.9323076923076923,
+          "candidateMean": 66.84307692307692,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 40.51076923076923,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2031.4523076923076,
+      "truncated": 0.9969230769230769
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.5126050420168067,
+      "answerContains": 0.47058823529411764,
+      "anyDelta": 0.0,
+      "anyGold": 0.7899159663865546,
+      "arm": "baseline",
+      "budget": 512,
+      "cases": 119,
+      "contextTokens": 379.60504201680675,
+      "dataset": "longmemeval",
+      "empty": 0.01680672268907563,
+      "intent": "ALL",
+      "rawAllGold": 0.48739495798319327,
+      "rawAnyGold": 0.773109243697479,
+      "selected": 5.714285714285714,
+      "slices": {},
+      "totalTokens": 392.30252100840335,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.49122807017543857,
+      "answerContains": 0.45614035087719296,
+      "anyDelta": 0.0,
+      "anyGold": 0.7807017543859649,
+      "arm": "baseline",
+      "budget": 512,
+      "cases": 114,
+      "contextTokens": 378.9298245614035,
+      "dataset": "longmemeval",
+      "empty": 0.017543859649122806,
+      "intent": "GENERAL",
+      "rawAllGold": 0.4649122807017544,
+      "rawAnyGold": 0.7631578947368421,
+      "selected": 5.7105263157894735,
+      "slices": {},
+      "totalTokens": 391.6666666666667,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "baseline",
+      "budget": 512,
+      "cases": 4,
+      "contextTokens": 425.5,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 5.75,
+      "slices": {},
+      "totalTokens": 437.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "baseline",
+      "budget": 512,
+      "cases": 1,
+      "contextTokens": 273.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 6.0,
+      "slices": {},
+      "totalTokens": 286.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.6386554621848739,
+      "answerContains": 0.6470588235294118,
+      "anyDelta": 0.0,
+      "anyGold": 0.8991596638655462,
+      "arm": "baseline",
+      "budget": 2048,
+      "cases": 119,
+      "contextTokens": 1856.7731092436975,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.6218487394957983,
+      "rawAnyGold": 0.8739495798319328,
+      "selected": 17.050420168067227,
+      "slices": {},
+      "totalTokens": 1869.4705882352941,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 0.6228070175438597,
+      "answerContains": 0.6403508771929824,
+      "anyDelta": 0.0,
+      "anyGold": 0.8947368421052632,
+      "arm": "baseline",
+      "budget": 2048,
+      "cases": 114,
+      "contextTokens": 1857.1842105263158,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.6052631578947368,
+      "rawAnyGold": 0.868421052631579,
+      "selected": 17.219298245614034,
+      "slices": {},
+      "totalTokens": 1869.921052631579,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "baseline",
+      "budget": 2048,
+      "cases": 4,
+      "contextTokens": 1850.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 14.25,
+      "slices": {},
+      "totalTokens": 1861.5,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "baseline",
+      "budget": 2048,
+      "cases": 1,
+      "contextTokens": 1837.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 9.0,
+      "slices": {},
+      "totalTokens": 1850.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.15966386554621848,
+      "allGold": 0.6722689075630253,
+      "answerContains": 0.5210084033613446,
+      "anyDelta": 0.13445378151260504,
+      "anyGold": 0.9243697478991597,
+      "arm": "equal",
+      "budget": 512,
+      "cases": 119,
+      "contextTokens": 442.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.46218487394957986,
+      "rawAnyGold": 0.7142857142857143,
+      "selected": 14.731092436974789,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.29411764705882354,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.672268907563025,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 3.0588235294117645,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 454.69747899159665,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.16666666666666666,
+      "allGold": 0.6578947368421053,
+      "answerContains": 0.5087719298245614,
+      "anyDelta": 0.14035087719298245,
+      "anyGold": 0.9210526315789473,
+      "arm": "equal",
+      "budget": 512,
+      "cases": 114,
+      "contextTokens": 442.8070175438597,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.43859649122807015,
+      "rawAnyGold": 0.7017543859649122,
+      "selected": 14.62280701754386,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.2894736842105263,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.535087719298245,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 3.087719298245614,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 455.5438596491228,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "equal",
+      "budget": 512,
+      "cases": 4,
+      "contextTokens": 406.5,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 16.5,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.25,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 14.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 2.5,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 418.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "equal",
+      "budget": 512,
+      "cases": 1,
+      "contextTokens": 492.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 20.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 18.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 2.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 505.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.09243697478991597,
+      "allGold": 0.7310924369747899,
+      "answerContains": 0.6554621848739496,
+      "anyDelta": 0.05042016806722689,
+      "anyGold": 0.9495798319327731,
+      "arm": "equal",
+      "budget": 2048,
+      "cases": 119,
+      "contextTokens": 1907.9411764705883,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.6134453781512605,
+      "rawAnyGold": 0.865546218487395,
+      "selected": 25.941176470588236,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.789915966386555,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.15126050420168,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1920.638655462185,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.09649122807017543,
+      "allGold": 0.7192982456140351,
+      "answerContains": 0.6491228070175439,
+      "anyDelta": 0.05263157894736842,
+      "anyGold": 0.9473684210526315,
+      "arm": "equal",
+      "budget": 2048,
+      "cases": 114,
+      "contextTokens": 1910.780701754386,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.5964912280701754,
+      "rawAnyGold": 0.8596491228070176,
+      "selected": 25.86842105263158,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.56140350877193,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.307017543859649,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1923.517543859649,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "equal",
+      "budget": 2048,
+      "cases": 4,
+      "contextTokens": 1870.25,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 24.75,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.75,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1881.75,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "equal",
+      "budget": 2048,
+      "cases": 1,
+      "contextTokens": 1735.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 39.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 35.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 4.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1748.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.17647058823529413,
+      "allGold": 0.6890756302521008,
+      "answerContains": 0.5042016806722689,
+      "anyDelta": 0.12605042016806722,
+      "anyGold": 0.9159663865546218,
+      "arm": "facts-only",
+      "budget": 512,
+      "cases": 119,
+      "contextTokens": 252.7058823529412,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 13.067226890756302,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.03361344537815126,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.067226890756302,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 265.4033613445378,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.18421052631578946,
+      "allGold": 0.6754385964912281,
+      "answerContains": 0.49122807017543857,
+      "anyDelta": 0.13157894736842105,
+      "anyGold": 0.9122807017543859,
+      "arm": "facts-only",
+      "budget": 512,
+      "cases": 114,
+      "contextTokens": 249.73684210526315,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 12.885964912280702,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.02631578947368421,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.885964912280702,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 262.4736842105263,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "facts-only",
+      "budget": 512,
+      "cases": 4,
+      "contextTokens": 278.25,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 14.5,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 14.5,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 289.75,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "facts-only",
+      "budget": 512,
+      "cases": 1,
+      "contextTokens": 489.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 28.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 28.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 502.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.05042016806722689,
+      "allGold": 0.6890756302521008,
+      "answerContains": 0.5042016806722689,
+      "anyDelta": 0.01680672268907563,
+      "anyGold": 0.9159663865546218,
+      "arm": "facts-only",
+      "budget": 2048,
+      "cases": 119,
+      "contextTokens": 258.2773109243698,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 13.352941176470589,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.352941176470589,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 270.97478991596637,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.05263157894736842,
+      "allGold": 0.6754385964912281,
+      "answerContains": 0.49122807017543857,
+      "anyDelta": 0.017543859649122806,
+      "anyGold": 0.9122807017543859,
+      "arm": "facts-only",
+      "budget": 2048,
+      "cases": 114,
+      "contextTokens": 254.6315789473684,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 13.12280701754386,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.12280701754386,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 267.36842105263156,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "facts-only",
+      "budget": 2048,
+      "cases": 4,
+      "contextTokens": 279.25,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 14.5,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 14.5,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 290.75,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "facts-only",
+      "budget": 2048,
+      "cases": 1,
+      "contextTokens": 590.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 0.0,
+      "rawAnyGold": 0.0,
+      "selected": 35.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 35.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 603.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.025210084033613446,
+      "allGold": 0.48739495798319327,
+      "answerContains": 0.46218487394957986,
+      "anyDelta": -0.008403361344537815,
+      "anyGold": 0.7815126050420168,
+      "arm": "history-only",
+      "budget": 512,
+      "cases": 119,
+      "contextTokens": 365.8151260504202,
+      "dataset": "longmemeval",
+      "empty": 0.01680672268907563,
+      "intent": "ALL",
+      "rawAllGold": 0.48739495798319327,
+      "rawAnyGold": 0.7815126050420168,
+      "selected": 4.176470588235294,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 4.176470588235294,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 378.5126050420168,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.02631578947368421,
+      "allGold": 0.4649122807017544,
+      "answerContains": 0.4473684210526316,
+      "anyDelta": -0.008771929824561403,
+      "anyGold": 0.7719298245614035,
+      "arm": "history-only",
+      "budget": 512,
+      "cases": 114,
+      "contextTokens": 363.93859649122805,
+      "dataset": "longmemeval",
+      "empty": 0.017543859649122806,
+      "intent": "GENERAL",
+      "rawAllGold": 0.4649122807017544,
+      "rawAnyGold": 0.7719298245614035,
+      "selected": 4.192982456140351,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 4.192982456140351,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 376.67543859649123,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "history-only",
+      "budget": 512,
+      "cases": 4,
+      "contextTokens": 393.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 3.75,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 3.75,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 404.5,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "history-only",
+      "budget": 512,
+      "cases": 1,
+      "contextTokens": 471.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 4.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 4.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 484.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.01680672268907563,
+      "allGold": 0.6218487394957983,
+      "answerContains": 0.6386554621848739,
+      "anyDelta": -0.025210084033613446,
+      "anyGold": 0.8739495798319328,
+      "arm": "history-only",
+      "budget": 2048,
+      "cases": 119,
+      "contextTokens": 1851.2941176470588,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.6218487394957983,
+      "rawAnyGold": 0.8739495798319328,
+      "selected": 14.033613445378151,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 14.033613445378151,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1863.9915966386554,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": -0.017543859649122806,
+      "allGold": 0.6052631578947368,
+      "answerContains": 0.631578947368421,
+      "anyDelta": -0.02631578947368421,
+      "anyGold": 0.868421052631579,
+      "arm": "history-only",
+      "budget": 2048,
+      "cases": 114,
+      "contextTokens": 1851.0526315789473,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.6052631578947368,
+      "rawAnyGold": 0.868421052631579,
+      "selected": 14.192982456140351,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 14.192982456140351,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1863.7894736842106,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "history-only",
+      "budget": 2048,
+      "cases": 4,
+      "contextTokens": 1820.75,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 11.5,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.5,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1832.25,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "history-only",
+      "budget": 2048,
+      "cases": 1,
+      "contextTokens": 2001.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 6.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 1.0,
+          "selectedMean": 0.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 6.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 2014.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.15966386554621848,
+      "allGold": 0.6722689075630253,
+      "answerContains": 0.5210084033613446,
+      "anyDelta": 0.13445378151260504,
+      "anyGold": 0.9243697478991597,
+      "arm": "intent",
+      "budget": 512,
+      "cases": 119,
+      "contextTokens": 442.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.46218487394957986,
+      "rawAnyGold": 0.7142857142857143,
+      "selected": 14.731092436974789,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.29411764705882354,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.672268907563025,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 3.0588235294117645,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 454.69747899159665,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.16666666666666666,
+      "allGold": 0.6578947368421053,
+      "answerContains": 0.5087719298245614,
+      "anyDelta": 0.14035087719298245,
+      "anyGold": 0.9210526315789473,
+      "arm": "intent",
+      "budget": 512,
+      "cases": 114,
+      "contextTokens": 442.8070175438597,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.43859649122807015,
+      "rawAnyGold": 0.7017543859649122,
+      "selected": 14.62280701754386,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.2894736842105263,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.535087719298245,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 3.087719298245614,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 455.5438596491228,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "intent",
+      "budget": 512,
+      "cases": 4,
+      "contextTokens": 406.5,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 16.5,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.25,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 14.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 2.5,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 418.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "intent",
+      "budget": 512,
+      "cases": 1,
+      "contextTokens": 492.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 20.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 18.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 2.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 505.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.09243697478991597,
+      "allGold": 0.7310924369747899,
+      "answerContains": 0.6554621848739496,
+      "anyDelta": 0.05042016806722689,
+      "anyGold": 0.9495798319327731,
+      "arm": "intent",
+      "budget": 2048,
+      "cases": 119,
+      "contextTokens": 1907.9411764705883,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.6134453781512605,
+      "rawAnyGold": 0.865546218487395,
+      "selected": 25.941176470588236,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.789915966386555,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.15126050420168,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1920.638655462185,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.09649122807017543,
+      "allGold": 0.7192982456140351,
+      "answerContains": 0.6491228070175439,
+      "anyDelta": 0.05263157894736842,
+      "anyGold": 0.9473684210526315,
+      "arm": "intent",
+      "budget": 2048,
+      "cases": 114,
+      "contextTokens": 1910.780701754386,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.5964912280701754,
+      "rawAnyGold": 0.8596491228070176,
+      "selected": 25.86842105263158,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.56140350877193,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.307017543859649,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1923.517543859649,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "intent",
+      "budget": 2048,
+      "cases": 4,
+      "contextTokens": 1870.25,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 24.75,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.75,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1881.75,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "intent",
+      "budget": 2048,
+      "cases": 1,
+      "contextTokens": 1735.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 39.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 35.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 4.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1748.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.15966386554621848,
+      "allGold": 0.6722689075630253,
+      "answerContains": 0.5210084033613446,
+      "anyDelta": 0.13445378151260504,
+      "anyGold": 0.9243697478991597,
+      "arm": "intent-reversed",
+      "budget": 512,
+      "cases": 119,
+      "contextTokens": 441.94117647058823,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.47058823529411764,
+      "rawAnyGold": 0.7226890756302521,
+      "selected": 14.630252100840336,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.29411764705882354,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.546218487394958,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 3.0840336134453783,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 454.6386554621849,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.16666666666666666,
+      "allGold": 0.6578947368421053,
+      "answerContains": 0.5087719298245614,
+      "anyDelta": 0.14035087719298245,
+      "anyGold": 0.9210526315789473,
+      "arm": "intent-reversed",
+      "budget": 512,
+      "cases": 114,
+      "contextTokens": 442.7456140350877,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.4473684210526316,
+      "rawAnyGold": 0.7105263157894737,
+      "selected": 14.517543859649123,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.2894736842105263,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.403508771929825,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 3.1140350877192984,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 455.4824561403509,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "intent-reversed",
+      "budget": 512,
+      "cases": 4,
+      "contextTokens": 406.5,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 16.5,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.25,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 14.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 2.5,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 418.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "intent-reversed",
+      "budget": 512,
+      "cases": 1,
+      "contextTokens": 492.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 20.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 1.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 18.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 2.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 505.0,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.09243697478991597,
+      "allGold": 0.7310924369747899,
+      "answerContains": 0.6554621848739496,
+      "anyDelta": 0.05042016806722689,
+      "anyGold": 0.9495798319327731,
+      "arm": "intent-reversed",
+      "budget": 2048,
+      "cases": 119,
+      "contextTokens": 1907.9411764705883,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "ALL",
+      "rawAllGold": 0.6134453781512605,
+      "rawAnyGold": 0.865546218487395,
+      "selected": 25.941176470588236,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 13.352941176470589,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.789915966386555,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.6470588235294,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.15126050420168,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1920.638655462185,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.09649122807017543,
+      "allGold": 0.7192982456140351,
+      "answerContains": 0.6491228070175439,
+      "anyDelta": 0.05263157894736842,
+      "anyGold": 0.9473684210526315,
+      "arm": "intent-reversed",
+      "budget": 2048,
+      "cases": 114,
+      "contextTokens": 1910.780701754386,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "GENERAL",
+      "rawAllGold": 0.5964912280701754,
+      "rawAnyGold": 0.8596491228070176,
+      "selected": 25.86842105263158,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 13.12280701754386,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 12.56140350877193,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 86.87719298245614,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.307017543859649,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1923.517543859649,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 1.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "intent-reversed",
+      "budget": 2048,
+      "cases": 4,
+      "contextTokens": 1870.25,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "PREFERENCE",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 24.75,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 14.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 13.75,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 85.5,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 11.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1881.75,
+      "truncated": 1.0
+    },
+    {
+      "allDelta": 0.0,
+      "allGold": 1.0,
+      "answerContains": 0.0,
+      "anyDelta": 0.0,
+      "anyGold": 1.0,
+      "arm": "intent-reversed",
+      "budget": 2048,
+      "cases": 1,
+      "contextTokens": 1735.0,
+      "dataset": "longmemeval",
+      "empty": 0.0,
+      "intent": "TEMPORAL",
+      "rawAllGold": 1.0,
+      "rawAnyGold": 1.0,
+      "selected": 39.0,
+      "slices": {
+        "evidence": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        },
+        "facts": {
+          "bindingFraction": 0.0,
+          "candidateMean": 35.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 35.0,
+          "status": "measured"
+        },
+        "history": {
+          "bindingFraction": 1.0,
+          "candidateMean": 65.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 4.0,
+          "status": "measured"
+        },
+        "recent-turns": {
+          "bindingFraction": 0.0,
+          "candidateMean": 0.0,
+          "disabledBindingFraction": 0.0,
+          "selectedMean": 0.0,
+          "status": "NO DATA"
+        }
+      },
+      "totalTokens": 1748.0,
+      "truncated": 1.0
+    }
+  ],
+  "source": "5350775763cc559739d96cb525a4a59f16ca52ba"
+}

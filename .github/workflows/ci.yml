@@ -335,6 +335,15 @@ jobs:
           key: locomo-79fa87e90f040813
       - name: Fetch and verify native LoCoMo dialogue
         run: python3 benchmark-results/2026-12-30-dream-stage-applicability/fetch_data.py
+      - name: Cache native slice-policy inputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.MEMORY_DATASETS }}/cache/locomo10.json
+            ${{ env.MEMORY_DATASETS }}/cache/longmemeval-index-expansion
+          key: slices-79fa87e90f040813-0a98a789dd2dfe14
+      - name: Fetch and verify native slice-policy inputs
+        run: python3 benchmark-results/2026-12-30-context-slices/fetch_data.py
       - name: Every evidence record regenerates to its committed bytes
         # #303: each record's regenerate.sh / reproduce.sh / summarize.py, as listed in
         # benchmark-results/regeneration.json, runs in a copy of the repository; a changed or added

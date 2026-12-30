@@ -26,12 +26,15 @@ import java.util.Objects;
  *
  * @param text the context to inject; empty when nothing fit (or nothing was recalled)
  * @param strategy how the memories were packed
- * @param budgetTokens the ceiling; 0 means none was set
+ * @param budgetTokens the ceiling; 0 means none was set. With an allocation this is the total text
+ *     allowance, including the caller-owned fixed text; the rendered footer describes only the
+ *     remaining recalled-context allowance.
  * @param tokensUsed the estimator's count of {@code text} as rendered, separators and footer
  *     included; never above a non-zero budget; 0 when nothing was injected
  * @param included the memories the context carries, best first, as stored (for {@link
  *     PackingStrategy#INDEX}, the memories whose index lines were packed)
  * @param dropped the ranked memories left out, in ranked order
+ * @param allocation per-slice diagnostics, absent for the original single-budget policy
  */
 public record PackedContext(
     String text,
@@ -39,10 +42,22 @@ public record PackedContext(
     int budgetTokens,
     int tokensUsed,
     List<MemoryRecord> included,
-    List<MemoryRecord> dropped) {
+    List<MemoryRecord> dropped,
+    java.util.Optional<SliceAllocation> allocation) {
+
+  public PackedContext(
+      String text,
+      PackingStrategy strategy,
+      int budgetTokens,
+      int tokensUsed,
+      List<MemoryRecord> included,
+      List<MemoryRecord> dropped) {
+    this(text, strategy, budgetTokens, tokensUsed, included, dropped, java.util.Optional.empty());
+  }
 
   public PackedContext {
     Objects.requireNonNull(text, "text");
+    Objects.requireNonNull(allocation, "allocation");
     Objects.requireNonNull(strategy, "strategy");
     included = List.copyOf(included);
     dropped = List.copyOf(dropped);

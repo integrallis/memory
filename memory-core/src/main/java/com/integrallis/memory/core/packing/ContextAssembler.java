@@ -87,6 +87,7 @@ public final class ContextAssembler {
   private final ContextPacker packer;
   private final String header;
   private final String profileHeader;
+  private final com.integrallis.memory.api.packing.BudgetSlices slices;
 
   private ContextAssembler(Builder builder) {
     this.strategy = builder.strategy;
@@ -95,6 +96,16 @@ public final class ContextAssembler {
     this.packer = builder.packer != null ? builder.packer : new GreedyContextPacker();
     this.header = builder.header;
     this.profileHeader = builder.profileHeader;
+    this.slices = builder.slices;
+    if (slices != null && (budgetTokens == 0 || builder.packer != null)) {
+      throw new IllegalArgumentException(
+          "budget slices require a positive ceiling and no custom packer");
+    }
+  }
+
+  /** The configured intent allocation, absent for the original single-budget rule. */
+  public java.util.Optional<com.integrallis.memory.api.packing.BudgetSlices> slices() {
+    return java.util.Optional.ofNullable(slices);
   }
 
   public static Builder builder() {
@@ -108,6 +119,170 @@ public final class ContextAssembler {
    * @param profile a synthesised profile to put before the memories, or empty for none
    */
   public PackedContext assemble(List<MemoryRecord> ranked, String profile) {
+    return assemble(ranked, profile, com.integrallis.memory.api.inference.Intent.GENERAL, "");
+  }
+
+  /**
+   * Apply the configured intent allocation. Fixed prompt text stays with the caller, unmodified;
+   * its estimated cost and separating newline are charged before the recalled context. When the
+   * fixed text alone exceeds the ceiling, refuse instead of truncating a question. Without a slice
+   * policy this retains the existing recalled-context-only budget contract.
+   */
+  public PackedContext assemble(
+      List<MemoryRecord> ranked,
+      String profile,
+      com.integrallis.memory.api.inference.Intent intent,
+      String fixedText) {
+    Objects.requireNonNull(ranked, "ranked");
+    Objects.requireNonNull(profile, "profile");
+    Objects.requireNonNull(intent, "intent");
+    Objects.requireNonNull(fixedText, "fixedText");
+    return slices == null
+        ? assembleUnsliced(ranked, profile)
+        : assembleSlices(ranked, profile, intent, fixedText);
+  }
+
+  private PackedContext assembleSlices(
+      List<MemoryRecord> ranked,
+      String profile,
+      com.integrallis.memory.api.inference.Intent intent,
+      String fixedText) {
+    var fixed = fixedText.isEmpty() ? 0 : estimator.estimateTokens(fixedText);
+    if (fixed < 0 || fixed > budgetTokens) {
+      throw new IllegalArgumentException("fixed prompt text exceeds the context ceiling");
+    }
+    // Charge a separator only when a context can be added. Zero remaining room never means
+    // unlimited: the no-room case below returns an explicitly empty context.
+    var separator = fixedText.isEmpty() ? 0 : estimator.estimateTokens("\n\n");
+    var remaining = (int) Math.max(0L, (long) budgetTokens - fixed - separator);
+    var overhead =
+        estimator.estimateTokens(header)
+            + (strategy == PackingStrategy.INDEX ? estimator.estimateTokens(INDEX_GUIDE) : 0)
+            + (profile.isEmpty() ? 0 : estimator.estimateTokens(profileHeader + profile));
+    var room = Math.max(0, remaining - overhead);
+    var weights = slices.weights(intent);
+    var buckets = new java.util.LinkedHashMap<String, List<MemoryRecord>>();
+    var reservations = new java.util.LinkedHashMap<String, Integer>();
+    var binding = new java.util.HashMap<String, Boolean>();
+    for (var name : com.integrallis.memory.api.packing.BudgetSlices.NAMES) {
+      buckets.put(name, new ArrayList<>());
+      reservations.put(name, (int) ((long) room * weights.get(name) / 1000));
+      binding.put(name, false);
+    }
+    var unique = new HashSet<RecordKey>();
+    for (var record : ranked) {
+      if (unique.add(key(record))) buckets.get(slices.slice(record.typeId())).add(record);
+    }
+    var selected = new ArrayList<MemoryRecord>();
+    var selectedKeys = new HashSet<RecordKey>();
+    var spent = 0;
+    for (var name : com.integrallis.memory.api.packing.BudgetSlices.NAMES) {
+      var reserved = reservations.get(name);
+      var used = 0;
+      for (var record : buckets.get(name)) {
+        var cost = entryTokens(record);
+        if (weights.get(name) == 0) {
+          binding.put(name, true);
+          break;
+        }
+        if (cost > room) {
+          binding.put(name, true);
+          continue; // Globally oversized, as in GreedyContextPacker.
+        }
+        if ((long) used + cost > reserved) {
+          binding.put(name, true);
+          break; // Preserve the bucket's relevance prefix until overflow can fund it.
+        }
+        selected.add(record);
+        selectedKeys.add(key(record));
+        used += cost;
+      }
+      spent += used;
+    }
+    for (var name : slices.overflow()) {
+      if (weights.get(name) == 0) continue;
+      for (var record : buckets.get(name)) {
+        if (selectedKeys.contains(key(record))) continue;
+        var cost = entryTokens(record);
+        if (cost > room) continue;
+        if ((long) spent + cost > room) break;
+        selected.add(record);
+        selectedKeys.add(key(record));
+        spent += cost;
+      }
+    }
+    // Allocations choose a subset, not a new relevance ranking. Recovery from overflow must not
+    // move an earlier candidate behind a smaller one that fitted its initial reservation.
+    var positions = new HashMap<RecordKey, Integer>();
+    for (var i = 0; i < ranked.size(); i++) positions.putIfAbsent(key(ranked.get(i)), i);
+    selected.sort(java.util.Comparator.comparingInt(record -> positions.get(key(record))));
+    PackedContext packed = new PackedContext("", strategy, budgetTokens, 0, List.of(), ranked);
+    var candidates = new ArrayList<>(selected);
+    while (remaining > 0 && !candidates.isEmpty()) {
+      var chosen = List.copyOf(candidates);
+      var attempt =
+          ContextAssembler.builder()
+              .strategy(strategy)
+              .budgetTokens(remaining)
+              .estimator(estimator)
+              .header(header)
+              .profileHeader(profileHeader)
+              .packer(
+                  (entries, counter, ceiling) ->
+                      new com.integrallis.memory.api.packing.PackingResult(
+                          chosen, 0, ceiling, false))
+              .build()
+              .assembleUnsliced(ranked, profile);
+      var combined =
+          attempt.text().isEmpty()
+              ? fixedText
+              : fixedText.isEmpty() ? attempt.text() : fixedText + "\n\n" + attempt.text();
+      if (estimator.estimateTokens(combined) <= budgetTokens) {
+        packed = attempt;
+        break;
+      }
+      // At least one selected entry disappears on every failed full-text check.
+      candidates = new ArrayList<>(attempt.included());
+      if (!candidates.isEmpty()) candidates.removeLast();
+    }
+    var details =
+        new java.util.LinkedHashMap<
+            String, com.integrallis.memory.api.packing.SliceAllocation.Slice>();
+    for (var name : com.integrallis.memory.api.packing.BudgetSlices.NAMES) {
+      var kept =
+          packed.included().stream().filter(r -> slices.slice(r.typeId()).equals(name)).toList();
+      details.put(
+          name,
+          new com.integrallis.memory.api.packing.SliceAllocation.Slice(
+              weights.get(name) > 0,
+              reservations.get(name),
+              buckets.get(name).size(),
+              binding.get(name),
+              kept.size(),
+              kept.stream().mapToInt(this::entryTokens).sum()));
+    }
+    var allocation =
+        new com.integrallis.memory.api.packing.SliceAllocation(
+            slices.version(), intent, budgetTokens, fixed, details);
+    return new PackedContext(
+        packed.text(),
+        strategy,
+        budgetTokens,
+        packed.tokensUsed(),
+        packed.included(),
+        packed.dropped(),
+        java.util.Optional.of(allocation));
+  }
+
+  private int entryTokens(MemoryRecord record) {
+    var cost =
+        estimator.estimateTokens(
+            strategy == PackingStrategy.INDEX ? indexLine(record) : record.content());
+    if (cost < 0) throw new IllegalArgumentException("negative entry token estimate");
+    return cost;
+  }
+
+  private PackedContext assembleUnsliced(List<MemoryRecord> ranked, String profile) {
     Objects.requireNonNull(ranked, "ranked");
     Objects.requireNonNull(profile, "profile");
     var index = strategy == PackingStrategy.INDEX;
@@ -429,6 +604,13 @@ public final class ContextAssembler {
     private ContextPacker packer;
     private String header = DEFAULT_HEADER;
     private String profileHeader = "Profile:";
+    private com.integrallis.memory.api.packing.BudgetSlices slices;
+
+    /** Explicit intent allocations; null keeps the original single-budget rule. */
+    public Builder slices(com.integrallis.memory.api.packing.BudgetSlices policy) {
+      this.slices = policy;
+      return this;
+    }
 
     private Builder() {}
 

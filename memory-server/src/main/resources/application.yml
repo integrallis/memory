@@ -355,6 +355,8 @@ memory:
       # unmeasured. /api/v1/config reports contextPacking and contextBudgetTokens.
       packing: ${MEMORY_CONTEXT_PACKING:greedy}
       budget-tokens: ${MEMORY_CONTEXT_BUDGET_TOKENS:0}
+      # Optional local properties document; no allocation is enabled without explicit data.
+      slices: ${MEMORY_CONTEXT_SLICES:}
     retrieval:
       mode: ${MEMORY_RETRIEVAL:hybrid} # hybrid | semantic | lexical
       # Expand each result along claim edges, adding the memories a walk crosses. 0 retrieves flat.

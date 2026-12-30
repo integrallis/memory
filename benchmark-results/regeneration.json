@@ -1,6 +1,42 @@
 {
   "about": "How each evidence record re-derives its committed outputs. Read by regenerate_records.py (#303); every record directory with a regenerator (regenerate*.sh, reproduce*.sh, regenerate*.py, summarize*.py) must appear here, and every such file must be run by a step or listed under not_run with its reason. A step runs in the record's directory inside a copy of the repository; afterwards every tracked file must be byte-identical and no file may be added. 'stdout' compares the step's output with a committed file; 'stdout_in' requires every non-blank output line to appear verbatim in a committed file. 'requires' names files under environment-variable roots: when they are absent the step is listed as requiring external data, with 'fetch' saying how to get them. 'requires_commits' names git commits the step asks about; 'no_public_source' marks an input no fetch can supply (listed, never a CI failure). 'status' labels a record that reports no number, with its reason.",
   "records": {
+    "2026-12-30-context-slices": {
+      "steps": [
+        {
+          "run": [
+            "python3",
+            "test_fetch.py"
+          ]
+        },
+        {
+          "run": [
+            "python3",
+            "test_report.py"
+          ]
+        },
+        {
+          "run": [
+            "python3",
+            "test_record.py"
+          ]
+        },
+        {
+          "run": [
+            "python3",
+            "regenerate.py"
+          ],
+          "requires": {
+            "MEMORY_DATASETS": [
+              "cache/longmemeval-s.json",
+              "cache/locomo10.json",
+              "cache/longmemeval-index-expansion/merged_cache_turn-userfact_llama-3.1-8b-instruct_ICL.json"
+            ]
+          },
+          "fetch": "Existing LongMemEval fetch-data.sh and python3 benchmark-results/2026-12-30-context-slices/fetch_data.py"
+        }
+      ]
+    },
     "2026-12-30-dream-stage-applicability": {
       "steps": [
         {

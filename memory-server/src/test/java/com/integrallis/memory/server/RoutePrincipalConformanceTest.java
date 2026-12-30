@@ -248,6 +248,15 @@ class RoutePrincipalConformanceTest {
 
   private static Map<String, String> allowed() {
     var allowed = new TreeMap<String, String>();
+    for (var site :
+        List.of(
+            "ConfigController#config#1",
+            "ConfigController#config#2",
+            "MemoryApiController#packedContext#1")) {
+      allowed.put(
+          "no-principal Memory#contextSlices()Ljava/util/Optional; at " + site,
+          "Immutable server-wide slice policy only: version, type mapping, shares and overflow order. No records or principal-specific data; packing still uses the principal-taking facade path.");
+    }
     allowed.put(
         "unchecked-twin Memory#recall(Ljava/util/SequencedMap;Ljava/lang/String;ILapi/query/MemoryFilter;Z)Ljava/util/List; at MemoryApiController#search#1",
         "explicit multi-partition recall (#476): recallCallers resolves every named partition's"

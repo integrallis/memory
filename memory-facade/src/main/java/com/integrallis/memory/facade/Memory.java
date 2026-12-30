@@ -165,6 +165,7 @@ public final class Memory implements AutoCloseable {
         com.integrallis.memory.core.packing.ContextAssembler.builder()
             .strategy(builder.contextStrategy)
             .budgetTokens(builder.contextBudgetTokens)
+            .slices(builder.contextSlices)
             .build();
     this.secured =
         new SecuredMemoryStore(
@@ -4311,6 +4312,12 @@ public final class Memory implements AutoCloseable {
    */
   public com.integrallis.memory.api.packing.PackedContext packContext(
       Principal who, List<MemoryRecord> ranked) {
+    return packContext(who, ranked, "");
+  }
+
+  /** Pack readable results, reserving the unchanged question when intent slices are configured. */
+  public com.integrallis.memory.api.packing.PackedContext packContext(
+      Principal who, List<MemoryRecord> ranked, String question) {
     Objects.requireNonNull(who, "who");
     var readable = new java.util.ArrayList<MemoryRecord>(ranked.size());
     var withheld = new java.util.LinkedHashMap<MemoryScope, Integer>();
@@ -4322,7 +4329,19 @@ public final class Memory implements AutoCloseable {
       }
     }
     withheld.forEach((scope, n) -> secured.journalWithheld(who, scope, "packed context", n));
-    return contextAssembler.assemble(readable, "");
+    return contextAssembler.assemble(
+        readable,
+        "",
+        contextSlices().isPresent()
+            ? new com.integrallis.memory.core.inference.HeuristicIntentClassifier()
+                .classify(question)
+            : com.integrallis.memory.api.inference.Intent.GENERAL,
+        question);
+  }
+
+  /** Exact opt-in context allocation exposed by the server configuration. */
+  public java.util.Optional<com.integrallis.memory.api.packing.BudgetSlices> contextSlices() {
+    return contextAssembler.slices();
   }
 
   Object taskLock() {
@@ -4781,6 +4800,14 @@ public final class Memory implements AutoCloseable {
     private com.integrallis.memory.api.packing.PackingStrategy contextStrategy =
         com.integrallis.memory.api.packing.PackingStrategy.GREEDY;
     private int contextBudgetTokens;
+    private com.integrallis.memory.api.packing.BudgetSlices contextSlices;
+
+    /** Explicit, versioned allocations; null keeps the existing single-budget context. */
+    public Builder contextSlices(com.integrallis.memory.api.packing.BudgetSlices slices) {
+      this.contextSlices = slices;
+      return this;
+    }
+
     private com.integrallis.memory.api.inference.IntentClassifier intentClassifier;
 
     public Builder embedder(Embedder embedder) {

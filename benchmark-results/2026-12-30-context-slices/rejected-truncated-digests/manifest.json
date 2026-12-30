@@ -1,0 +1,62 @@
+{
+  "files": {
+    "build.log": {
+      "bytes": 2659,
+      "gzipSha256": "f113c525fdaa83ac71d3f0ae8b27f6d54d070f11667bde885b1716d854d1c773",
+      "sha256": "54ec8a2444e90b3e0888236b4488cd63887de3835e1a8b529d80605aeb0a9c81"
+    },
+    "receipt.json": {
+      "bytes": 33752,
+      "gzipSha256": "468296821dc8fe8ef6525c1748cda8d89b930c304399a96e1bff40c11d6a5b7b",
+      "sha256": "36829bbe30833117c014de1330565bdc7cbfa1ab6c6520833ee60f8fb1f409b5"
+    },
+    "replicate-1.log": {
+      "bytes": 2707,
+      "gzipSha256": "2bf64c142617fa11ee717d72c9a970065533660de7baee0f2c9f3956c410c6b9",
+      "sha256": "68b836e6986b59f2d9e27a1912d57d60dd02893033497a729502d83813802e8e"
+    },
+    "replicate-1/cases.jsonl": {
+      "bytes": 88648148,
+      "gzipSha256": "6dc6626021b5ade419b60491a52db3349bea5e2a0539237b3271839d5fda6375",
+      "sha256": "b80c02974d4699616965defe2d339e0f8274e46c0a6b6715680f101770d13c31"
+    },
+    "replicate-1/run.json": {
+      "bytes": 461,
+      "gzipSha256": "50c4c9150255f7d548316ae783a1d123f44de7c4f8dfe07dc7f77a0f90107987",
+      "sha256": "af0069efcf1cca2ee853af9dcd3a9df153f5012e29ff08ff6d7d5a2a7a3c8061"
+    },
+    "replicate-2.log": {
+      "bytes": 2707,
+      "gzipSha256": "7204ab401b4b480c798a3afd285f1071da0f11303f9678d4243f14e53ddb866c",
+      "sha256": "bd708f64c62bf2d5922f3a90758e3457bfd402027fe26eadccb85570b8b89d8d"
+    },
+    "replicate-2/cases.jsonl": {
+      "bytes": 88648148,
+      "gzipSha256": "e8b44c60d60c29255378d132ecdfe60cefd5e892239ce17b50fa75c8f999fa74",
+      "sha256": "a8f09d6bd577f6c77fb6cb4ebbba6465ced891ac41af35affa62dd271a11d35a"
+    },
+    "replicate-2/run.json": {
+      "bytes": 461,
+      "gzipSha256": "d78bd4f2a2d058ef01e7cb592dbe0145f03e3aec8c52f8e584581b427f651537",
+      "sha256": "f1ce766ed702164f2518510f532de8d06fe4d8459228c68b19194fcd092e1cc7"
+    },
+    "replicate-3.log": {
+      "bytes": 2707,
+      "gzipSha256": "4d49ca74cbddc3bc51935de0e464465a8e0c47bf84b4d01237c7d7dfaed0dde1",
+      "sha256": "0de19c7d3107249bd43306cdc994bd06a6cc3af6d30be671f26d9355ada286db"
+    },
+    "replicate-3/cases.jsonl": {
+      "bytes": 88648148,
+      "gzipSha256": "e8b44c60d60c29255378d132ecdfe60cefd5e892239ce17b50fa75c8f999fa74",
+      "sha256": "a8f09d6bd577f6c77fb6cb4ebbba6465ced891ac41af35affa62dd271a11d35a"
+    },
+    "replicate-3/run.json": {
+      "bytes": 461,
+      "gzipSha256": "ee435db669ffe19b75e6edc0716dfeb3440f1636d9611546cab7b0f571f959f8",
+      "sha256": "34e4cc09853346e72a901efd92cd1a04df5d17f4ff2001fc6e7d2a854d43618a"
+    }
+  },
+  "reason": "Independent report rejects shortened digest values in full-SHA256 fields; no coverage result accepted.",
+  "source": "dc9014b2faa84ddfd4a500bc697ddc4e63cafc01",
+  "status": "rejected"
+}
