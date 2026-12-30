@@ -1,2 +1,3 @@
 com.integrallis.memory.spring.ai.session.MemorySessionAutoConfiguration
 com.integrallis.memory.spring.ai.session.MemorySessionCaptureAutoConfiguration
+com.integrallis.memory.spring.ai.session.LocalSessionSummarizerAutoConfiguration

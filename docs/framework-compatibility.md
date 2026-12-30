@@ -548,3 +548,41 @@ The 2026-11-10 outcome-persistence checks pass on all three LangChain4j lines: 1
 (14 skipped) on 1.6.0, 180 (3 skipped) on 1.17.2, and 216 (none skipped) on 1.23.0. The
 concurrent workload checks both one and two providers sharing sessions; it identifies the model
 call by its invoking thread, and checks successful outcomes from calls that actually returned.
+
+### Local session compaction (Spring AI 2.1)
+
+`memory-spring-ai-session` offers a lazy, in-process `CompactionSummarizer` that uses Spring AI's
+own `ChatModelSummarizer` prompt and failure behavior with a ModelJars runtime. Enable both
+`integrallis.memory.session.enabled=true` and
+`integrallis.memory.session.summarizer.enabled=true`, and set
+`integrallis.memory.session.summarizer.model=modeljars:GROUP:ARTIFACT:VERSION` to the selected
+marker coordinate. Add that marker artifact to the application runtime classpath; the coordinate
+selects a registered marker, it does not download a missing Maven dependency. No model is selected
+automatically yet: dialogue-faithfulness qualification
+is still tracked by #447. Catalog RAG qualification alone is not dialogue-summary qualification.
+
+The optional `integrallis.memory.session.summarizer.max-tokens` is 512 by default, accepts 1–4096,
+and limits generated tokens. It is not an input-context or heap bound. LocalChatModel's context
+configuration applies; long-context models may require an explicit
+`-Dmodels.purejava.maxContextLength` setting. Weights resolve on the first summary, never merely
+because the bean was created. Closing the application closes the owned runtime; there is no
+hosted fallback. A failed or blank completion leaves the active session view unchanged.
+
+An application-defined `CompactionSummarizer` takes precedence. Either session opt-out or
+`integrallis.memory.session.summarizer.enabled=false` disables this bean. Inject the summarizer
+where the application builds its `WindowCompactionStrategy`, for example with
+`WindowCompactionStrategy.builder().lastTurns(4).summarizer(summarizer).build()`.
+Auto-configuration supplies the bean; it does not change the application's compaction trigger.
+
+Generated summary messages carry `memory.summary.model` and `memory.summary.route`. When Spring
+AI appends a complete compaction batch to `MemorySessionRepository`, the corresponding compaction
+boundary retains these labels too, including after restart. Only matching synthetic summary events
+in that batch contribute labels; mixed producers do not become a single-model claim. These labels
+are descriptive metadata, not verified authorship, access grants, trust, or proof of faithfulness.
+
+A separate live adapter check runs with
+`./gradlew :memory-spring-ai-session:test --tests '*LocalSessionSummarizerLiveTest' -PsessionSummary.live=true`.
+It requires the pinned Qwen3 0.6B Q4_0 weights already cached, verifies their SHA-256, and exercises
+actual framework compaction with the public local summarizer. The ordinary suite skips this test.
+This synthetic fixture checks runtime wiring and producer metadata, not dialogue faithfulness or
+model selection.
