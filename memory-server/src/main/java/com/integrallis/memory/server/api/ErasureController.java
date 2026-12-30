@@ -236,15 +236,15 @@ public class ErasureController {
                 var epoch = begun.segmentEpoch();
                 var guardedSessions = guarded.getIfAvailable();
                 if (guardedSessions != null) {
-                  structuredErased[0] += guardedSessions.erase(scope, epoch);
+                  structuredErased[0] += guardedSessions.eraseRestored(scope, epoch);
                 }
                 var structuredSessions = structured.getIfAvailable();
                 if (structuredSessions != null) {
-                  structuredErased[0] += structuredSessions.erase(scope, epoch);
+                  structuredErased[0] += structuredSessions.eraseRestored(scope, epoch);
                 }
                 var cantorModel = cantor.getIfAvailable();
                 if (cantorModel != null) {
-                  receiptsErased[0] = cantorModel.erase(scope, epoch);
+                  receiptsErased[0] = cantorModel.eraseRestored(scope, epoch);
                 }
               });
     } catch (com.integrallis.memory.core.MemoryStore.DuplicateErasureRequestException duplicate) {

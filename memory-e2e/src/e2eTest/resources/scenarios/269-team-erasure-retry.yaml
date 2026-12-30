@@ -1,0 +1,77 @@
+name: team-erasure-retry-preserves-recreated-team
+source: "#388; team lifecycle and whole-partition erasure request identity"
+story: >-
+  Two agents share a project partition while retaining private notes. The operator erases the
+  project, recreates its membership, and adds a fresh charter. Repeating the old erasure request
+  must return its original certificate and leave the fresh charter and membership intact.
+# Synthetic functional fixture, not a ranking-quality benchmark.
+principals:
+  admin: {id: team-admin, type: service, tenants: [acme], partitions: [team-atlas, private-alpha], capabilities: ["membership:admin", "erasure"], authorities: [HUMAN]}
+  alpha: {id: alpha, type: agent, tenants: [acme], partitions: [team-atlas, private-alpha], authorities: [AGENT]}
+  beta: {id: beta, type: agent, tenants: [acme], partitions: [team-atlas, private-alpha], authorities: [AGENT]}
+server:
+  env:
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-team-erasure
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+  config:
+    embedder: gemma
+    facts: "false"
+    identity: credential
+steps:
+  - as: admin
+    request: {method: PUT, path: /api/v1/partitions/team-atlas/members, body: {namespace: acme, kind: SHARED, entries: {alpha: MEMBER, beta: MEMBER, team-admin: MEMBER}}}
+    expect: {status: 200}
+  - as: admin
+    request: {method: PUT, path: /api/v1/partitions/private-alpha/members, body: {namespace: acme, kind: SHARED, entries: {alpha: MEMBER, team-admin: MEMBER}}}
+    expect: {status: 200}
+  - as: alpha
+    remember: {scope: team-atlas, namespace: acme, authority: AGENT, text: "Orchidharbor team ledger from Alpha."}
+    expect: {status: 201}
+    save: {oldAlpha: data.id}
+  - as: alpha
+    remember: {scope: private-alpha, namespace: acme, authority: AGENT, text: "Orchidharbor private notes from Alpha."}
+    expect: {status: 201}
+    save: {privateAlpha: data.id}
+  - as: beta
+    remember: {scope: team-atlas, namespace: acme, authority: AGENT, text: "Orchidharbor team ledger from Beta."}
+    expect: {status: 201}
+    save: {oldBeta: data.id}
+  - as: beta
+    records: {scope: team-atlas, namespace: acme}
+    expect: {status: 200, contains: ["${oldAlpha}", "${oldBeta}"], excludes: ["${privateAlpha}"]}
+  - as: beta
+    records: {scope: private-alpha, namespace: acme}
+    expect: {status: 403}
+  - as: admin
+    request:
+      method: POST
+      path: /api/v1/admin/erasure
+      headers: {X-Erasure-Credential: e2e-team-erasure}
+      body: {tenantId: acme, subjectId: team-atlas, confirmSegment: acme/team-atlas, requestId: erase-team-once, issuedBy: untrusted-body, dryRun: false}
+    expect: {status: 200, fields: {data.recordsErased: 2}}
+    save: {erasedAt: data.erasedAt}
+  - as: alpha
+    records: {scope: team-atlas, namespace: acme}
+    expect: {status: 403}
+  - as: alpha
+    records: {scope: private-alpha, namespace: acme}
+    expect: {status: 200, contains: ["${privateAlpha}"]}
+  - as: admin
+    request: {method: PUT, path: /api/v1/partitions/team-atlas/members, body: {namespace: acme, kind: SHARED, entries: {alpha: MEMBER, beta: MEMBER, team-admin: MEMBER}}}
+    expect: {status: 200}
+  - as: beta
+    remember: {scope: team-atlas, namespace: acme, authority: AGENT, text: "Orchidharbor fresh team charter from Beta."}
+    expect: {status: 201}
+    save: {fresh: data.id}
+  - as: admin
+    request:
+      method: POST
+      path: /api/v1/admin/erasure
+      headers: {X-Erasure-Credential: e2e-team-erasure}
+      body: {tenantId: acme, subjectId: team-atlas, confirmSegment: acme/team-atlas, requestId: erase-team-once, issuedBy: untrusted-body, dryRun: false}
+    expect: {status: 200, fields: {data.recordsErased: 2, data.erasedAt: "${erasedAt}"}}
+  - as: alpha
+    records: {scope: team-atlas, namespace: acme}
+    expect: {status: 200, contains: ["${fresh}"], excludes: ["${oldAlpha}", "${oldBeta}"]}

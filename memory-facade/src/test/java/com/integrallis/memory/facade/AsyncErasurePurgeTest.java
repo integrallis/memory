@@ -1541,11 +1541,13 @@ class AsyncErasurePurgeTest {
           .isInstanceOf(IllegalStateException.class);
       clock.advance(Duration.ofSeconds(1));
       var retry = memory.erase(JORDAN_SELF, JORDAN, "E1");
-      var rolled =
+      // A retry resumes the original operation; it must not create a second ledger entry.
+      var matching =
           memory.erasurePurge().entries().stream()
-              .filter(entry -> !entry.erasedAt().equals(retry.erasedAt()))
-              .findFirst()
-              .orElseThrow();
+              .filter(entry -> entry.requestId().equals("E1"))
+              .toList();
+      assertThat(matching).containsExactly(retry);
+      var rolled = matching.getFirst();
       assertThat(rolled.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
       assertThat(rolled.recordsErased()).isEqualTo(retry.recordsErased()).isEqualTo(2);
       assertThat(rolled.complete()).isTrue();

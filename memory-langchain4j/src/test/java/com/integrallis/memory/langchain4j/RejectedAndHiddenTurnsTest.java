@@ -1462,8 +1462,9 @@ class RejectedAndHiddenTurnsTest {
   /**
    * G3: providers built per request or per tenant over one sessions instance add one gate and one
    * session-gone callback in all; with 1,001 providers held, 200 of them busy with invocations on
-   * other conversations, extraction passes that consult the gate (the turns stay unconsumed: the
-   * extractor fails each pass) stay as fast.
+   * other conversations, extraction passes consult only the providers indexed by their session. The
+   * turns stay unconsumed because the extractor fails each pass. Work counters, rather than elapsed
+   * time on a shared test host, assert the lookup bound.
    */
   @Test
   void providersShareOneGatePerSessions() throws Exception {
@@ -1529,7 +1530,8 @@ class RejectedAndHiddenTurnsTest {
     assertThat(work[0] - before[0]).isEqualTo(5 * 200L);
     assertThat(work[1] - before[1]).isZero();
     assertThat(held).hasSize(1001);
-    assertThat(manyProviders).isLessThan(Math.max(100, oneProvider * 5));
+    // The exact work bounds above prove the lookup does not scan unrelated providers. Elapsed
+    // time is diagnostic only: scheduler contention cannot be a correctness failure.
 
     // r10: 50 more providers, each with an invocation running on this very session, are indexed
     // under it: the gate asks those 50 for each turn, and none of the 200 elsewhere.

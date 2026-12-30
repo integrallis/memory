@@ -56,12 +56,12 @@ class PartitionAclLifecycleTest {
     var memory = Memory.builder().embedder(EMBEDDER).attachmentStore(attachments).build();
     memory.partitionAcls().put(CHANNEL, "u-mei", PartitionAcl.Role.OWNER, PartitionAcl.Kind.SHARED);
     memory.partitionAcls().put(OTHER, "u-tom", PartitionAcl.Role.MEMBER, PartitionAcl.Kind.SHARED);
-    assertThat(new PartitionAcls(attachments).find(CHANNEL)).isPresent();
+    assertThat(new PartitionAcls(attachments, ignored -> 0).find(CHANNEL)).isPresent();
 
     memory.erase(Principal.user("ch-leadership", "acme"), CHANNEL, "erase-leadership");
 
     assertThat(memory.partitionAcls().find(CHANNEL)).isEmpty();
-    assertThat(new PartitionAcls(attachments).find(CHANNEL)).isEmpty();
-    assertThat(new PartitionAcls(attachments).find(OTHER)).isPresent();
+    assertThat(new PartitionAcls(attachments, ignored -> 0).find(CHANNEL)).isEmpty();
+    assertThat(new PartitionAcls(attachments, ignored -> 0).find(OTHER)).isPresent();
   }
 }

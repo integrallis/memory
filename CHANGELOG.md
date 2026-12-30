@@ -4,6 +4,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Whole-partition erasure retries reuse the original request and epoch (#388). Completed retries
+  return the certificate without deleting fresh team records, sessions or membership. Interrupted
+  retries retain the original timestamp, issuer and deadline. Membership carries an erasure epoch,
+  so old grants are hidden at the write-ahead boundary and removed by restore cleanup; adding a
+  new member cannot revive old grants. Auxiliary server stores use their recorded erasure
+  watermarks when resuming. Authenticated HTTP and packaged-server tests cover team isolation,
+  erasure and recreation.
+
 - Qualify source-turn forgetting on artificial pairs of full LongMemEval-S histories, with a
   retained question beside each forget target, and recheck LoCoMo's native mapping (#278).
   The published record retains the strict raw-loss failure and separately applies the existing

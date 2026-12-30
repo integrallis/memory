@@ -2456,10 +2456,11 @@ public final class WorkingMemorySessions {
   }
 
   /**
-   * The restore guard (#317): deletes every session of {@code scope}'s segment, and every settled
-   * task record, stamped with an erasure epoch below {@code epoch}, which only a restored backup
-   * (or a crash between an erasure's write-ahead and its deletions) can hold. Decided by the stamp
-   * the store assigned, never by a clock.
+   * Erasure and restore cleanup (#317): deletes every session of {@code scope}'s segment, and every
+   * settled task record, stamped with an erasure epoch below {@code epoch}. The same boundary
+   * applies to initial deletion, an interrupted erasure and restored copies. Staged removals are
+   * counted and announced without journalling their content. Decided by the stamp the store
+   * assigned, never by a clock.
    *
    * @return the number of entries deleted
    */
@@ -2483,6 +2484,8 @@ public final class WorkingMemorySessions {
                           var stamped = decodeStamped(stored);
                           if (stamped.session() < epoch) {
                             if (remove(key)) {
+                              announceErasedStaged(
+                                  stamped.memory().scope(), stamped.memory().staged());
                               announceSessionGone(stamped.memory().scope());
                               return true;
                             }
@@ -2493,6 +2496,12 @@ public final class WorkingMemorySessions {
                           var kept = below(stamped, epoch);
                           if (kept != stamped) {
                             documents.put(key, encodeStamped(kept));
+                            var erasedStaged = new ArrayList<MemoryRecord>();
+                            for (int i = 0; i < stamped.staged().length; i++) {
+                              if (stamped.staged()[i] < epoch)
+                                erasedStaged.add(stamped.memory().staged().get(i));
+                            }
+                            announceErasedStaged(stamped.memory().scope(), erasedStaged);
                             return true;
                           }
                           return false;
@@ -2767,73 +2776,6 @@ public final class WorkingMemorySessions {
                     .value();
           }
           return removed;
-        });
-  }
-
-  /**
-   * Removes every session in {@code scope}'s segment, live or expired, for a segment erasure
-   * (#300): the turns, the staging area and any task state the session carries, and the records
-   * {@link #recordSettled} kept for the segment's settled sessions. Each session's staged memories
-   * are counted and announced as {@link Discard#ERASED}; none is journalled, since an erasure
-   * leaves only its own content-free line.
-   *
-   * <p>Runs inside {@link #exclusive} on the segment (reentrant, so a caller already holding it, as
-   * {@code Memory.erase} does, keeps one section), and removes each entry under its session's lock
-   * through the same path as every other write.
-   */
-  public Sweep erase(MemoryScope scope, Instant now) {
-    Objects.requireNonNull(now, "now");
-    var segment = scope.segment();
-    return exclusive(
-        segment,
-        () -> {
-          var sessionCount = 0;
-          var stagedCount = 0;
-          for (var key : documents.keysWithPrefix(segmentPrefix(segment))) {
-            int erased =
-                locked(
-                        List.of(key),
-                        true,
-                        () -> {
-                          // Read as stored, not as reads see it: the erasure's epoch has already
-                          // hidden the session, and its staged memories must still be announced.
-                          var memory =
-                              documents
-                                  .get(key)
-                                  .map(WorkingMemorySessions::decodeStamped)
-                                  .map(Stamped::memory)
-                                  .orElse(null);
-                          if (!remove(key)) {
-                            return -1;
-                          }
-                          if (memory != null) {
-                            discard(
-                                memory.scope(),
-                                Discard.ERASED,
-                                memory.staged(),
-                                "segment erased",
-                                now);
-                            return memory.staged().size();
-                          }
-                          return 0;
-                        })
-                    .orElseThrow()
-                    .value();
-            if (erased >= 0) {
-              sessionCount++;
-              stagedCount += erased;
-            }
-          }
-          // Attachments of sessions whose entry was already gone go with the segment too.
-          deleteAttachments(ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP, stored -> true);
-          deleteAttachments(
-              LEGACY_ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP, stored -> true);
-          var settledPrefix = SETTLED_KIND + SEP + segment.segmentKey() + SEP;
-          for (var key : documents.keysWithPrefix(settledPrefix)) {
-            var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
-            locked(List.of(sessionKey), true, () -> documents.delete(key));
-          }
-          return new Sweep(sessionCount, stagedCount);
         });
   }
 
@@ -3494,6 +3436,13 @@ public final class WorkingMemorySessions {
       }
     }
     return removed;
+  }
+
+  private void announceErasedStaged(MemoryScope session, List<MemoryRecord> records) {
+    if (records.isEmpty()) return;
+    stagedErased.addAndGet(records.size());
+    var announced = List.copyOf(records);
+    announce(() -> listener.stagedDiscarded(session, Discard.ERASED, announced));
   }
 
   private void announceSessionGone(MemoryScope session) {

@@ -11019,6 +11019,9 @@ public final class MemoryStore implements AutoCloseable {
     // write that raced the erasure and landed after the epoch rose included, survives: in this
     // store, in the sessions, the journal, the dreaming proposals and every deployment store alike.
     var begun = beginErasure(scope, requestId, at, issuedBy);
+    if (begun.purgeStatus() != com.integrallis.memory.api.erasure.PurgeStatus.BEGUN) {
+      return begun;
+    }
     var epoch = begun.segmentEpoch();
     long erased = deleteBelow(segment, epoch);
     synchronized (writeLock) {
@@ -11037,7 +11040,9 @@ public final class MemoryStore implements AutoCloseable {
     var redacted = java.util.OptionalInt.empty();
     var redactable = current == null || current.canRedact();
     if (current != null) {
-      current.record(excisionEntry(segment, requestId, at, issuedBy, erased, redactable));
+      current.record(
+          excisionEntry(
+              segment, requestId, begun.erasedAt(), begun.issuedBy(), erased, redactable));
     }
     // Hidden now; on disk until the purge pass (#317). Recorded durably before the certificate is
     // returned, so a crash cannot lose the obligation the certificate states.
@@ -11045,10 +11050,10 @@ public final class MemoryStore implements AutoCloseable {
         ErasureCertificate.pending(
             segment,
             requestId,
-            at,
+            begun.erasedAt(),
             erased,
             ErasureMethod.PHYSICAL_DELETE,
-            issuedBy,
+            begun.issuedBy(),
             redacted,
             begun.purgeDeadline(),
             epoch,
@@ -11308,9 +11313,9 @@ public final class MemoryStore implements AutoCloseable {
    * after this and before the deletions leaves the obligation recorded: on the next start the
    * restore guard deletes everything stamped below the new epoch and the purge removes its bytes.
    *
-   * <p>Idempotent for one erasure: called again with the same segment, request id and instant it
-   * returns the entry already recorded, so the facade can begin an erasure before the other stores
-   * it erases and this store's {@link #erase} still opens exactly one epoch.
+   * <p>Idempotent for one erasure: called again with the same segment and request id it returns the
+   * entry already recorded, so the facade can begin an erasure before the other stores it erases
+   * and this store's {@link #erase} still opens exactly one epoch.
    *
    * @throws DuplicateErasureRequestException if the tenant already used {@code requestId} for an
    *     erasure of another segment: request ids are unique within a tenant, so a status lookup by
@@ -11322,17 +11327,15 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(at, "at");
     var segment = scope.segment();
     synchronized (writeLock) {
-      for (var entry : erasureLedger.entries()) {
-        if (!entry.segment().tenantId().equals(segment.tenantId())
-            || !entry.requestId().equals(requestId)) {
-          continue;
-        }
+      var existing = erasureLedger.find(segment.tenantId(), requestId);
+      if (existing.isPresent()) {
+        var entry = existing.orElseThrow();
         if (!entry.segment().equals(segment) || entry.selection().isPresent()) {
           throw new DuplicateErasureRequestException(segment.tenantId(), requestId);
         }
-        if (entry.erasedAt().equals(at)) {
-          return entry;
-        }
+        // A crash may have persisted the write-ahead entry before advancing the store epoch.
+        raiseEpoch(segment.segmentKey(), entry.segmentEpoch());
+        return entry;
       }
       // The epoch is opened here, at the write-ahead step, before any deletion (#317): the BEGUN
       // entry is recorded first, then the epoch raised, both durably. A write that races the

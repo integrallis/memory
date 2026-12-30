@@ -171,8 +171,9 @@ public final class Memory implements AutoCloseable {
                 : new com.integrallis.memory.security.Attachments(attachmentStore));
     this.partitionAcls =
         attachmentStore == null
-            ? new com.integrallis.memory.security.PartitionAcls()
-            : new com.integrallis.memory.security.PartitionAcls(attachmentStore);
+            ? new com.integrallis.memory.security.PartitionAcls(null, engine::erasureEpoch)
+            : new com.integrallis.memory.security.PartitionAcls(
+                attachmentStore, engine::erasureEpoch);
     this.engineToken = secured.claimEngineToken();
     this.clock = builder.clock;
     this.pendingForgets =
@@ -260,6 +261,21 @@ public final class Memory implements AutoCloseable {
             builder.purgeMargin,
             builder.purgeBatch,
             builder.purgeScheduling);
+    erasurePurge.addRestoreGuard(
+        new ErasurePurge.RestoreGuard() {
+          @Override
+          public boolean supportsRecordErasure() {
+            return true;
+          }
+
+          @Override
+          public int eraseRestored(ErasureCertificate erasure) {
+            return erasure.selection().isEmpty()
+                    && partitionAcls.dropBelow(erasure.segment(), erasure.segmentEpoch())
+                ? 1
+                : 0;
+          }
+        });
     // Kept dreaming proposals are erased by epoch on the roll-forward path too (#317).
     erasurePurge.addRestoreGuard(
         new ErasurePurge.RestoreGuard() {
@@ -2155,9 +2171,9 @@ public final class Memory implements AutoCloseable {
    * indexes and lookups, the review queue and the journal (redacted, then one content-free {@code
    * EXCISED} line), as {@link MemoryStore#erase} documents; and here, the segment's working-memory
    * sessions, with their turns, staged memories, task state and the records of settled tasks
-   * ({@link WorkingMemorySessions#erase}, each staged memory counted and announced as {@code
-   * ERASED} and none journalled), and the dreaming proposals kept for the segment. A forget preview
-   * taken before the erasure is refused by its state hash.
+   * ({@link WorkingMemorySessions#eraseRestored}, each staged memory counted and announced as
+   * {@code ERASED} and none journalled), and the dreaming proposals kept for the segment. A forget
+   * preview taken before the erasure is refused by its state hash.
    *
    * <p>It runs with the segment's sessions excluded (#305): a promotion from one of them either
    * finishes before the erasure, which then removes what it wrote, or starts after it and finds no
@@ -2185,7 +2201,9 @@ public final class Memory implements AutoCloseable {
    * deployment's stores that live outside the facade (memory-server's structured and guarded
    * sessions, its model receipts), so that one erasure covers them under one write-ahead entry and
    * one lock order (#317). {@code alsoErase} is given the write-ahead certificate, whose {@code
-   * segmentEpoch} such a store records for the restore guard.
+   * segmentEpoch} such a store records for the restore guard. A retry of a completed request skips
+   * this callback. An interrupted request may run it again with its original certificate; the
+   * callback must be idempotent by epoch and retain anything written afterward.
    *
    * <p>Lock order: the purge lock, then the segment's session exclusion, then the store's write
    * lock. Calling this while holding the segment's exclusion would reverse it, so it is refused.
@@ -2218,15 +2236,19 @@ public final class Memory implements AutoCloseable {
                       // Write-ahead (#317): the new epoch and the pending ledger entry are durable
                       // before anything is deleted, so a crash from here on leaves the obligation.
                       var begun = engine.beginErasure(segment, requestId, now, who.id());
+                      if (begun.purgeStatus()
+                          != com.integrallis.memory.api.erasure.PurgeStatus.BEGUN) {
+                        return begun;
+                      }
                       alsoErase.accept(begun);
                       for (var step : erasureSteps) {
                         step.accept(begun);
                       }
                       // Erasing a segment removes its ACL with it (#459 S3, proposal section 6.2).
-                      partitionAcls.drop(segment);
+                      partitionAcls.dropBelow(segment, begun.segmentEpoch());
                       java.util.function.Supplier<ErasureCertificate> erasure =
                           () -> {
-                            sessions.erase(segment, now);
+                            sessions.eraseRestored(begun);
                             dreaming.discardBelow(segment, begun.segmentEpoch());
                             // BEGUN still: the tiers below run after this, and the erasure
                             // is complete only once they have (#317).

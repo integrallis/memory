@@ -137,4 +137,11 @@
             <Bug pattern="EI_EXPOSE_REP2"/>
         </Or>
     </Match>
+    <Match>
+        <!-- Partition ACLs write through the deployment's shared attachment store; copying this
+             collaborator would detach membership updates from persistence and erasure cleanup. -->
+        <Class name="com.integrallis.memory.security.PartitionAcls"/>
+        <Method name="&lt;init&gt;"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
 </FindBugsFilter>
