@@ -123,7 +123,11 @@ public final class GitLogSeeder {
   private static String gitOutput(List<String> args) {
     final Process process;
     try {
-      process = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+      var builder = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.DISCARD);
+      // A hook inherits GIT_DIR/GIT_WORK_TREE, which override -C and can select a different repo.
+      // The import names its own root and needs no ambient Git configuration or routing.
+      builder.environment().keySet().removeIf(key -> key.startsWith("GIT_"));
+      process = builder.start();
     } catch (IOException e) {
       throw new IllegalStateException("cannot start git log", e);
     }

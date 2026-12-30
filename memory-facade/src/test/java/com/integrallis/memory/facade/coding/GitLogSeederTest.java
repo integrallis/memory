@@ -167,6 +167,46 @@ class GitLogSeederTest {
     }
   }
 
+  @Test
+  void inheritedGitDirectoryCannotRedirectTheRequestedRepository() throws Exception {
+    var requested = repository();
+    commit(requested, "requested repository history");
+    var foreign = Files.createDirectory(root.resolve("foreign"));
+    git(foreign, "init", "--quiet");
+    commit(foreign, "foreign repository history");
+    var output = root.resolve("child.log");
+    var command =
+        new ProcessBuilder(
+            Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+            "-cp",
+            System.getProperty("java.class.path"),
+            EnvironmentProbe.class.getName(),
+            requested.toString());
+    command.environment().put("GIT_DIR", foreign.resolve(".git").toString());
+    command.environment().put("GIT_WORK_TREE", foreign.toString());
+    var child = command.redirectErrorStream(true).redirectOutput(output.toFile()).start();
+    try {
+      assertThat(child.waitFor(30, TimeUnit.SECONDS)).isTrue();
+      assertThat(child.exitValue()).as(Files.readString(output)).isZero();
+      assertThat(Files.readString(output))
+          .contains("requested repository history")
+          .doesNotContain("foreign repository history");
+    } finally {
+      if (child.isAlive()) child.destroyForcibly();
+    }
+  }
+
+  /** Executes the real public importer in a JVM with an inherited Git-hook environment. */
+  public static final class EnvironmentProbe {
+    public static void main(String[] args) {
+      try (var memory = memory()) {
+        for (var decision : GitLogSeeder.seed(memory, WHO, SCOPE, Path.of(args[0]), 1)) {
+          System.out.println(decision.candidate().content());
+        }
+      }
+    }
+  }
+
   private Path repository() throws Exception {
     var repo = Files.createDirectory(root.resolve("repo"));
     git(repo, "init", "--quiet");
