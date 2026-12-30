@@ -78,6 +78,7 @@ def run(args):
     hostile = [r for r in inputs if r[2] == 'hostile']
     p.require(not args.work.exists() and not args.out.exists(), 'use new work and output directories')
     p.require(shutil.disk_usage(args.work.parent).free >= 20 * 1024**3, 'need 20 GiB free')
+    runtime_metadata = runtime(args)
     args.work.mkdir(mode=0o700); args.out.mkdir(mode=0o700)
     credentials = args.work / 'principals.json'
     tokens = p.actors(credentials)
@@ -87,7 +88,7 @@ def run(args):
     receipt = {'kind': 'synthetic-preflight' if args.preflight else 'published-quota-conformance',
                'sourceCommit': args.source_commit, 'instrumentSha256': p.file_hash(__file__),
                'sharedInstrumentSha256': p.file_hash(p.__file__), 'protocolSha256': p.file_hash(protocol),
-               'bootJarSha256': p.file_hash(args.boot_jar), 'runtime': runtime(args), 'fixtureSha256': pins,
+               'bootJarSha256': p.file_hash(args.boot_jar), 'runtime': runtime_metadata, 'fixtureSha256': pins,
                'quota': quota, 'k': 5, 'startedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     p.dump(args.out / 'receipt.json', receipt)
     p.dump(args.out / 'inputs.json', [{'sourceId': sid, 'textSha256': p.digest(text.encode()), 'actor': actor}
@@ -123,7 +124,9 @@ def run(args):
                 name = mode + '-' + arm
                 target = args.work / name
                 shutil.copytree(seed, target)
-                p.require(p.tree_manifest(target) == manifest, 'restored bytes differ')
+                copied = p.tree_manifest(target)
+                p.dump(args.out / (name + '-restored-files.json'), copied)
+                p.require(copied == manifest, 'restored bytes differ')
                 print('starting ' + name, flush=True)
                 admitted = p.AdmissionMap()
                 with Server(args, target, mode, credentials, tokens, deadline, limit) as server:
