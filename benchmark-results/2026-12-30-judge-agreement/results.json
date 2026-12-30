@@ -1,0 +1,884 @@
+{
+  "inputSha256": {
+    "benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r1-cpx62/results_LongMemEval-S_20261101_104913.json": "402ad2dd0c5555b0792ec95f8985458b4de699c3590366cb1d18924dc67d332f",
+    "benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r2-cpx62/results_LongMemEval-S_20261101_140852.json": "ee38d3b501580ca3f795158fb06e72ce068210beaf0238acf5506de7da5ecc8a",
+    "benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r3-cpx62/results_LongMemEval-S_20261101_173336.json": "3949573f2b901e0ec6d6422941b1e912855d606540b90bccd2d6c51ed7b6c3bd",
+    "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-4o-2024-08-06_judged_lme-s-judged-r1.jsonl": "49dd6c16d645adcc2a77487c2371a4f8063dfa270a1c78fdf8f3ed40340d1584",
+    "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-4o-2024-08-06_judged_lme-s-judged-r2.jsonl": "f8d33b0b8704dc895e739db0d8ddfea0d52bc59241f3239509e13b991683a9b5",
+    "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-4o-2024-08-06_judged_lme-s-judged-r3.jsonl": "c285eef2e716942950fb9005236ca427ddcbd87ae6a236fb0ad2cb1043b61830",
+    "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-5-2025-08-07_judged_lme-s-judged-r1.jsonl": "f3273aa2da2f2a43c19bd8930f3ef565fb03ad0a5dc5fe0b9a05683290ae2643",
+    "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-5-2025-08-07_judged_lme-s-judged-r2.jsonl": "6bf2db0dda9f4468d9f36e012e52e512929298268267dc8786ec98043178f31b",
+    "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-5-2025-08-07_judged_lme-s-judged-r3.jsonl": "ee4bc61719d70c9e0db1a7a095e19df539308a20080a51469c67a4bb1b9e05dc",
+    "memory-bench/harness/vendor_judge.py": "c132ac63038642d0d6c966d2ee45b4e35ba496cba2f644b9fe471cde02bbd565",
+    "memory-bench/harness/vendor_judge_prompts.json": "d5f0da8296fef9b9ed93f864d2b9100705426e8b14821d7fe1bac1b355fd600e"
+  },
+  "kind": "retrospective-verdict-agreement",
+  "limitations": [
+    "Official labels are another model, not human truth.",
+    "GPT-5 changes both model and prompt versus the baseline.",
+    "Repeated answers share the same 500 questions; pooled rows are not independent.",
+    "These deltas apply to the retained Memory answers, not arbitrary vendor tables.",
+    "LoCoMo has not been re-judged by this audit."
+  ],
+  "models": {
+    "gpt-4o-2024-08-06": {
+      "comparison": "prompt change",
+      "pooled": {
+        "abstention-overlapping": {
+          "agreement": 0.866666666667,
+          "counts": {
+            "bothNo": 19,
+            "bothYes": 59,
+            "officialNoVendorYes": 5,
+            "officialYesVendorNo": 7
+          },
+          "deltaPoints": -2.222222222222,
+          "n": 90,
+          "officialYesRate": 0.733333333333,
+          "vendorYesRate": 0.711111111111
+        },
+        "knowledge-update": {
+          "agreement": 0.970085470085,
+          "counts": {
+            "bothNo": 50,
+            "bothYes": 177,
+            "officialNoVendorYes": 4,
+            "officialYesVendorNo": 3
+          },
+          "deltaPoints": 0.42735042735,
+          "n": 234,
+          "officialYesRate": 0.769230769231,
+          "vendorYesRate": 0.773504273504
+        },
+        "multi-session": {
+          "agreement": 0.972431077694,
+          "counts": {
+            "bothNo": 182,
+            "bothYes": 206,
+            "officialNoVendorYes": 7,
+            "officialYesVendorNo": 4
+          },
+          "deltaPoints": 0.751879699248,
+          "n": 399,
+          "officialYesRate": 0.526315789474,
+          "vendorYesRate": 0.533834586466
+        },
+        "overall": {
+          "agreement": 0.948666666667,
+          "counts": {
+            "bothNo": 415,
+            "bothYes": 1008,
+            "officialNoVendorYes": 64,
+            "officialYesVendorNo": 13
+          },
+          "deltaPoints": 3.4,
+          "n": 1500,
+          "officialYesRate": 0.680666666667,
+          "vendorYesRate": 0.714666666667
+        },
+        "single-session-assistant": {
+          "agreement": 0.970238095238,
+          "counts": {
+            "bothNo": 23,
+            "bothYes": 140,
+            "officialNoVendorYes": 3,
+            "officialYesVendorNo": 2
+          },
+          "deltaPoints": 0.595238095238,
+          "n": 168,
+          "officialYesRate": 0.845238095238,
+          "vendorYesRate": 0.85119047619
+        },
+        "single-session-preference": {
+          "agreement": 0.622222222222,
+          "counts": {
+            "bothNo": 21,
+            "bothYes": 35,
+            "officialNoVendorYes": 34,
+            "officialYesVendorNo": 0
+          },
+          "deltaPoints": 37.777777777778,
+          "n": 90,
+          "officialYesRate": 0.388888888889,
+          "vendorYesRate": 0.766666666667
+        },
+        "single-session-user": {
+          "agreement": 0.990476190476,
+          "counts": {
+            "bothNo": 10,
+            "bothYes": 198,
+            "officialNoVendorYes": 1,
+            "officialYesVendorNo": 1
+          },
+          "deltaPoints": 0.0,
+          "n": 210,
+          "officialYesRate": 0.947619047619,
+          "vendorYesRate": 0.947619047619
+        },
+        "temporal-reasoning": {
+          "agreement": 0.954887218045,
+          "counts": {
+            "bothNo": 129,
+            "bothYes": 252,
+            "officialNoVendorYes": 15,
+            "officialYesVendorNo": 3
+          },
+          "deltaPoints": 3.007518796992,
+          "n": 399,
+          "officialYesRate": 0.639097744361,
+          "vendorYesRate": 0.669172932331
+        }
+      },
+      "replicates": {
+        "r1": {
+          "abstention-overlapping": {
+            "agreement": 0.866666666667,
+            "counts": {
+              "bothNo": 6,
+              "bothYes": 20,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 3
+            },
+            "deltaPoints": -6.666666666667,
+            "n": 30,
+            "officialYesRate": 0.766666666667,
+            "vendorYesRate": 0.7
+          },
+          "knowledge-update": {
+            "agreement": 0.961538461538,
+            "counts": {
+              "bothNo": 16,
+              "bothYes": 59,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 2
+            },
+            "deltaPoints": -1.282051282051,
+            "n": 78,
+            "officialYesRate": 0.782051282051,
+            "vendorYesRate": 0.769230769231
+          },
+          "multi-session": {
+            "agreement": 0.96992481203,
+            "counts": {
+              "bothNo": 61,
+              "bothYes": 68,
+              "officialNoVendorYes": 3,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 1.503759398496,
+            "n": 133,
+            "officialYesRate": 0.518796992481,
+            "vendorYesRate": 0.533834586466
+          },
+          "overall": {
+            "agreement": 0.948,
+            "counts": {
+              "bothNo": 138,
+              "bothYes": 336,
+              "officialNoVendorYes": 20,
+              "officialYesVendorNo": 6
+            },
+            "deltaPoints": 2.8,
+            "n": 500,
+            "officialYesRate": 0.684,
+            "vendorYesRate": 0.712
+          },
+          "single-session-assistant": {
+            "agreement": 0.982142857143,
+            "counts": {
+              "bothNo": 9,
+              "bothYes": 46,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": -1.785714285714,
+            "n": 56,
+            "officialYesRate": 0.839285714286,
+            "vendorYesRate": 0.821428571429
+          },
+          "single-session-preference": {
+            "agreement": 0.6,
+            "counts": {
+              "bothNo": 5,
+              "bothYes": 13,
+              "officialNoVendorYes": 12,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 40.0,
+            "n": 30,
+            "officialYesRate": 0.433333333333,
+            "vendorYesRate": 0.833333333333
+          },
+          "single-session-user": {
+            "agreement": 0.985714285714,
+            "counts": {
+              "bothNo": 3,
+              "bothYes": 66,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": -1.428571428571,
+            "n": 70,
+            "officialYesRate": 0.957142857143,
+            "vendorYesRate": 0.942857142857
+          },
+          "temporal-reasoning": {
+            "agreement": 0.962406015038,
+            "counts": {
+              "bothNo": 44,
+              "bothYes": 84,
+              "officialNoVendorYes": 4,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 2.255639097744,
+            "n": 133,
+            "officialYesRate": 0.639097744361,
+            "vendorYesRate": 0.661654135338
+          }
+        },
+        "r2": {
+          "abstention-overlapping": {
+            "agreement": 0.9,
+            "counts": {
+              "bothNo": 7,
+              "bothYes": 20,
+              "officialNoVendorYes": 2,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 3.333333333333,
+            "n": 30,
+            "officialYesRate": 0.7,
+            "vendorYesRate": 0.733333333333
+          },
+          "knowledge-update": {
+            "agreement": 0.974358974359,
+            "counts": {
+              "bothNo": 19,
+              "bothYes": 57,
+              "officialNoVendorYes": 2,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 2.564102564103,
+            "n": 78,
+            "officialYesRate": 0.730769230769,
+            "vendorYesRate": 0.75641025641
+          },
+          "multi-session": {
+            "agreement": 0.984962406015,
+            "counts": {
+              "bothNo": 58,
+              "bothYes": 73,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 0.0,
+            "n": 133,
+            "officialYesRate": 0.556390977444,
+            "vendorYesRate": 0.556390977444
+          },
+          "overall": {
+            "agreement": 0.956,
+            "counts": {
+              "bothNo": 142,
+              "bothYes": 336,
+              "officialNoVendorYes": 20,
+              "officialYesVendorNo": 2
+            },
+            "deltaPoints": 3.6,
+            "n": 500,
+            "officialYesRate": 0.676,
+            "vendorYesRate": 0.712
+          },
+          "single-session-assistant": {
+            "agreement": 0.964285714286,
+            "counts": {
+              "bothNo": 7,
+              "bothYes": 47,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 0.0,
+            "n": 56,
+            "officialYesRate": 0.857142857143,
+            "vendorYesRate": 0.857142857143
+          },
+          "single-session-preference": {
+            "agreement": 0.633333333333,
+            "counts": {
+              "bothNo": 8,
+              "bothYes": 11,
+              "officialNoVendorYes": 11,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 36.666666666667,
+            "n": 30,
+            "officialYesRate": 0.366666666667,
+            "vendorYesRate": 0.733333333333
+          },
+          "single-session-user": {
+            "agreement": 0.985714285714,
+            "counts": {
+              "bothNo": 5,
+              "bothYes": 64,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 1.428571428571,
+            "n": 70,
+            "officialYesRate": 0.914285714286,
+            "vendorYesRate": 0.928571428571
+          },
+          "temporal-reasoning": {
+            "agreement": 0.96992481203,
+            "counts": {
+              "bothNo": 45,
+              "bothYes": 84,
+              "officialNoVendorYes": 4,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 3.007518796992,
+            "n": 133,
+            "officialYesRate": 0.631578947368,
+            "vendorYesRate": 0.661654135338
+          }
+        },
+        "r3": {
+          "abstention-overlapping": {
+            "agreement": 0.833333333333,
+            "counts": {
+              "bothNo": 6,
+              "bothYes": 19,
+              "officialNoVendorYes": 2,
+              "officialYesVendorNo": 3
+            },
+            "deltaPoints": -3.333333333333,
+            "n": 30,
+            "officialYesRate": 0.733333333333,
+            "vendorYesRate": 0.7
+          },
+          "knowledge-update": {
+            "agreement": 0.974358974359,
+            "counts": {
+              "bothNo": 15,
+              "bothYes": 61,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 0.0,
+            "n": 78,
+            "officialYesRate": 0.794871794872,
+            "vendorYesRate": 0.794871794872
+          },
+          "multi-session": {
+            "agreement": 0.962406015038,
+            "counts": {
+              "bothNo": 63,
+              "bothYes": 65,
+              "officialNoVendorYes": 3,
+              "officialYesVendorNo": 2
+            },
+            "deltaPoints": 0.751879699248,
+            "n": 133,
+            "officialYesRate": 0.503759398496,
+            "vendorYesRate": 0.511278195489
+          },
+          "overall": {
+            "agreement": 0.942,
+            "counts": {
+              "bothNo": 135,
+              "bothYes": 336,
+              "officialNoVendorYes": 24,
+              "officialYesVendorNo": 5
+            },
+            "deltaPoints": 3.8,
+            "n": 500,
+            "officialYesRate": 0.682,
+            "vendorYesRate": 0.72
+          },
+          "single-session-assistant": {
+            "agreement": 0.964285714286,
+            "counts": {
+              "bothNo": 7,
+              "bothYes": 47,
+              "officialNoVendorYes": 2,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 3.571428571429,
+            "n": 56,
+            "officialYesRate": 0.839285714286,
+            "vendorYesRate": 0.875
+          },
+          "single-session-preference": {
+            "agreement": 0.633333333333,
+            "counts": {
+              "bothNo": 8,
+              "bothYes": 11,
+              "officialNoVendorYes": 11,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 36.666666666667,
+            "n": 30,
+            "officialYesRate": 0.366666666667,
+            "vendorYesRate": 0.733333333333
+          },
+          "single-session-user": {
+            "agreement": 1.0,
+            "counts": {
+              "bothNo": 2,
+              "bothYes": 68,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 0.0,
+            "n": 70,
+            "officialYesRate": 0.971428571429,
+            "vendorYesRate": 0.971428571429
+          },
+          "temporal-reasoning": {
+            "agreement": 0.932330827068,
+            "counts": {
+              "bothNo": 40,
+              "bothYes": 84,
+              "officialNoVendorYes": 7,
+              "officialYesVendorNo": 2
+            },
+            "deltaPoints": 3.759398496241,
+            "n": 133,
+            "officialYesRate": 0.646616541353,
+            "vendorYesRate": 0.684210526316
+          }
+        }
+      }
+    },
+    "gpt-5-2025-08-07": {
+      "comparison": "model and prompt change",
+      "pooled": {
+        "abstention-overlapping": {
+          "agreement": 0.888888888889,
+          "counts": {
+            "bothNo": 22,
+            "bothYes": 58,
+            "officialNoVendorYes": 2,
+            "officialYesVendorNo": 8
+          },
+          "deltaPoints": -6.666666666667,
+          "n": 90,
+          "officialYesRate": 0.733333333333,
+          "vendorYesRate": 0.666666666667
+        },
+        "knowledge-update": {
+          "agreement": 0.961538461538,
+          "counts": {
+            "bothNo": 51,
+            "bothYes": 174,
+            "officialNoVendorYes": 3,
+            "officialYesVendorNo": 6
+          },
+          "deltaPoints": -1.282051282051,
+          "n": 234,
+          "officialYesRate": 0.769230769231,
+          "vendorYesRate": 0.75641025641
+        },
+        "multi-session": {
+          "agreement": 0.987468671679,
+          "counts": {
+            "bothNo": 186,
+            "bothYes": 208,
+            "officialNoVendorYes": 3,
+            "officialYesVendorNo": 2
+          },
+          "deltaPoints": 0.250626566416,
+          "n": 399,
+          "officialYesRate": 0.526315789474,
+          "vendorYesRate": 0.528822055138
+        },
+        "overall": {
+          "agreement": 0.967333333333,
+          "counts": {
+            "bothNo": 451,
+            "bothYes": 1000,
+            "officialNoVendorYes": 28,
+            "officialYesVendorNo": 21
+          },
+          "deltaPoints": 0.466666666667,
+          "n": 1500,
+          "officialYesRate": 0.680666666667,
+          "vendorYesRate": 0.685333333333
+        },
+        "single-session-assistant": {
+          "agreement": 1.0,
+          "counts": {
+            "bothNo": 26,
+            "bothYes": 142,
+            "officialNoVendorYes": 0,
+            "officialYesVendorNo": 0
+          },
+          "deltaPoints": 0.0,
+          "n": 168,
+          "officialYesRate": 0.845238095238,
+          "vendorYesRate": 0.845238095238
+        },
+        "single-session-preference": {
+          "agreement": 0.833333333333,
+          "counts": {
+            "bothNo": 41,
+            "bothYes": 34,
+            "officialNoVendorYes": 14,
+            "officialYesVendorNo": 1
+          },
+          "deltaPoints": 14.444444444444,
+          "n": 90,
+          "officialYesRate": 0.388888888889,
+          "vendorYesRate": 0.533333333333
+        },
+        "single-session-user": {
+          "agreement": 0.97619047619,
+          "counts": {
+            "bothNo": 10,
+            "bothYes": 195,
+            "officialNoVendorYes": 1,
+            "officialYesVendorNo": 4
+          },
+          "deltaPoints": -1.428571428571,
+          "n": 210,
+          "officialYesRate": 0.947619047619,
+          "vendorYesRate": 0.933333333333
+        },
+        "temporal-reasoning": {
+          "agreement": 0.962406015038,
+          "counts": {
+            "bothNo": 137,
+            "bothYes": 247,
+            "officialNoVendorYes": 7,
+            "officialYesVendorNo": 8
+          },
+          "deltaPoints": -0.250626566416,
+          "n": 399,
+          "officialYesRate": 0.639097744361,
+          "vendorYesRate": 0.636591478697
+        }
+      },
+      "replicates": {
+        "r1": {
+          "abstention-overlapping": {
+            "agreement": 0.833333333333,
+            "counts": {
+              "bothNo": 7,
+              "bothYes": 18,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 5
+            },
+            "deltaPoints": -16.666666666667,
+            "n": 30,
+            "officialYesRate": 0.766666666667,
+            "vendorYesRate": 0.6
+          },
+          "knowledge-update": {
+            "agreement": 0.961538461538,
+            "counts": {
+              "bothNo": 17,
+              "bothYes": 58,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 3
+            },
+            "deltaPoints": -3.846153846154,
+            "n": 78,
+            "officialYesRate": 0.782051282051,
+            "vendorYesRate": 0.74358974359
+          },
+          "multi-session": {
+            "agreement": 0.984962406015,
+            "counts": {
+              "bothNo": 63,
+              "bothYes": 68,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 0.0,
+            "n": 133,
+            "officialYesRate": 0.518796992481,
+            "vendorYesRate": 0.518796992481
+          },
+          "overall": {
+            "agreement": 0.97,
+            "counts": {
+              "bothNo": 152,
+              "bothYes": 333,
+              "officialNoVendorYes": 6,
+              "officialYesVendorNo": 9
+            },
+            "deltaPoints": -0.6,
+            "n": 500,
+            "officialYesRate": 0.684,
+            "vendorYesRate": 0.678
+          },
+          "single-session-assistant": {
+            "agreement": 1.0,
+            "counts": {
+              "bothNo": 9,
+              "bothYes": 47,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 0.0,
+            "n": 56,
+            "officialYesRate": 0.839285714286,
+            "vendorYesRate": 0.839285714286
+          },
+          "single-session-preference": {
+            "agreement": 0.9,
+            "counts": {
+              "bothNo": 15,
+              "bothYes": 12,
+              "officialNoVendorYes": 2,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 3.333333333333,
+            "n": 30,
+            "officialYesRate": 0.433333333333,
+            "vendorYesRate": 0.466666666667
+          },
+          "single-session-user": {
+            "agreement": 0.985714285714,
+            "counts": {
+              "bothNo": 3,
+              "bothYes": 66,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": -1.428571428571,
+            "n": 70,
+            "officialYesRate": 0.957142857143,
+            "vendorYesRate": 0.942857142857
+          },
+          "temporal-reasoning": {
+            "agreement": 0.954887218045,
+            "counts": {
+              "bothNo": 45,
+              "bothYes": 82,
+              "officialNoVendorYes": 3,
+              "officialYesVendorNo": 3
+            },
+            "deltaPoints": 0.0,
+            "n": 133,
+            "officialYesRate": 0.639097744361,
+            "vendorYesRate": 0.639097744361
+          }
+        },
+        "r2": {
+          "abstention-overlapping": {
+            "agreement": 0.933333333333,
+            "counts": {
+              "bothNo": 8,
+              "bothYes": 20,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 0.0,
+            "n": 30,
+            "officialYesRate": 0.7,
+            "vendorYesRate": 0.7
+          },
+          "knowledge-update": {
+            "agreement": 0.961538461538,
+            "counts": {
+              "bothNo": 19,
+              "bothYes": 56,
+              "officialNoVendorYes": 2,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 1.282051282051,
+            "n": 78,
+            "officialYesRate": 0.730769230769,
+            "vendorYesRate": 0.74358974359
+          },
+          "multi-session": {
+            "agreement": 1.0,
+            "counts": {
+              "bothNo": 59,
+              "bothYes": 74,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 0.0,
+            "n": 133,
+            "officialYesRate": 0.556390977444,
+            "vendorYesRate": 0.556390977444
+          },
+          "overall": {
+            "agreement": 0.968,
+            "counts": {
+              "bothNo": 151,
+              "bothYes": 333,
+              "officialNoVendorYes": 11,
+              "officialYesVendorNo": 5
+            },
+            "deltaPoints": 1.2,
+            "n": 500,
+            "officialYesRate": 0.676,
+            "vendorYesRate": 0.688
+          },
+          "single-session-assistant": {
+            "agreement": 1.0,
+            "counts": {
+              "bothNo": 8,
+              "bothYes": 48,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 0.0,
+            "n": 56,
+            "officialYesRate": 0.857142857143,
+            "vendorYesRate": 0.857142857143
+          },
+          "single-session-preference": {
+            "agreement": 0.8,
+            "counts": {
+              "bothNo": 13,
+              "bothYes": 11,
+              "officialNoVendorYes": 6,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 20.0,
+            "n": 30,
+            "officialYesRate": 0.366666666667,
+            "vendorYesRate": 0.566666666667
+          },
+          "single-session-user": {
+            "agreement": 0.957142857143,
+            "counts": {
+              "bothNo": 5,
+              "bothYes": 62,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 2
+            },
+            "deltaPoints": -1.428571428571,
+            "n": 70,
+            "officialYesRate": 0.914285714286,
+            "vendorYesRate": 0.9
+          },
+          "temporal-reasoning": {
+            "agreement": 0.96992481203,
+            "counts": {
+              "bothNo": 47,
+              "bothYes": 82,
+              "officialNoVendorYes": 2,
+              "officialYesVendorNo": 2
+            },
+            "deltaPoints": 0.0,
+            "n": 133,
+            "officialYesRate": 0.631578947368,
+            "vendorYesRate": 0.631578947368
+          }
+        },
+        "r3": {
+          "abstention-overlapping": {
+            "agreement": 0.9,
+            "counts": {
+              "bothNo": 7,
+              "bothYes": 20,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 2
+            },
+            "deltaPoints": -3.333333333333,
+            "n": 30,
+            "officialYesRate": 0.733333333333,
+            "vendorYesRate": 0.7
+          },
+          "knowledge-update": {
+            "agreement": 0.961538461538,
+            "counts": {
+              "bothNo": 15,
+              "bothYes": 60,
+              "officialNoVendorYes": 1,
+              "officialYesVendorNo": 2
+            },
+            "deltaPoints": -1.282051282051,
+            "n": 78,
+            "officialYesRate": 0.794871794872,
+            "vendorYesRate": 0.782051282051
+          },
+          "multi-session": {
+            "agreement": 0.977443609023,
+            "counts": {
+              "bothNo": 64,
+              "bothYes": 66,
+              "officialNoVendorYes": 2,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": 0.751879699248,
+            "n": 133,
+            "officialYesRate": 0.503759398496,
+            "vendorYesRate": 0.511278195489
+          },
+          "overall": {
+            "agreement": 0.964,
+            "counts": {
+              "bothNo": 148,
+              "bothYes": 334,
+              "officialNoVendorYes": 11,
+              "officialYesVendorNo": 7
+            },
+            "deltaPoints": 0.8,
+            "n": 500,
+            "officialYesRate": 0.682,
+            "vendorYesRate": 0.69
+          },
+          "single-session-assistant": {
+            "agreement": 1.0,
+            "counts": {
+              "bothNo": 9,
+              "bothYes": 47,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 0.0,
+            "n": 56,
+            "officialYesRate": 0.839285714286,
+            "vendorYesRate": 0.839285714286
+          },
+          "single-session-preference": {
+            "agreement": 0.8,
+            "counts": {
+              "bothNo": 13,
+              "bothYes": 11,
+              "officialNoVendorYes": 6,
+              "officialYesVendorNo": 0
+            },
+            "deltaPoints": 20.0,
+            "n": 30,
+            "officialYesRate": 0.366666666667,
+            "vendorYesRate": 0.566666666667
+          },
+          "single-session-user": {
+            "agreement": 0.985714285714,
+            "counts": {
+              "bothNo": 2,
+              "bothYes": 67,
+              "officialNoVendorYes": 0,
+              "officialYesVendorNo": 1
+            },
+            "deltaPoints": -1.428571428571,
+            "n": 70,
+            "officialYesRate": 0.971428571429,
+            "vendorYesRate": 0.957142857143
+          },
+          "temporal-reasoning": {
+            "agreement": 0.962406015038,
+            "counts": {
+              "bothNo": 45,
+              "bothYes": 83,
+              "officialNoVendorYes": 2,
+              "officialYesVendorNo": 3
+            },
+            "deltaPoints": -0.751879699248,
+            "n": 133,
+            "officialYesRate": 0.646616541353,
+            "vendorYesRate": 0.639097744361
+          }
+        }
+      }
+    }
+  },
+  "originalJudge": "gpt-4o-2024-08-06"
+}
