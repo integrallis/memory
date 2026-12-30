@@ -57,6 +57,7 @@ def main():
     meta = {'source': source, 'protocol_sha256': digest(HERE / 'PROTOCOL.md'),
             'started_utc': datetime.now(timezone.utc).isoformat(), 'platform': platform.platform(),
             'amendment_sha256': digest(HERE / 'AMENDMENT-idle-preflight.md'),
+            'ci_host_amendment_sha256': digest(HERE / 'AMENDMENT-ci-host.md'),
             'host_state': 'idle-host preflight required; component comparison only',
             'hardware': {k: subprocess.check_output(['sysctl', '-n', k], text=True).strip()
                          for k in ['machdep.cpu.brand_string', 'hw.memsize', 'hw.logicalcpu', 'hw.physicalcpu']},
@@ -68,7 +69,7 @@ def main():
             subprocess.run(args, cwd=cwd, stdout=log, stderr=subprocess.STDOUT, check=True)
 
     run('build.log', ['./gradlew', '-I', str(HERE / 'benchlibs.init.gradle'), 'claimBenchLibs',
-                      '-PclaimBench.out=' + str(libs), '-PreleasedArtifactsOnly=true', '--max-workers=2'])
+                      '-PclaimBench.out=' + str(libs), '-PreleasedArtifactsOnly=true', '--max-workers=2', '--no-daemon'])
     jars = sorted(libs.glob('*.jar'))
     cp = os.pathsep.join(map(str, jars))
     sources = sorted((HERE / 'harness').rglob('*.java'))
