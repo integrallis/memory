@@ -346,9 +346,16 @@ with exact source references into plain transcripts. The latter removes those ra
 failed turns, and their author/trust entries; unrelated turns and later session incarnations stay.
 Consolidation tiers discard their cached state and rebuild from surviving records. A summary
 already in flight cannot write back erased content, and later summaries cannot reuse erased IDs.
+Compaction records the exact session incarnation and every source turn supplied to a rolling
+summary, including sources inherited from an earlier summary. A summary that includes a selected
+turn is removed as a whole; its other original records and unselected transcript turns remain.
+The source proof is engine-owned and bound to the summary text. An arbitrary replacement summary
+cannot reuse it. Backup restoration hides a covered summary immediately and queues its bytes for
+purge, including repeated restores after a certificate previously reached `PURGED`.
+
 An unrelated original sharing a selected source turn still prevents erasure: deleting that raw
 turn would remove its evidence. A request also refuses before mutation when source identity or
-authorship is missing or ambiguous, the partition has opaque session summaries, custom session
+authorship is missing or ambiguous, the partition has summaries without complete source coverage, custom session
 data, staging or task/upload state, or a deployment restore guard has not implemented
 selected-record coverage. A selection without exact source turns still refuses
 a partition with session state. Guarded or

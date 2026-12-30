@@ -62,6 +62,9 @@ class RecordIdKeysConformanceTest {
   private static Map<String, String> namesNoRecord() {
     var keys = new TreeMap<String, String>();
     keys.put("aspect", "an identity profile's aspect name");
+    keys.put(
+        "wm.summarySources",
+        "engine-only session data: summary hash and source-turn identities, not record ids");
     keys.put("memory.repeatedAt", "when the repetition counter last counted a repeat (#85)");
     keys.put("memory.repetitions", "how many repeats the repetition counter counted (#85)");
     keys.put("attestation.attester", "who attested a computation");

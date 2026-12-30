@@ -532,8 +532,9 @@ writes through a connector with `actingFor`, and their roles come from their bin
   Other authors, unselected types and membership survive. The departing person's own `PERSON`
   partition can still be erased whole.
 - Transitive derived copies and live consolidation tiers are covered, with copy identities frozen
-  separately from the selected originals. Exact plain-transcript source turns are also covered.
-  Opaque session summaries, attachments/task state, staging and unsupported deployment receipts
+  separately from the selected originals. Exact transcript source turns and engine-compacted
+  summaries with complete source coverage are also covered. Affected summaries are removed as a
+  whole while unselected originals remain. Opaque session summaries, attachments/task state, staging and unsupported deployment receipts
   still refuse before mutation, as do journals/reviews whose provenance is unknown. See [the REST contract](../rest-api.md) for the precise supported
   scope and refusal behavior. S9 is not a claim that every auxiliary store supports record erasure.
 

@@ -1792,7 +1792,13 @@ public final class WorkingMemorySessions {
               data.remove(prefix + turn.turnId());
             }
           }
-          write(withData(compacted, data).touched(now));
+          write(
+              withData(compacted, data).touched(now),
+              Map.of(),
+              null,
+              null,
+              Map.of(),
+              SessionSummarySources.compacted(memory, summarized, summary));
           return count;
         });
   }
@@ -2555,19 +2561,37 @@ public final class WorkingMemorySessions {
           }
           for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
             var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
-            requirePlainSession(memory);
+            requireSelectedSessionCoverage(memory);
             if (!memory.staged().isEmpty())
               throw new UnsupportedOperationException(
                   "session staging requires complete source coverage before selective erasure");
+            var covered = SessionSummarySources.read(memory).orElse(java.util.Set.of());
             for (var ref : selection.sourceTurns()) {
+              var count =
+                  memory.messages().stream()
+                      .filter(turn -> ref.turnId().equals(turn.turnId()))
+                      .count();
               if (matchesIncarnation(memory, ref)
-                  && memory.messages().stream()
-                          .filter(turn -> ref.turnId().equals(turn.turnId()))
-                          .count()
-                      != 1) {
+                  && (count > 1 || (count == 0 && !covered.contains(ref.turnId())))) {
                 throw new UnsupportedOperationException(
                     "selected source turn is missing or ambiguous");
               }
+            }
+            var summaryTurns = SessionSummarySources.read(memory).orElse(java.util.Set.of());
+            for (var ref : selection.sourceTurns()) {
+              if (matchesIncarnation(memory, ref)
+                  && summaryTurns.contains(ref.turnId())
+                  && !selection
+                      .author()
+                      .equals(
+                          memory
+                              .data()
+                              .get(
+                                  turnAuthorKey(
+                                      com.integrallis.memory.api.provenance.Authorship.AUTHOR,
+                                      ref.turnId()))))
+                throw new UnsupportedOperationException(
+                    "selected summary source authorship differs");
             }
             for (var turn : memory.messages()) {
               if (matchesTurn(memory, turn, selection.sourceTurns())) {
@@ -2588,17 +2612,33 @@ public final class WorkingMemorySessions {
         });
   }
 
-  private static void requirePlainSession(WorkingMemory memory) {
-    if (memory.summary().filter(value -> !value.isBlank()).isPresent()
+  private static void requireSelectedSessionCoverage(WorkingMemory memory) {
+    var summarySources = SessionSummarySources.read(memory);
+    if ((memory.summary().filter(value -> !value.isBlank()).isPresent() && summarySources.isEmpty())
         || memory.data().entrySet().stream()
-            .anyMatch(entry -> !isPlainSessionMetadata(entry.getKey(), entry.getValue()))) {
+            .anyMatch(entry -> !isCoveredSessionMetadata(entry.getKey(), entry.getValue()))) {
       throw new UnsupportedOperationException(
           "opaque session summary or data requires selective-erasure coverage");
     }
   }
 
-  private static boolean isPlainSessionMetadata(String key, String value) {
-    if (key.equals(INCARNATION_KEY)) return true;
+  private static boolean isCoveredSessionMetadata(String key, String value) {
+    if (key.equals(INCARNATION_KEY) || key.equals(SessionSummarySources.KEY)) return true;
+    if (key.equals(WorkingMemory.RETIRED_KEY)) {
+      try {
+        Instant.parse(value);
+        return true;
+      } catch (java.time.format.DateTimeParseException invalid) {
+        return false;
+      }
+    }
+    if (key.equals(WorkingMemory.ID_SEQUENCE_KEY)) {
+      try {
+        return Long.parseLong(value) >= 0;
+      } catch (NumberFormatException invalid) {
+        return false;
+      }
+    }
     if (key.startsWith(TURN_TRUST_PREFIX)) {
       return !key.substring(TURN_TRUST_PREFIX.length()).isBlank()
           && java.util.Arrays.stream(com.integrallis.memory.api.provenance.Trust.values())
@@ -2630,7 +2670,8 @@ public final class WorkingMemorySessions {
         new java.util.HashSet<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>();
     for (var ref : refs) {
       if (matchesIncarnation(memory, ref)
-          && (memory.messages().stream().anyMatch(turn -> ref.turnId().equals(turn.turnId()))
+          && (SessionSummarySources.read(memory).orElse(java.util.Set.of()).contains(ref.turnId())
+              || memory.messages().stream().anyMatch(turn -> ref.turnId().equals(turn.turnId()))
               || memory.data().containsKey(TURN_TRUST_PREFIX + ref.turnId())
               || com.integrallis.memory.api.provenance.Authorship.KEYS.stream()
                   .anyMatch(key -> memory.data().containsKey(turnAuthorKey(key, ref.turnId())))))
@@ -2681,7 +2722,7 @@ public final class WorkingMemorySessions {
     // An opaque restored summary may restate an erased turn even when the turn was compacted.
     // Refuse access instead of releasing text whose provenance cannot be checked.
     try {
-      requirePlainSession(memory);
+      requireSelectedSessionCoverage(memory);
     } catch (UnsupportedOperationException unsupported) {
       longTerm.rememberErasedSourceTurns(
           memory.scope(),
@@ -2710,12 +2751,20 @@ public final class WorkingMemorySessions {
       for (var authorKey : com.integrallis.memory.api.provenance.Authorship.KEYS)
         data.remove(turnAuthorKey(authorKey, id));
     }
-    if (messages.size() == stamped.turns().length && data.equals(memory.data())) return stamped;
+    var summary = memory.summary();
+    if (!java.util.Collections.disjoint(
+        removed, SessionSummarySources.read(memory).orElse(java.util.Set.of()))) {
+      summary = Optional.empty();
+      data.remove(SessionSummarySources.KEY);
+    }
+    if (messages.size() == stamped.turns().length
+        && data.equals(memory.data())
+        && summary.equals(memory.summary())) return stamped;
     var filtered =
         new WorkingMemory(
             memory.scope(),
             messages,
-            memory.summary(),
+            summary,
             memory.staged(),
             data,
             memory.maxTokens(),
@@ -3076,6 +3125,16 @@ public final class WorkingMemorySessions {
       String forgotten,
       String moved,
       Map<String, String> turnAuthors) {
+    return write(memory, newStaged, forgotten, moved, turnAuthors, null);
+  }
+
+  private WorkingMemory write(
+      WorkingMemory memory,
+      java.util.Map<String, Long> newStaged,
+      String forgotten,
+      String moved,
+      Map<String, String> turnAuthors,
+      String summarySources) {
     var key = keyOf(memory.scope());
     requireLocked(key);
     var current = longTerm.erasureEpoch(memory.scope());
@@ -3089,7 +3148,12 @@ public final class WorkingMemorySessions {
             .orElse(null);
     memory =
         withEngineData(
-            memory, previous == null ? null : previous.memory(), forgotten, moved, turnAuthors);
+            memory,
+            previous == null ? null : previous.memory(),
+            forgotten,
+            moved,
+            turnAuthors,
+            summarySources);
     var messageStamps = new HashMap<String, Long>();
     var stagedStamps = new HashMap<String, Long>();
     if (previous != null) {
@@ -3134,12 +3198,22 @@ public final class WorkingMemorySessions {
       WorkingMemory previous,
       String forgotten,
       String moved,
-      Map<String, String> turnAuthors) {
+      Map<String, String> turnAuthors,
+      String summarySources) {
     var prior = previous == null ? Map.<String, String>of() : previous.data();
     var movedValue = moved != null ? moved : prior.get(MOVED_PROVENANCE_KEY);
     var incarnation = prior.get(INCARNATION_KEY);
     var marked = forgotten != null ? forgotten : prior.get(FORGOTTEN_TURNS_KEY);
     var data = new java.util.LinkedHashMap<>(memory.data());
+    // Only compaction can issue this proof. Public saves cannot supply or rewrite it.
+    data.remove(SessionSummarySources.KEY);
+    var proof =
+        summarySources != null
+            ? summarySources
+            : previous != null && previous.summary().equals(memory.summary())
+                ? prior.get(SessionSummarySources.KEY)
+                : null;
+    if (proof != null) data.put(SessionSummarySources.KEY, proof);
     data.put(
         INCARNATION_KEY,
         incarnation != null ? incarnation : java.util.UUID.randomUUID().toString());
@@ -3319,7 +3393,7 @@ public final class WorkingMemorySessions {
   private void withSelectedCopiesLive(WorkingMemory memory, Runnable write) {
     var selectedTurns = longTerm.selectedSourceTurns(memory.scope());
     if (selectedTurns.stream().anyMatch(ref -> matchesIncarnation(memory, ref))) {
-      requirePlainSession(memory);
+      requireSelectedSessionCoverage(memory);
       if (!observedErasedTurns(memory).isEmpty())
         throw new IllegalStateException("source turn was physically erased");
     }

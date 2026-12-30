@@ -303,6 +303,188 @@ class SourceTurnErasureTest {
     }
   }
 
+  private static void compactPrivateTurn(Memory memory) {
+    memory
+        .sessions()
+        .update(
+            SESSION,
+            AT,
+            window ->
+                window
+                    .withMaxTokens(1)
+                    .withMessages(
+                        window.messages().stream().map(turn -> turn.markPersisted(AT)).toList()));
+    assertThat(
+            memory
+                .sessions()
+                .compact(
+                    SESSION, (texts, instruction) -> "Willowglass compacted private source", 2, AT))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void erasesCompactedSourceAndRestoredSummaryWithoutDroppingRetainedDecisions(
+      @TempDir Path directory) throws Exception {
+    try (var memory = builder().persistentIn(directory).build()) {
+      seed(memory);
+      compactPrivateTurn(memory);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().summary())
+          .contains("Willowglass compacted private source");
+    }
+    var backup = Files.readAllBytes(directory.resolve("sessions.log"));
+    try (var memory = builder().persistentIn(directory).build()) {
+      erase(memory);
+      assertKept(memory);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().summary()).isEmpty();
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+    assertThat(Files.readString(directory.resolve("sessions.log"))).doesNotContain("Willowglass");
+    for (int restore = 0; restore < 2; restore++) {
+      Files.write(directory.resolve("sessions.log"), backup);
+      try (var memory = builder().persistentIn(directory).build()) {
+        assertKept(memory);
+        assertThat(memory.sessions().get(SESSION, AT).orElseThrow().summary()).isEmpty();
+        assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+            .isEqualTo(PurgeStatus.PENDING);
+        memory.purgePending();
+        assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+            .isEqualTo(PurgeStatus.PURGED);
+      }
+      assertThat(Files.readString(directory.resolve("sessions.log"))).doesNotContain("Willowglass");
+    }
+  }
+
+  @Test
+  void secondCompactionRetainsEarlierSourcesAndSaveCannotReplaceTheProof() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      compactPrivateTurn(memory);
+      assertThat(
+              memory
+                  .sessions()
+                  .compact(
+                      SESSION,
+                      (texts, instruction) -> "Willowglass twice compacted with launch decision",
+                      1,
+                      AT))
+          .isEqualTo(1);
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      var proof = before.data().get("wm.summarySources");
+      assertThat(proof).isNotBlank();
+      memory.sessions().save(before.withData("wm.summarySources", "caller-forged"));
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().data().get("wm.summarySources"))
+          .isEqualTo(proof);
+      erase(memory);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().summary()).isEmpty();
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().messages())
+          .extracting(MemoryMessage::id)
+          .containsExactly("other");
+      assertThat(memory.engine().records(SCOPE))
+          .extracting(MemoryRecord::id)
+          .containsExactlyInAnyOrder("decision-record", "other-record");
+    }
+  }
+
+  @Test
+  void oldSummaryCannotBeReintroducedWhenErasureRunsDuringCompaction() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      compactPrivateTurn(memory);
+      assertThat(
+              memory
+                  .sessions()
+                  .compact(
+                      SESSION,
+                      (texts, instruction) -> {
+                        erase(memory);
+                        return "Willowglass concurrent summary";
+                      },
+                      1,
+                      AT))
+          .isZero();
+      assertKept(memory);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().summary()).isEmpty();
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+      assertThat(
+              memory
+                  .sessions()
+                  .compact(SESSION, (texts, instruction) -> "Retained launch decision", 1, AT))
+          .isEqualTo(1);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().summary())
+          .contains("Retained launch decision");
+    }
+  }
+
+  @Test
+  void arbitrarySummaryCannotAcquireAnotherSessionsProof() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      compactPrivateTurn(memory);
+      var original = memory.sessions().get(SESSION, AT).orElseThrow();
+      memory
+          .sessions()
+          .save(
+              original
+                  .withSummary("Caller supplied content")
+                  .withData("wm.summarySources", original.data().get("wm.summarySources")));
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().data())
+          .doesNotContainKey("wm.summarySources");
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
+  @Test
+  void unrelatedCoveredSummaryInTheSamePartitionSurvivesErasure() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var other = SCOPE.withSession("other-thread");
+      memory
+          .sessions()
+          .append(
+              other,
+              MemoryMessage.user("Keep the other discussion", AT).withId("other-turn"),
+              AT,
+              Trust.REPORTED,
+              Map.of("author", "tom"));
+      memory
+          .sessions()
+          .update(
+              other,
+              AT,
+              window ->
+                  window
+                      .withMaxTokens(1)
+                      .withMessages(
+                          window.messages().stream().map(turn -> turn.markPersisted(AT)).toList()));
+      assertThat(
+              memory
+                  .sessions()
+                  .compact(other, (texts, instruction) -> "Keep the other summary", 0, AT))
+          .isEqualTo(1);
+      erase(memory);
+      assertKept(memory);
+      assertThat(memory.sessions().get(other, AT).orElseThrow().summary())
+          .contains("Keep the other summary");
+    }
+  }
+
+  @Test
+  void replacingACompactedSummaryCannotKeepItsOldSourceProof() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      compactPrivateTurn(memory);
+      memory.sessions().update(SESSION, AT, window -> window.withSummary("Unknown replacement"));
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.engine().records(SCOPE)).hasSize(3);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
   @Test
   void opaqueSummaryRefusesBeforeMutation() {
     try (var memory = builder().build()) {
