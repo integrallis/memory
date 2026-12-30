@@ -1,0 +1,28 @@
+{
+  "inputs": [
+    {
+      "source": "8abc2805873cd76c6771768874f08411.vec",
+      "sha256": "8f6c83a2f2af39b0db9c32c83e4357d302743549ebe9dfb40cd283969d12ba6f",
+      "bytes": 60937340
+    },
+    {
+      "source": "q184-2026-11-05/gemma-300m/none/hotpotqa/8abc2805873cd76c6771768874f08411.vec",
+      "sha256": "ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a",
+      "bytes": 6795350
+    },
+    {
+      "source": "q226-2026-12-03/gemma-300m/none/2wikimultihop/8abc2805873cd76c6771768874f08411.vec",
+      "sha256": "6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98",
+      "bytes": 5181260
+    }
+  ],
+  "output": {
+    "source": "mixed-retrieval-2026-12-30/8abc2805873cd76c6771768874f08411.vec",
+    "sha256": "4f837d0b63ec529afa5fae138a9035d5dc6eb581eab05f04661fd199454c4eb4",
+    "bytes": 72910840
+  },
+  "recordsRead": 23445,
+  "recordsWritten": 23444,
+  "identicalDuplicates": 1,
+  "sourceHashesUnchanged": true
+}

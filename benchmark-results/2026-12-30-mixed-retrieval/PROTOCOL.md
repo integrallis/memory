@@ -37,7 +37,7 @@ run. No product defaults change from an oracle-only result.
   different source's ID. Report duplicate counts and cross-source text membership.
 - Use the retained EmbeddingGemma-300M Q8 vectors, coordinate
   `org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1`, dimension 768,
-  raw input text with no added prefix, from the E121 cache. Record the file digest before/after
+  raw input text with no added prefix, from the retained cache union described below. Record the file digest before/after
   and require it unchanged. Read only: no cache repair, downloads or new embedding calls.
   Missing inputs, torn records, wrong dimensions or non-finite values invalidate preflight.
 - Record source commit, runtime JAR hashes, Java/OS/hardware, dataset digests, cache digest,
@@ -87,3 +87,16 @@ retrieval-quality experiment, not a timing run. Elapsed runtime can inform sched
 published as latency or throughput. Scope is the fixed paragraph corpus and cached model above;
 there is no answer-generation, conversational-memory or coding-task claim. Retain failed attempts,
 do not overwrite observations, and do not reduce denominators to hide failures.
+
+## Input-location amendment, before retrieval
+
+The first preflight at source commit `2fbfc397c` stopped on a missing cached vector in the
+older single cache. It produced no retrieval observations; retain its log and hardware record
+under `attempts/preflight-1`. Before retrying, the existing `mergeEmbeddingCaches` tool combined
+that cache with the previously retained #184 HotpotQA and #226 2Wiki caches of the same coordinate,
+dimension and raw-text prefix policy. No vectors were generated or edited. The tool read 23,445
+records and retained 23,444, with one duplicate key whose vector was identical. All three source
+files retained their original hashes. `cache-inputs.json` records each source and the union hash;
+`attempts/cache-merge.log` retains the tool output. This changes only cache location and coverage,
+not the cohorts, representations, outcome thresholds or analysis. Preflight still must verify
+complete coverage before any retrieval is attempted.
