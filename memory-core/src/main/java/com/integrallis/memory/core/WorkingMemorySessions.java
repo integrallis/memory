@@ -2789,6 +2789,10 @@ public final class WorkingMemorySessions {
     return exclusive(
         erasure.segment(),
         () -> {
+          for (var key :
+              documents.keysWithPrefix(SETTLED_KIND + SEP + erasure.segment().segmentKey() + SEP)) {
+            documents.get(key).ifPresent(value -> visibleSettlement(erasure.segment(), value));
+          }
           refuseUnattributedRestoredAttachments(erasure.segment());
           observeStoredSourceTurns(erasure.segment());
           longTerm.rememberErasedCopies(erasure.segment(), storedStaged(erasure.segment()));
@@ -3012,18 +3016,40 @@ public final class WorkingMemorySessions {
           "a settlement record holds no messages and no staged memories");
     }
     requireLocked(keyOf(record.scope()));
+    var existing = documents.get(settledKeyOf(record.scope()));
+    existing.ifPresent(value -> visibleSettlement(record.scope(), value));
+    var generation = longTerm.selectedErasureGeneration(record.scope());
     documents.put(
         settledKeyOf(record.scope()),
-        MemoryStore.stamp(longTerm.erasureEpoch(record.scope()), WorkingMemoryCodec.encode(record)),
+        MemoryStore.stamp(
+            longTerm.erasureEpoch(record.scope()), SettledSessionState.encode(generation, record)),
         keep);
   }
 
   /** The record {@link #recordSettled} kept for the session at {@code scope}, while it is kept. */
   public Optional<WorkingMemory> settled(MemoryScope scope) {
-    return documents
-        .get(settledKeyOf(scope))
-        .map(MemoryStore::unstamped)
-        .map(WorkingMemoryCodec::decode);
+    // A parent's status reads its children while holding the parent lock. Like get(), read the
+    // immutable document snapshot without taking another session stripe (which could invert it).
+    return documents.get(settledKeyOf(scope)).flatMap(value -> visibleSettlement(scope, value));
+  }
+
+  private Optional<WorkingMemory> visibleSettlement(MemoryScope scope, String value) {
+    if (MemoryStore.stampOf(value) < longTerm.erasureEpoch(scope)) return Optional.empty();
+    try {
+      var state = SettledSessionState.decode(MemoryStore.unstamped(value));
+      if (!state.memory().scope().segment().equals(scope.segment())
+          || (scope.sessionId().isPresent()
+              && !scope.sessionId().equals(state.memory().scope().sessionId()))
+          || state.generation() != longTerm.selectedErasureGeneration(scope)) {
+        throw new UnsupportedOperationException(
+            "restored task state has no exact selected-source provenance");
+      }
+      return Optional.of(state.memory());
+    } catch (RuntimeException invalid) {
+      longTerm.rememberUnattributedRestoredState(scope);
+      throw new UnsupportedOperationException(
+          "stored task state has no verified selected-erasure coverage", invalid);
+    }
   }
 
   private static String settledKeyOf(MemoryScope scope) {
