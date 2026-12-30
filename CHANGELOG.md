@@ -17,6 +17,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the README, changelog and nested documentation, including examples and comments; the README's
   generated benchmark sources are now clickable links.
 
+- Selected-record erasure can cover plain transcript sources with exact session, incarnation and
+  turn identities (#460). The ledger freezes these identities before deletion and writes
+  `records-v4`; older entries remain readable. Raw selected turns and their author/trust data are
+  removed while other authors, retained types and later turns survive. Restored raw turns and
+  staged source copies are hidden and queued for physical cleanup; a restored source invalidates
+  an older purge certificate. Missing, ambiguous or shared retained-source provenance refuses
+  before mutation. Opaque summaries/data, attachments, task state, live tiers and deployment stores
+  without selective coverage remain unsupported. The erased incarnation refuses opaque writes,
+  and the session ID refuses attachments until exact attachment provenance is supported. See the
+  selected-record contract in `docs/rest-api.md` for these limits.
+
 - Selected-record erasure now follows restored derivation chains across session staging areas
   (#460). Discovered copy IDs are durably retained separately from the frozen author/type
   selection before rewriting or clearing sessions, so a later backup containing only an indirect

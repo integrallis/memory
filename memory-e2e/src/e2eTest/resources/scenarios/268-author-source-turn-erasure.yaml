@@ -1,0 +1,62 @@
+name: author-source-turn-erasure-preserves-shared-session
+source: "#460; exact session-incarnation and turn identities in the erasure certificate"
+story: >-
+  Dana and Tom use one shared session. The privacy operator erases Dana's personal episodic
+  memory and its original turn. Tom's turn and Dana's separately recorded decision remain.
+  Retrying the same request leaves a later message from Dana alone.
+# Synthetic functional fixture; byte removal and backup restoration are tested in SourceTurnErasureTest.
+principals:
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: [ch-atlas-eng], actsFor: [dana, tom], capabilities: ["membership:admin", "erasure"], sources: [slack], authorities: [HUMAN]}
+  dana: {id: dana, type: user, tenants: [acme], partitions: [ch-atlas-eng], authorities: [HUMAN]}
+  tom: {id: tom, type: user, tenants: [acme], partitions: [ch-atlas-eng], authorities: [HUMAN]}
+server:
+  env:
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-source-erasure
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+    MEMORY_TYPE_VERTICALS: "../memory-server/src/main/resources/examples/agent-types.tsv"
+  config: {embedder: gemma, facts: "false", identity: credential}
+steps:
+  - as: slack
+    request: {method: PUT, path: /api/v1/partitions/ch-atlas-eng/members, body: {namespace: acme, kind: SHARED, entries: {dana: MEMBER, tom: MEMBER, slack-connector: MEMBER}}}
+    expect: {status: 200}
+  - as: dana
+    request: {method: POST, path: /api/v1/sessions/shared-thread/messages, body: {userId: ch-atlas-eng, namespace: acme, role: user, content: "Willowglass personal appointment next week."}}
+    expect: {status: 201}
+  - as: tom
+    request: {method: POST, path: /api/v1/sessions/shared-thread/messages, body: {userId: ch-atlas-eng, namespace: acme, role: user, content: "Silvermeadow family wedding on Saturday."}}
+    expect: {status: 201}
+  - as: slack
+    request: {method: POST, path: "/api/v1/sessions/shared-thread/promote?userId=ch-atlas-eng&namespace=acme"}
+    expect: {fields: {data.promoted: "2"}}
+  - remember: {scope: ch-atlas-eng, namespace: acme, actingFor: dana, authority: HUMAN, source: slack, memoryType: decision, text: "Dana decided that the ledger cutover happens on a weekend.", metadata: {rationale: "quiet ledger"}}
+    expect: {status: 201, fields: {data.metadata.author: dana}}
+  - request:
+      method: POST
+      path: /api/v1/admin/erasure/records
+      headers: {X-Erasure-Credential: e2e-source-erasure}
+      body: {tenantId: acme, subjectId: ch-atlas-eng, confirmSegment: acme/ch-atlas-eng, requestId: source-erasure-460, issuedBy: operator, author: dana, type: episodic, dryRun: true}
+    expect: {status: 200, fields: {data.wouldEraseRecords: 1, data.wouldEraseSourceTurns: 1, data.erased: false}}
+  - request:
+      method: POST
+      path: /api/v1/admin/erasure/records
+      headers: {X-Erasure-Credential: e2e-source-erasure}
+      body: {tenantId: acme, subjectId: ch-atlas-eng, confirmSegment: acme/ch-atlas-eng, requestId: source-erasure-460, issuedBy: operator, author: dana, type: episodic, dryRun: false}
+    expect: {status: 200, fields: {data.recordsErased: 1, data.selection.sourceTurns: 1, data.complete: true}}
+  - request: {method: GET, path: "/api/v1/sessions/shared-thread?userId=ch-atlas-eng&namespace=acme"}
+    expect: {status: 200, contains: [Silvermeadow], excludes: [Willowglass]}
+  - records: {scope: ch-atlas-eng, namespace: acme}
+    expect: {contains: [Silvermeadow, "ledger cutover"], excludes: [Willowglass]}
+  - as: dana
+    request: {method: POST, path: /api/v1/sessions/shared-thread/messages, body: {userId: ch-atlas-eng, namespace: acme, role: user, content: "Orchidharbor is my new work assignment."}}
+    expect: {status: 201}
+  - as: slack
+    request:
+      method: POST
+      path: /api/v1/admin/erasure/records
+      headers: {X-Erasure-Credential: e2e-source-erasure}
+      body: {tenantId: acme, subjectId: ch-atlas-eng, confirmSegment: acme/ch-atlas-eng, requestId: source-erasure-460, issuedBy: operator, author: dana, type: episodic, dryRun: false}
+    expect: {status: 200}
+  - request: {method: GET, path: "/api/v1/sessions/shared-thread?userId=ch-atlas-eng&namespace=acme"}
+    expect: {status: 200, contains: [Silvermeadow, Orchidharbor], excludes: [Willowglass]}

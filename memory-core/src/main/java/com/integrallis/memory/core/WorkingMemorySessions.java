@@ -2526,6 +2526,200 @@ public final class WorkingMemorySessions {
         });
   }
 
+  /** Validates complete plain-text session coverage before a selected erasure mutates any store. */
+  public void requireSelectedErasureSupport(
+      MemoryScope scope,
+      com.integrallis.memory.api.erasure.ErasureCertificate.Selection selection) {
+    exclusive(
+        scope.segment(),
+        () -> {
+          if (selection.sourceTurns().isEmpty()) {
+            if (hasStoredState(scope))
+              throw new UnsupportedOperationException(
+                  "partition has session state without exact selected source provenance");
+            return null;
+          }
+          for (var kind : List.of(SETTLED_KIND, ATTACHMENT_KIND, LEGACY_ATTACHMENT_KIND)) {
+            if (!documents.keysWithPrefix(kind + SEP + scope.segmentKey() + SEP).isEmpty())
+              throw new UnsupportedOperationException(
+                  "session attachments or task state require selective-erasure support");
+          }
+          for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
+            var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
+            requirePlainSession(memory);
+            if (!memory.staged().isEmpty())
+              throw new UnsupportedOperationException(
+                  "session staging requires complete source coverage before selective erasure");
+            for (var ref : selection.sourceTurns()) {
+              if (matchesIncarnation(memory, ref)
+                  && memory.messages().stream()
+                          .filter(turn -> ref.turnId().equals(turn.turnId()))
+                          .count()
+                      != 1) {
+                throw new UnsupportedOperationException(
+                    "selected source turn is missing or ambiguous");
+              }
+            }
+            for (var turn : memory.messages()) {
+              if (matchesTurn(memory, turn, selection.sourceTurns())) {
+                var author =
+                    memory
+                        .data()
+                        .get(
+                            turnAuthorKey(
+                                com.integrallis.memory.api.provenance.Authorship.AUTHOR,
+                                turn.turnId()));
+                if (!selection.author().equals(author))
+                  throw new UnsupportedOperationException(
+                      "selected turn authorship is unknown or belongs to another author");
+              }
+            }
+          }
+          return null;
+        });
+  }
+
+  private static void requirePlainSession(WorkingMemory memory) {
+    if (memory.summary().filter(value -> !value.isBlank()).isPresent()
+        || memory.data().entrySet().stream()
+            .anyMatch(entry -> !isPlainSessionMetadata(entry.getKey(), entry.getValue()))) {
+      throw new UnsupportedOperationException(
+          "opaque session summary or data requires selective-erasure coverage");
+    }
+  }
+
+  private static boolean isPlainSessionMetadata(String key, String value) {
+    if (key.equals(INCARNATION_KEY)) return true;
+    if (key.startsWith(TURN_TRUST_PREFIX)) {
+      return !key.substring(TURN_TRUST_PREFIX.length()).isBlank()
+          && java.util.Arrays.stream(com.integrallis.memory.api.provenance.Trust.values())
+              .anyMatch(level -> level.declared().equals(value));
+    }
+    return com.integrallis.memory.api.provenance.Authorship.KEYS.stream()
+        .map(authorKey -> TURN_AUTHOR_PREFIX + authorKey + ".")
+        .anyMatch(prefix -> key.startsWith(prefix) && !key.substring(prefix.length()).isBlank());
+  }
+
+  private static boolean matchesIncarnation(
+      WorkingMemory memory, com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn ref) {
+    return memory.scope().sessionId().filter(ref.sessionId()::equals).isPresent()
+        && ref.incarnation().equals(memory.data().get(INCARNATION_KEY));
+  }
+
+  private static boolean matchesTurn(
+      WorkingMemory memory,
+      MemoryMessage turn,
+      java.util.Set<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn> refs) {
+    return refs.stream()
+        .anyMatch(ref -> matchesIncarnation(memory, ref) && ref.turnId().equals(turn.turnId()));
+  }
+
+  private java.util.Set<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>
+      observedErasedTurns(WorkingMemory memory) {
+    var refs = longTerm.selectedSourceTurns(memory.scope());
+    var observed =
+        new java.util.HashSet<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>();
+    for (var ref : refs) {
+      if (matchesIncarnation(memory, ref)
+          && (memory.messages().stream().anyMatch(turn -> ref.turnId().equals(turn.turnId()))
+              || memory.data().containsKey(TURN_TRUST_PREFIX + ref.turnId())
+              || com.integrallis.memory.api.provenance.Authorship.KEYS.stream()
+                  .anyMatch(key -> memory.data().containsKey(turnAuthorKey(key, ref.turnId())))))
+        observed.add(ref);
+    }
+    return java.util.Set.copyOf(observed);
+  }
+
+  private java.util.Set<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>
+      erasedTurnsForSession(MemoryScope session) {
+    return longTerm.selectedSourceTurns(session).stream()
+        .filter(ref -> session.sessionId().filter(ref.sessionId()::equals).isPresent())
+        .collect(java.util.stream.Collectors.toUnmodifiableSet());
+  }
+
+  private void refuseUnattributedRestoredAttachments(MemoryScope segment) {
+    var selected = longTerm.selectedSourceTurns(segment);
+    for (var sessionId :
+        selected.stream()
+            .map(com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn::sessionId)
+            .distinct()
+            .toList()) {
+      var scope = segment.withSession(sessionId);
+      if (!documents.keysWithPrefix(attachmentPrefix(scope)).isEmpty()
+          || !documents.keysWithPrefix(attachmentPrefix(scope, LEGACY_ATTACHMENT_KIND)).isEmpty()) {
+        longTerm.rememberErasedSourceTurns(segment, erasedTurnsForSession(scope));
+        throw new UnsupportedOperationException(
+            "restored attachments have no exact source-turn provenance");
+      }
+    }
+  }
+
+  private void observeStoredSourceTurns(MemoryScope scope) {
+    if (longTerm.selectedSourceTurns(scope).isEmpty()) return;
+    var observed =
+        new java.util.HashSet<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>();
+    for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
+      var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
+      observed.addAll(observedErasedTurns(memory));
+    }
+    longTerm.rememberErasedSourceTurns(scope, observed);
+  }
+
+  private Stamped withoutSelectedTurns(Stamped stamped) {
+    var memory = stamped.memory();
+    var refs = longTerm.selectedSourceTurns(memory.scope());
+    if (refs.stream().noneMatch(ref -> matchesIncarnation(memory, ref))) return stamped;
+    // An opaque restored summary may restate an erased turn even when the turn was compacted.
+    // Refuse access instead of releasing text whose provenance cannot be checked.
+    try {
+      requirePlainSession(memory);
+    } catch (UnsupportedOperationException unsupported) {
+      longTerm.rememberErasedSourceTurns(
+          memory.scope(),
+          refs.stream()
+              .filter(ref -> matchesIncarnation(memory, ref))
+              .collect(java.util.stream.Collectors.toSet()));
+      throw unsupported;
+    }
+    var messages = new ArrayList<MemoryMessage>();
+    var stamps = new ArrayList<Long>();
+    var removed =
+        refs.stream()
+            .filter(ref -> matchesIncarnation(memory, ref))
+            .map(com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn::turnId)
+            .collect(java.util.stream.Collectors.toSet());
+    for (int i = 0; i < memory.messages().size(); i++) {
+      var turn = memory.messages().get(i);
+      if (!removed.contains(turn.turnId())) {
+        messages.add(turn);
+        stamps.add(stamped.turns()[i]);
+      }
+    }
+    var data = new java.util.LinkedHashMap<>(memory.data());
+    for (var id : removed) {
+      data.remove(TURN_TRUST_PREFIX + id);
+      for (var authorKey : com.integrallis.memory.api.provenance.Authorship.KEYS)
+        data.remove(turnAuthorKey(authorKey, id));
+    }
+    if (messages.size() == stamped.turns().length && data.equals(memory.data())) return stamped;
+    var filtered =
+        new WorkingMemory(
+            memory.scope(),
+            messages,
+            memory.summary(),
+            memory.staged(),
+            data,
+            memory.maxTokens(),
+            memory.ttl(),
+            memory.createdAt(),
+            memory.lastAccessedAt());
+    return new Stamped(
+        stamped.session(),
+        filtered,
+        stamps.stream().mapToLong(Long::longValue).toArray(),
+        stamped.staged());
+  }
+
   /**
    * Reapplies an erasure to restored session data. Selected-record erasure removes only staged
    * copies of permanently erased IDs and their derivatives; unrelated turns and candidates stay.
@@ -2537,6 +2731,8 @@ public final class WorkingMemorySessions {
     return exclusive(
         erasure.segment(),
         () -> {
+          refuseUnattributedRestoredAttachments(erasure.segment());
+          observeStoredSourceTurns(erasure.segment());
           longTerm.rememberErasedCopies(erasure.segment(), storedStaged(erasure.segment()));
           var ids =
               longTerm
@@ -2558,10 +2754,14 @@ public final class WorkingMemorySessions {
                           var stored = decodeStamped(value);
                           var kept =
                               withoutSelected(
-                                  stored, record -> MemoryStore.selectedSourcesLive(record, ids));
+                                  withoutSelectedTurns(stored),
+                                  record -> MemoryStore.selectedSourcesLive(record, ids));
                           if (stored == kept) return 0;
                           documents.put(key, encodeStamped(kept));
-                          return stored.memory().staged().size() - kept.memory().staged().size();
+                          return stored.memory().staged().size()
+                              - kept.memory().staged().size()
+                              + stored.memory().messages().size()
+                              - kept.memory().messages().size();
                         })
                     .orElseThrow()
                     .value();
@@ -3123,7 +3323,9 @@ public final class WorkingMemorySessions {
     if (stamped.session() < epoch) {
       return Optional.empty();
     }
-    return Optional.of(withoutSelected(below(stamped, epoch)).memory());
+    var below = below(stamped, epoch);
+    longTerm.rememberErasedSourceTurns(below.memory().scope(), observedErasedTurns(below.memory()));
+    return Optional.of(withoutSelected(withoutSelectedTurns(below)).memory());
   }
 
   /** Filters a restored staging area without lifting any surviving element's storage epoch. */
@@ -3134,6 +3336,28 @@ public final class WorkingMemorySessions {
     return withoutSelected(stamped, record -> MemoryStore.selectedSourcesLive(record, ids));
   }
 
+  /** In-memory edges for the erased-turn check; never copied into stored staging metadata. */
+  private List<MemoryRecord> stagedWithSources(WorkingMemory memory) {
+    var selected = longTerm.selectedSourceTurns(memory.scope());
+    if (selected.isEmpty()) return memory.staged();
+    var result = new ArrayList<MemoryRecord>();
+    for (var record : memory.staged()) {
+      var from = extractedFrom(record);
+      var refs = new java.util.LinkedHashSet<String>();
+      for (var ref : selected) {
+        if (matchesIncarnation(memory, ref) && from.contains(turnKey(ref.turnId())))
+          refs.add(new TurnRef(ref.sessionId(), ref.incarnation(), ref.turnId()).encode());
+      }
+      if (refs.isEmpty()) result.add(record);
+      else {
+        var previous = record.metadata().get(SOURCE_TURN_REFS);
+        if (previous != null) refs.add(previous);
+        result.add(record.withMetadata(SOURCE_TURN_REFS, String.join(",", refs)));
+      }
+    }
+    return result;
+  }
+
   /** Read raw values: visibility itself uses this graph and must not recurse into session reads. */
   private List<MemoryRecord> storedStaged(MemoryScope scope) {
     if (longTerm.recordErasureRevision(scope) == 0) return List.of();
@@ -3142,7 +3366,7 @@ public final class WorkingMemorySessions {
       documents
           .get(key)
           .map(WorkingMemorySessions::decodeStamped)
-          .ifPresent(value -> records.addAll(value.memory().staged()));
+          .ifPresent(value -> records.addAll(stagedWithSources(value.memory())));
     }
     return records;
   }
@@ -3151,6 +3375,13 @@ public final class WorkingMemorySessions {
    * Reject replacements before side effects, then retain restored provenance before overwriting.
    */
   private void withSelectedCopiesLive(WorkingMemory memory, Runnable write) {
+    var selectedTurns = longTerm.selectedSourceTurns(memory.scope());
+    if (selectedTurns.stream().anyMatch(ref -> matchesIncarnation(memory, ref))) {
+      requirePlainSession(memory);
+      if (!observedErasedTurns(memory).isEmpty())
+        throw new IllegalStateException("source turn was physically erased");
+    }
+    observeStoredSourceTurns(memory.scope());
     if (memory.staged().isEmpty()
         && documents
             .get(keyOf(memory.scope()))
@@ -3161,11 +3392,11 @@ public final class WorkingMemorySessions {
       return;
     }
     longTerm.withSelectedSourcesLive(
-        memory.staged(),
+        stagedWithSources(memory),
         () -> {
           var stored = storedStaged(memory.scope());
           var candidates = new ArrayList<>(stored);
-          candidates.addAll(memory.staged());
+          candidates.addAll(stagedWithSources(memory));
           var erased = longTerm.selectedCopyIds(memory.scope(), candidates);
           if (memory.staged().stream()
               .anyMatch(record -> !MemoryStore.selectedSourcesLive(record, erased))) {
@@ -3917,6 +4148,9 @@ public final class WorkingMemorySessions {
     serialized(
         session,
         () -> {
+          if (!erasedTurnsForSession(session).isEmpty())
+            throw new UnsupportedOperationException(
+                "this session has a selected source erasure; attachments require exact turn provenance");
           var epoch = longTerm.erasureEpoch(session);
           var stored = documents.get(key).orElse(null);
           if (stored == null || MemoryStore.stampOf(stored) < epoch) {
@@ -3932,6 +4166,13 @@ public final class WorkingMemorySessions {
    */
   public Optional<String> attachment(MemoryScope session, String id) {
     Objects.requireNonNull(id, "id");
+    if (!erasedTurnsForSession(session).isEmpty()
+        && (documents.contains(attachmentPrefix(session) + id)
+            || documents.contains(attachmentPrefix(session, LEGACY_ATTACHMENT_KIND) + id))) {
+      longTerm.rememberErasedSourceTurns(session, erasedTurnsForSession(session));
+      throw new UnsupportedOperationException(
+          "restored attachment has no exact source-turn provenance");
+    }
     return documents
         .get(attachmentPrefix(session) + id)
         .filter(stored -> MemoryStore.stampOf(stored) >= longTerm.erasureEpoch(session))

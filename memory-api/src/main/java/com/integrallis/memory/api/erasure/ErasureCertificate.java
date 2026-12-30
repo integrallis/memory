@@ -73,6 +73,21 @@ public record ErasureCertificate(
     Optional<Selection> selection) {
 
   /**
+   * One source turn within the certificate's segment, including the session incarnation.
+   *
+   * @param sessionId the session identity
+   * @param incarnation the engine-owned session incarnation
+   * @param turnId the turn identity within that incarnation
+   */
+  public record SourceTurn(String sessionId, String incarnation, String turnId) {
+    public SourceTurn {
+      sessionId = requireNonBlank(sessionId, "sessionId");
+      incarnation = requireNonBlank(incarnation, "incarnation");
+      turnId = requireNonBlank(turnId, "turnId");
+    }
+  }
+
+  /**
    * Durable record identities, never record content. New writes by the author are not selected.
    *
    * @param author the requested author
@@ -80,13 +95,15 @@ public record ErasureCertificate(
    * @param recordIds the original, frozen selection
    * @param copyIds restored derivatives discovered after selection; monotonic across ledger writes
    * @param copyRevision monotonic revision of observed restorations, including already known IDs
+   * @param sourceTurns the original, frozen source turns
    */
   public record Selection(
       String author,
       Optional<String> typeId,
       Set<String> recordIds,
       Set<String> copyIds,
-      long copyRevision) {
+      long copyRevision,
+      Set<SourceTurn> sourceTurns) {
     /**
      * A frozen selection before any restored copies have been discovered.
      *
@@ -95,7 +112,7 @@ public record ErasureCertificate(
      * @param recordIds the original record identities
      */
     public Selection(String author, Optional<String> typeId, Set<String> recordIds) {
-      this(author, typeId, recordIds, Set.of(), 0);
+      this(author, typeId, recordIds, Set.of(), 0, Set.of());
     }
 
     /**
@@ -115,6 +132,7 @@ public record ErasureCertificate(
       typeId.ifPresent(value -> requireNonBlank(value, "typeId"));
       recordIds = Set.copyOf(Objects.requireNonNull(recordIds, "recordIds"));
       recordIds.forEach(value -> requireNonBlank(value, "recordId"));
+      sourceTurns = Set.copyOf(Objects.requireNonNull(sourceTurns, "sourceTurns"));
       copyIds = Set.copyOf(Objects.requireNonNull(copyIds, "copyIds"));
       copyIds.forEach(value -> requireNonBlank(value, "copyId"));
       if (copyRevision < 0) throw new IllegalArgumentException("copyRevision must not be negative");
@@ -159,7 +177,12 @@ public record ErasureCertificate(
         journalRedactable,
         Optional.of(
             new Selection(
-                selected.author(), selected.typeId(), selected.recordIds(), ids, revision)));
+                selected.author(),
+                selected.typeId(),
+                selected.recordIds(),
+                ids,
+                revision,
+                selected.sourceTurns())));
   }
 
   /** The original whole-segment certificate constructor. */

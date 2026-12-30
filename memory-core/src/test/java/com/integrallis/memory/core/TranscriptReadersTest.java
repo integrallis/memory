@@ -93,7 +93,7 @@ class TranscriptReadersTest {
           Map.entry(
               "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
               new Reviewed(
-                  34,
+                  41,
                   Kind.SESSION_LIFECYCLE,
                   "append (and the turn it appended, keyed for its writer's trust, #651),"
                       + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
@@ -103,8 +103,9 @@ class TranscriptReadersTest {
                       + " extraction is offered unpersistedMessages(), which excludes failed turns;"
                       + " the per-turn erasure stamps (#317) pair every stored turn, failed or not,"
                       + " with its stamp; promotion maps EXTRACTED_FROM digests back to turns (#278);"
-                      + " selected-record cleanup copies every turn and its flags unchanged while"
-                      + " filtering only staged memories (#460), never offering that copy to a model",
+                      + " selected-record cleanup checks and removes exact source turns, including"
+                      + " failed turns, and preserves every surviving turn's flags and epoch (#460);"
+                      + " these erasure reads never offer conversation to a model",
                   "unpersistedMessages()")),
           Map.entry(
               "memory-core/src/main/java/com/integrallis/memory/core/dreaming/StagedDream.java",

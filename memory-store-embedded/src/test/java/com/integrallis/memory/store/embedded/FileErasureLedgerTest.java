@@ -64,7 +64,10 @@ class FileErasureLedgerTest {
                     Optional.of("semantic"),
                     Set.of("record:1\n2:boundary", "record2"),
                     Set.of("copy:1\n2:boundary"),
-                    9)));
+                    9,
+                    Set.of(
+                        new ErasureCertificate.SourceTurn(
+                            "thread:1\n", "incarnation", "turn.2")))));
     try (var ledger = new FileErasureLedger(file())) {
       ledger.record(selected);
     }
@@ -75,6 +78,98 @@ class FileErasureLedgerTest {
     try (var ledger = new FileErasureLedger(file())) {
       assertThat(ledger.entries()).containsExactly(selected.purged(AT.plusSeconds(1)));
       assertThat(ledger.pending()).isEmpty();
+    }
+  }
+
+  @Test
+  void frozenSourceTurnsCannotBeDroppedByAStaleLedgerWriter() {
+    var entry =
+        new ErasureCertificate(
+            MemoryScope.of("acme", "channel"),
+            "request",
+            AT,
+            1,
+            ErasureMethod.PHYSICAL_DELETE,
+            "operator",
+            OptionalInt.of(0),
+            PurgeStatus.PENDING,
+            AT.plusSeconds(60),
+            Optional.empty(),
+            0,
+            true,
+            Optional.of(
+                new ErasureCertificate.Selection("dana", Optional.empty(), Set.of("root"))));
+    var old = entry.selection().orElseThrow();
+    var turn = new ErasureCertificate.SourceTurn("thread", "incarnation", "turn");
+    var extended =
+        new ErasureCertificate(
+            entry.segment(),
+            entry.requestId(),
+            entry.erasedAt(),
+            entry.recordsErased(),
+            entry.method(),
+            entry.issuedBy(),
+            entry.journalEntriesRedacted(),
+            entry.purgeStatus(),
+            entry.purgeDeadline(),
+            entry.purgedAt(),
+            entry.segmentEpoch(),
+            entry.journalRedactable(),
+            Optional.of(
+                new ErasureCertificate.Selection(
+                    old.author(),
+                    old.typeId(),
+                    old.recordIds(),
+                    old.copyIds(),
+                    old.copyRevision(),
+                    Set.of(turn))));
+    try (var ledger = new FileErasureLedger(file())) {
+      ledger.record(extended);
+      ledger.record(extended.withCopies(Set.of("new-copy"), 1));
+      assertThat(ledger.entries().getFirst().selection().orElseThrow().sourceTurns())
+          .containsExactly(turn);
+      assertThatThrownBy(() -> ledger.record(entry)).isInstanceOf(IllegalArgumentException.class);
+      assertThat(ledger.entries().getFirst().selection().orElseThrow().sourceTurns())
+          .containsExactly(turn);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"missing", "truncated", "duplicate", "blank", "negative", "overflow", "extra"})
+  void malformedSourceTurnsCannotWeakenAnErasure(String fault) {
+    var fields = legacy();
+    fields.set(11, "0");
+    fields.addAll(
+        List.of(
+            "true",
+            "records-v4",
+            "dana",
+            "semantic",
+            "1",
+            "root",
+            "0",
+            "0",
+            "1",
+            "thread",
+            "incarnation",
+            "turn"));
+    switch (fault) {
+      case "missing" -> fields.subList(20, fields.size()).clear();
+      case "truncated" -> fields.removeLast();
+      case "duplicate" -> {
+        fields.set(20, "2");
+        fields.addAll(List.of("thread", "incarnation", "turn"));
+      }
+      case "blank" -> fields.set(22, "");
+      case "negative" -> fields.set(20, "-1");
+      case "overflow" -> fields.set(20, "2147483647");
+      case "extra" -> fields.add("unaccounted");
+      default -> throw new AssertionError(fault);
+    }
+    raw(fields);
+    try (var ledger = new FileErasureLedger(file())) {
+      assertThatThrownBy(ledger::entries).isInstanceOf(RuntimeException.class);
     }
   }
 

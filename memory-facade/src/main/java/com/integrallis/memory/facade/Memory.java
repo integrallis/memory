@@ -2257,11 +2257,13 @@ public final class Memory implements AutoCloseable {
       Principal who, MemoryScope scope, String author, java.util.Optional<String> typeId) {
     requireRecordErasureAuthority(who, scope, typeId);
     erasurePurge.requireRecordErasureSupport();
-    if (sessions.hasStoredState(scope) || !tiersOf(scope).isEmpty()) {
+    if (!tiersOf(scope).isEmpty()) {
       throw new UnsupportedOperationException(
           "partition has session or tier state requiring selective-erasure support");
     }
-    return engine.selectForErasure(scope, author, typeId);
+    var selection = engine.selectForErasure(scope, author, typeId);
+    sessions.requireSelectedErasureSupport(scope, selection);
+    return selection;
   }
 
   private void requireRecordErasureAuthority(
@@ -2303,11 +2305,19 @@ public final class Memory implements AutoCloseable {
                       }
                       var certificate =
                           engine.eraseRecords(
-                              scope, author, typeId, requestId, clock.instant(), who.id());
+                              scope,
+                              author,
+                              typeId,
+                              requestId,
+                              clock.instant(),
+                              who.id(),
+                              selection ->
+                                  sessions.requireSelectedErasureSupport(scope, selection));
                       if (certificate.purgeStatus()
                           == com.integrallis.memory.api.erasure.PurgeStatus.PURGED) {
                         return certificate;
                       }
+                      sessions.eraseRestored(certificate);
                       erasurePurge.eraseRecordGuards(certificate);
                       return engine.completeErasure(certificate);
                     }));

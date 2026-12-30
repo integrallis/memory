@@ -1,0 +1,575 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.facade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.integrallis.memory.api.erasure.PurgeStatus;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.provenance.Trust;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.core.WorkingMemorySessions;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class SourceTurnErasureTest {
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "shared");
+  private static final MemoryScope SESSION = SCOPE.withSession("thread");
+  private static final Principal OPERATOR = Principal.user("shared", "acme");
+  private static final Instant AT = Instant.parse("2026-12-30T00:00:00Z");
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        public int dimension() {
+          return 2;
+        }
+
+        public float[] embed(String text) {
+          return new float[] {1, 0};
+        }
+      };
+
+  private static Memory.Builder builder() {
+    return Memory.builder()
+        .embedder(EMBEDDER)
+        .clock(Clock.fixed(AT, ZoneOffset.UTC))
+        .purgeScheduling(false);
+  }
+
+  private static void seed(Memory memory) {
+    append(memory, "private", "Willowglass private source", "dana");
+    append(memory, "decision", "Keep the launch decision", "dana");
+    append(memory, "other", "Keep another author's message", "tom");
+    remember(
+        memory,
+        "private-record",
+        "private",
+        MemoryType.EPISODIC,
+        "dana",
+        "Willowglass private fact");
+    remember(
+        memory,
+        "decision-record",
+        "decision",
+        MemoryType.SEMANTIC,
+        "dana",
+        "Keep the decision fact");
+    remember(memory, "other-record", "other", MemoryType.EPISODIC, "tom", "Keep the other fact");
+  }
+
+  private static void append(Memory memory, String id, String text, String author) {
+    memory
+        .sessions()
+        .append(
+            SESSION,
+            MemoryMessage.user(text, AT).withId(id),
+            AT,
+            Trust.REPORTED,
+            Map.of("author", author));
+  }
+
+  private static void remember(
+      Memory memory, String id, String turn, MemoryType type, String author, String text) {
+    var incarnation =
+        memory
+            .sessions()
+            .get(SESSION, AT)
+            .orElseThrow()
+            .data()
+            .get(WorkingMemorySessions.INCARNATION_KEY);
+    memory
+        .engine()
+        .remember(
+            MemoryRecord.create(
+                id,
+                SESSION,
+                type,
+                text,
+                Map.of(
+                    "author",
+                    author,
+                    WorkingMemorySessions.SOURCE_TURNS,
+                    turn,
+                    WorkingMemorySessions.SOURCE_SESSION,
+                    incarnation),
+                AT),
+            new float[] {1, 0});
+  }
+
+  private static void erase(Memory memory) {
+    memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.of("episodic"), "offboard");
+  }
+
+  private static void assertKept(Memory memory) {
+    assertThat(memory.engine().records(SCOPE))
+        .extracting(MemoryRecord::id)
+        .containsExactlyInAnyOrder("decision-record", "other-record");
+    assertThat(memory.sessions().get(SESSION, AT).orElseThrow().messages())
+        .extracting(MemoryMessage::id)
+        .containsExactly("decision", "other");
+  }
+
+  @Test
+  void erasesSelectedSourceBytesAndRestoredCopiesWithoutErasingOtherAuthorsOrDecisions(
+      @TempDir Path directory) throws Exception {
+    byte[] backup;
+    try (var memory = builder().persistentIn(directory).build()) {
+      seed(memory);
+    }
+    backup = Files.readAllBytes(directory.resolve("sessions.log"));
+    assertThat(new String(backup, java.nio.charset.StandardCharsets.UTF_8))
+        .contains("Willowglass private source");
+    try (var memory = builder().persistentIn(directory).build()) {
+      erase(memory);
+      assertKept(memory);
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+    assertThat(
+            new String(
+                Files.readAllBytes(directory.resolve("sessions.log")),
+                java.nio.charset.StandardCharsets.UTF_8))
+        .doesNotContain("Willowglass")
+        .contains("Keep the launch decision");
+    for (int restore = 0; restore < 2; restore++) {
+      Files.write(directory.resolve("sessions.log"), backup);
+      try (var memory = builder().persistentIn(directory).build()) {
+        assertKept(memory);
+        memory.purgePending();
+        assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+            .isEqualTo(PurgeStatus.PURGED);
+      }
+      assertThat(
+              new String(
+                  Files.readAllBytes(directory.resolve("sessions.log")),
+                  java.nio.charset.StandardCharsets.UTF_8))
+          .doesNotContain("Willowglass");
+    }
+  }
+
+  @Test
+  void restoredUnattributedAttachmentCannotBeReadOrCertifiedPurged() {
+    var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(store).build()) {
+      seed(memory);
+      var attachment = memory.sessions().putAttachment(SESSION, "Willowglass old attachment");
+      var backup = new java.util.LinkedHashMap<String, String>();
+      store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
+      store.keysWithPrefix("").stream()
+          .filter(key -> key.startsWith("wm-attachment"))
+          .forEach(store::delete);
+      erase(memory);
+      memory.purgePending();
+      backup.forEach(store::put);
+      assertThatThrownBy(() -> memory.sessions().attachment(SESSION, attachment))
+          .isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+      assertThatThrownBy(memory::purgePending).isInstanceOf(RuntimeException.class);
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+    }
+  }
+
+  @Test
+  void restoredStagedSourceCopyIsDeletedAndCannotBeReintroduced() throws Exception {
+    var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(store).build()) {
+      seed(memory);
+      var key =
+          java.util.HexFormat.of()
+              .formatHex(
+                  java.security.MessageDigest.getInstance("SHA-256")
+                      .digest(
+                          ("id" + '\u001f' + "private")
+                              .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                  0,
+                  8);
+      var copy =
+          MemoryRecord.create(
+              "staged-copy",
+              SESSION,
+              MemoryType.EPISODIC,
+              "Willowglass staged private",
+              Map.of(WorkingMemorySessions.EXTRACTED_FROM, key),
+              AT);
+      var held = memory.sessions().get(SESSION, AT).orElseThrow();
+      memory.sessions().save(held.stage(copy));
+      var backup = new java.util.LinkedHashMap<String, String>();
+      store.keysWithPrefix("").forEach(k -> backup.put(k, store.get(k).orElseThrow()));
+      memory.sessions().save(held);
+      erase(memory);
+      memory.purgePending();
+      backup.forEach(store::put);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().staged()).isEmpty();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+      memory.purgePending();
+      assertThat(store.keysWithPrefix("").stream().map(k -> store.get(k).orElseThrow()))
+          .noneMatch(value -> value.contains("Willowglass"));
+      assertThatThrownBy(() -> memory.sessions().stage(SESSION, copy, AT))
+          .isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  @Test
+  void failedTurnsAreStillErasedFromThePhysicalTranscript() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      memory
+          .sessions()
+          .save(
+              before.withMessages(
+                  before.messages().stream()
+                      .map(turn -> turn.id().equals("private") ? turn.markFailed() : turn)
+                      .toList()));
+      erase(memory);
+      assertKept(memory);
+    }
+  }
+
+  @Test
+  void newIncarnationCanReuseTheSessionAndTurnIds() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      erase(memory);
+      memory.sessions().delete(SESSION, AT);
+      append(memory, "private", "A later unrelated message", "dana");
+      erase(memory);
+      memory.purgePending();
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().messages())
+          .extracting(MemoryMessage::content)
+          .containsExactly("A later unrelated message");
+    }
+  }
+
+  @Test
+  void aSourceSharedWithARetainedDecisionRefusesBeforeMutation() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      remember(memory, "shared-decision", "private", MemoryType.SEMANTIC, "dana", "Kept decision");
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.sessions().get(SESSION, AT)).contains(before);
+      assertThat(memory.engine().records(SCOPE)).hasSize(4);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"wm.turnTrust.unattributed", "wm.turnTrust."})
+  void opaqueDataUnderTrustPrefixRefusesBeforeMutation(String key) {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var before =
+          memory
+              .sessions()
+              .get(SESSION, AT)
+              .orElseThrow()
+              .withData(key, "Willowglass opaque private data");
+      memory.sessions().save(before);
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.sessions().get(SESSION, AT)).contains(before);
+      assertThat(memory.engine().records(SCOPE)).hasSize(3);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
+  @Test
+  void opaqueSummaryRefusesBeforeMutation() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var before =
+          memory.sessions().get(SESSION, AT).orElseThrow().withSummary("Unknown source summary");
+      memory.sessions().save(before);
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.sessions().get(SESSION, AT)).contains(before);
+      assertThat(memory.engine().records(SCOPE)).hasSize(3);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"private,", "private,,decision", " private", ","})
+  void malformedSourceIdentityRefusesBeforeMutation(String source) {
+    try (var memory = builder().build()) {
+      seed(memory);
+      remember(memory, "malformed", source, MemoryType.EPISODIC, "dana", "Unknown source");
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.sessions().get(SESSION, AT)).contains(before);
+      assertThat(memory.engine().records(SCOPE)).hasSize(4);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
+  @Test
+  void ambiguousTurnIdentityRefusesBeforeMutation() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      var turns = new java.util.ArrayList<>(before.messages());
+      turns.add(
+          MemoryMessage.user("Different content with the same identity", AT).withId("private"));
+      memory.sessions().save(before.withMessages(turns));
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().messages()).hasSize(4);
+      assertThat(memory.engine().records(SCOPE)).hasSize(3);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
+  @Test
+  void laterTurnsSurviveRetryAndCopiesCannotReuseTheErasedSource() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var original =
+          memory.engine().records(SCOPE).stream()
+              .filter(record -> record.id().equals("private-record"))
+              .findFirst()
+              .orElseThrow();
+      erase(memory);
+      append(memory, "later", "Later personal message", "dana");
+      remember(memory, "later-record", "later", MemoryType.EPISODIC, "dana", "Later fact");
+      erase(memory);
+      memory.purgePending();
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().messages())
+          .extracting(MemoryMessage::id)
+          .containsExactly("decision", "other", "later");
+      assertThat(memory.engine().records(SCOPE))
+          .extracting(MemoryRecord::id)
+          .containsExactlyInAnyOrder("decision-record", "other-record", "later-record");
+      var copy =
+          MemoryRecord.create(
+              "copy",
+              SESSION,
+              MemoryType.EPISODIC,
+              "Copy of selected source",
+              original.metadata(),
+              AT);
+      assertThatThrownBy(() -> memory.engine().remember(copy, new float[] {1, 0}))
+          .isInstanceOf(IllegalStateException.class);
+      assertThat(
+              memory
+                  .erasureStatus("acme", "offboard")
+                  .orElseThrow()
+                  .selection()
+                  .orElseThrow()
+                  .recordIds())
+          .containsExactly("private-record");
+    }
+  }
+
+  @Test
+  void restoredOpaqueSummaryRefusesReadAndPurgeWithoutCertifyingErasure() {
+    var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(store).build()) {
+      seed(memory);
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      memory.sessions().save(before.withSummary("Willowglass compacted private source"));
+      var backup = new java.util.LinkedHashMap<String, String>();
+      store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
+      memory.sessions().save(before);
+      erase(memory);
+      memory.purgePending();
+      backup.forEach(store::put);
+      assertThatThrownBy(() -> memory.sessions().get(SESSION, AT))
+          .isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+      assertThatThrownBy(memory::purgePending).isInstanceOf(RuntimeException.class);
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+    }
+  }
+
+  @Test
+  void restoredSourceObservationInvalidatesAnOldPurgeCertificate() {
+    var ledger = com.integrallis.memory.api.erasure.ErasureLedger.inMemory();
+    var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().erasureLedger(ledger).sessionStore(store).build()) {
+      seed(memory);
+      var backup = new java.util.LinkedHashMap<String, String>();
+      store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
+      erase(memory);
+      memory.purgePending();
+      var old = memory.erasureStatus("acme", "offboard").orElseThrow();
+      assertThat(old.purgeStatus()).isEqualTo(PurgeStatus.PURGED);
+      backup.forEach(store::put);
+      assertKept(memory);
+      ledger.record(old);
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+  }
+
+  @Test
+  void failedSourceLedgerUpdateKeepsRawBytesAndRetriesTheFrozenSelection() {
+    var fail = new java.util.concurrent.atomic.AtomicBoolean(true);
+    var delegate = com.integrallis.memory.api.erasure.ErasureLedger.inMemory();
+    var ledger =
+        new com.integrallis.memory.api.erasure.ErasureLedger() {
+          public void record(com.integrallis.memory.api.erasure.ErasureCertificate entry) {
+            if (fail.get()
+                && entry.selection().map(value -> value.copyRevision() > 0).orElse(false))
+              throw new IllegalStateException("injected source-ledger failure");
+            delegate.record(entry);
+          }
+
+          public java.util.List<com.integrallis.memory.api.erasure.ErasureCertificate> entries() {
+            return delegate.entries();
+          }
+
+          public void close() {
+            delegate.close();
+          }
+        };
+    var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().erasureLedger(ledger).sessionStore(store).build()) {
+      seed(memory);
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(IllegalStateException.class);
+      assertThat(store.keysWithPrefix("").stream().map(key -> store.get(key).orElseThrow()))
+          .anyMatch(value -> value.contains("Willowglass private source"));
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.BEGUN);
+      assertThat(memory.purgePending()).isEmpty();
+      fail.set(false);
+      erase(memory);
+      assertKept(memory);
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+  }
+
+  @Test
+  void matchingSourceAndRecordIdsInAnotherTenantStay() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var original =
+          memory.engine().records(SCOPE).stream()
+              .filter(record -> record.id().equals("private-record"))
+              .findFirst()
+              .orElseThrow();
+      var otherScope = MemoryScope.of("other-tenant", "shared").withSession("thread");
+      memory
+          .sessions()
+          .append(
+              otherScope,
+              MemoryMessage.user("Other tenant's private source", AT).withId("private"),
+              AT,
+              Trust.REPORTED);
+      var other =
+          MemoryRecord.create(
+              original.id(),
+              otherScope,
+              MemoryType.EPISODIC,
+              "Other tenant's private fact",
+              original.metadata(),
+              AT);
+      memory.engine().remember(other, new float[] {1, 0});
+      erase(memory);
+      memory.purgePending();
+      assertThat(memory.engine().records(otherScope.segment()))
+          .extracting(MemoryRecord::id)
+          .containsExactly("private-record");
+      assertThat(memory.sessions().get(otherScope, AT).orElseThrow().messages())
+          .extracting(MemoryMessage::content)
+          .containsExactly("Other tenant's private source");
+    }
+  }
+
+  @Test
+  void writerResumeFindsRestoredLongTermSourceCopies() {
+    var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().documentStore(store).build()) {
+      seed(memory);
+      remember(memory, "restored-copy", "private", MemoryType.EPISODIC, "dana", "Willowglass copy");
+      var backup = new java.util.LinkedHashMap<String, String>();
+      store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
+      store.keysWithPrefix("").stream()
+          .filter(key -> key.endsWith("restored-copy"))
+          .forEach(store::delete);
+      erase(memory);
+      memory.purgePending();
+      backup.forEach(store::put);
+      memory.erasurePurge().resume();
+      assertKept(memory);
+      memory.purgePending();
+      assertThat(
+              memory
+                  .erasureStatus("acme", "offboard")
+                  .orElseThrow()
+                  .selection()
+                  .orElseThrow()
+                  .copyIds())
+          .contains("restored-copy");
+      assertThat(store.keysWithPrefix("").stream().map(key -> store.get(key).orElseThrow()))
+          .noneMatch(value -> value.contains("Willowglass"));
+    }
+  }
+
+  @Test
+  void restoredSourceMetadataIsRemovedEvenWhenItsRawTurnIsAbsent() {
+    var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(store).build()) {
+      seed(memory);
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      memory
+          .sessions()
+          .save(
+              before.withMessages(
+                  before.messages().stream()
+                      .filter(turn -> !turn.id().equals("private"))
+                      .toList()));
+      var backup = new java.util.LinkedHashMap<String, String>();
+      store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
+      assertThat(backup.values()).anyMatch(value -> value.contains("wm.turnAuthor.author.private"));
+      memory.sessions().save(before);
+      erase(memory);
+      memory.purgePending();
+      backup.forEach(store::put);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().data().keySet())
+          .doesNotContain("wm.turnAuthor.author.private", "wm.turnTrust.private");
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+      memory.purgePending();
+      assertThat(store.keysWithPrefix("").stream().map(key -> store.get(key).orElseThrow()))
+          .noneMatch(
+              value ->
+                  value.contains("wm.turnAuthor.author.private")
+                      || value.contains("wm.turnTrust.private"));
+    }
+  }
+}

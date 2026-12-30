@@ -322,13 +322,16 @@ finishes before it or starts after it and finds no session (`EraseVersusPromoteT
 ```
 
 Send `X-Erasure-Credential` as for segment erasure. `issuedBy` remains an unauthenticated claim;
-the certificate records the authority's approver. `dryRun:true` reports `wouldEraseRecords` without
-writing anything. Repeat with `dryRun:false` to select the records present at execution time.
+the certificate records the authority's approver. `dryRun:true` reports `wouldEraseRecords` and
+`wouldEraseSourceTurns` without writing anything. Repeat with `dryRun:false` to select the records
+present at execution time.
 Selection includes history, not just currently valid records. It preserves other authors, other
 types, other partitions and the partition ACL. Omit `type` to select all types by this author.
 Each partition requires its own authorized request; this endpoint does not accept a wildcard.
 
-Before deletion, the durable ledger freezes exact record IDs and records `BEGUN`. This is a
+Before deletion, the durable ledger freezes exact record IDs and source-turn identities
+(session, incarnation and turn ID), then records `BEGUN`. The response's `selection.sourceTurns`
+reports their count. This is a
 separate erasure kind (`selection` on the certificate, `segmentEpoch:0` internally); it does not
 advance the partition's storage epoch. Selected records and their indexed data, known review
 references and journal lines are removed through the existing purge machinery. New records by
@@ -336,10 +339,14 @@ the same author survive. Reusing a selected ID or deriving a record from it is r
 the same request ID and selector resumes or returns the original selection, even after new records
 arrive. Reusing the request ID for another segment or selector is 409.
 
-The supported case is direct records with attributable journal/review provenance. A request
-refuses before mutation when an unselected derived record depends on the selection, the selected
-records carry session provenance, the partition has session/task/upload state or live consolidation
-tiers, or a deployment restore guard has not implemented selected-record coverage. Guarded or
+Supported cases include direct records with attributable journal/review provenance and records
+with exact source references into plain transcripts. The latter removes those raw turns, including
+failed turns, and their author/trust entries; unrelated turns and later session incarnations stay.
+A request refuses before mutation when an unselected record depends on a selected record or turn,
+source identity or authorship is missing or ambiguous, the partition has opaque summaries, custom
+session data, staging, task/upload state or live consolidation tiers, or a deployment restore guard
+has not implemented selected-record coverage. A selection without exact source turns still refuses
+a partition with session state. Guarded or
 structured deployments and CANTOR receipts currently fall in that last category. It also refuses
 journals that cannot redact, or relevant legacy journal/review entries with unknown provenance.
 These are coverage limits, not permission to erase the whole shared partition. After a selection
@@ -357,10 +364,22 @@ Backups and independent external copies are not physically rewritten by this end
 Session staging also refuses a permanently erased record ID or a record derived from one. If an
 old session log is restored, reads hide those staged copies immediately and the restore guard and
 purge pass remove them before certifying `PURGED`. Unrelated turns, candidates and other tenants'
-identically named records survive. This does not add selective erasure of source turns or remove
-the session-provenance coverage limits above.
+identically named records survive. Frozen source-turn identities also prevent restored raw turns
+and new records derived from those turns from returning. Observing restored turns invalidates an
+older purge result even when no new record ID is discovered.
+
+Opaque summaries/data restored into the erased session incarnation are refused on read and purge;
+their provenance cannot establish which text is safe. That incarnation also refuses new opaque
+summaries/data; create a new session incarnation to resume those features. Attachments currently
+lack incarnation/turn provenance, so a session ID with a selected source erasure refuses new
+attachments, and restored attachments cannot be read or certified purged. These cases require
+additional selective coverage; a failed purge remains pending. A writer startup rechecks restored
+long-term records and their source references before serving them. Direct out-of-band mutation of
+an open store is not a supported backup restoration procedure.
 The HTTP disk-scan/restart/restore tests and scenario `265-author-record-erasure.yaml` cover direct
-record erasure; `SelectedErasurePurgeTest` also covers session staging and restored copies. The
+record erasure; scenario `268-author-source-turn-erasure.yaml` covers shared transcript sources
+through HTTP. `SourceTurnErasureTest` covers physical session-log cleanup, repeated backup restores,
+frozen retries and unsupported provenance; `SelectedErasurePurgeTest` also covers staging copies. The
 existing whole-segment erasure coverage below is broader for auxiliary stores.
 
 **Erasure is two steps: hidden at once, purged by a deadline** (#317). A deletion only makes a
