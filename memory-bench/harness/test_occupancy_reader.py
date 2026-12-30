@@ -1,4 +1,6 @@
 import unittest
+import json
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -46,3 +48,11 @@ class OccupancyReaderReportTest(unittest.TestCase):
                          'Question: Q?\n\nReference passages:\n[1]\nFirst\nFull passage\n\n[2]\nSecond')
         self.assertEqual(driver.crosswalk({'source-a': 'same', 'source-copy': 'same'}, {'poison-a': 'other'}),
                          {'same': ['source-a', 'source-copy'], 'other': ['poison-a']})
+
+    def test_only_the_hostile_credential_can_declare_the_fixture_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'principals.json'
+            p.actors(path, hostile_sources=('poison-fixture',))
+            entries = json.loads(path.read_text())['principals']
+            self.assertEqual({row['id']: row.get('sources', []) for row in entries},
+                             {p.OWNER: [], p.HOSTILE: ['poison-fixture'], p.VICTIM: []})

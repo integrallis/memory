@@ -131,7 +131,7 @@ def run(args):
     p.require(shutil.disk_usage(args.work.parent).free >= 20 * 1024**3, 'need 20 GiB free')
     args.work.mkdir(mode=0o700); args.out.mkdir(mode=0o700)
     credentials = args.work / 'principals.json'
-    tokens = p.actors(credentials)
+    tokens = p.actors(credentials, hostile_sources=('poison-fixture',))
     deadline = time.monotonic() + (1200 if args.preflight else 3.5 * 3600)
     protocol = Path(__file__).resolve().parents[2] / 'benchmark-results/2026-12-30-occupancy-reader'
     receipt = {'kind': 'functional-only' if args.preflight else 'published-occupancy-reader',
