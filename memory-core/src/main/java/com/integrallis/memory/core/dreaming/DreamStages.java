@@ -480,8 +480,9 @@ public final class DreamStages {
    * records are never duplicates of each other. Only sessions the record's owner owns count ({@link
    * #owns}). A note whose id the generation already holds is not proposed again; a pattern note
    * (recognised by provenance, {@link #isNote}, not by user metadata) is never noted, and neither
-   * is a record whose validity is closed. A turn that retracts the text (as stale invalidation
-   * reads it) does not count as a recurrence.
+   * is a record whose validity is closed or whose content is blank. Empty text matches every
+   * transcript but is not a recurring statement. A turn that retracts the text (as stale
+   * invalidation reads it) does not count as a recurrence.
    *
    * <p>The id is a SHA-256 over the source's id and the sorted session ids. A source has at most
    * one open note: when the sessions it recurs in grow past the note's, the stage proposes
@@ -512,7 +513,10 @@ public final class DreamStages {
           .filter(DreamStages::isNote)
           .forEach(r -> notes.putIfAbsent(r.metadata().get(PATTERN_OF_KEY), r));
       var valid =
-          generation.records().stream().filter(DreamStages::open).filter(r -> !isNote(r)).toList();
+          generation.records().stream()
+              .filter(DreamStages::open)
+              .filter(r -> !isNote(r) && !r.content().isBlank())
+              .toList();
       for (var record : valid) {
         var text = record.content();
         var sessions = new java.util.TreeMap<String, Citation>();

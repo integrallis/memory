@@ -716,3 +716,11 @@ tasks.register<JavaExec>("citationValidationSweep") {
         )
     }
 }
+
+// #28: proposal-only applicability, never reader-quality or inference timing.
+tasks.register<JavaExec>("dreamStageApplicability") {
+    group = "application"
+    description = "Observes each shipped dreaming stage on native conversation snapshots."
+    mainClass.set("com.integrallis.memory.bench.DreamStageApplicability")
+    classpath = sourceSets["main"].runtimeClasspath
+}
