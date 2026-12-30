@@ -148,39 +148,51 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
   /**
    * The claims a batch of documents assert, over one shared instruction (#32): the local model's
    * scheduler can fill the instruction once and fork per text. Used by memory-bench's
-   * FactExtractionProbe batch mode; no server path calls it.
+   * FactExtractionProbe batch mode; no server path calls it. Results preserve every input position:
+   * null or blank texts produce empty slots without calling the model. A malformed answer batch
+   * fails as a whole, because its answers cannot safely be assigned to source documents.
    */
   public List<List<Fact>> extractBatch(List<String> texts, List<String> knownPredicates) {
+    Objects.requireNonNull(texts, "texts");
     String system = LlmFactExtractor.instruction(knownPredicates, salience);
-    var users = texts.stream().filter(t -> t != null && !t.isBlank()).toList();
-    if (users.isEmpty()) {
-      return List.of();
+    var users = new java.util.ArrayList<String>();
+    var positions = new java.util.ArrayList<Integer>();
+    var results =
+        new java.util.ArrayList<List<Fact>>(java.util.Collections.nCopies(texts.size(), List.of()));
+    for (int i = 0; i < texts.size(); i++) {
+      var text = texts.get(i);
+      if (text != null && !text.isBlank()) {
+        users.add(text);
+        positions.add(i);
+      }
     }
-    List<String> answers;
+    if (users.isEmpty()) return List.copyOf(results);
+    calls.addAndGet(users.size());
+    final List<String> answers;
     try {
-      answers = model.completeBatch(system, users, maxOutputTokens);
-      calls.addAndGet(users.size());
+      answers = List.copyOf(model.completeBatch(system, List.copyOf(users), maxOutputTokens));
+      if (answers.size() != users.size()) {
+        throw new IllegalStateException("model returned a different number of answers than inputs");
+      }
     } catch (RuntimeException e) {
       callFailures.addAndGet(users.size());
       if (failOnError) {
         throw new IllegalStateException("Fact extraction batch failed: " + e.getMessage(), e);
       }
-      return java.util.Collections.nCopies(users.size(), List.of());
+      return List.copyOf(results);
     }
-    var results = new java.util.ArrayList<List<Fact>>(answers.size());
     for (int i = 0; i < answers.size(); i++) {
       try {
-        results.add(LlmFactExtractor.parse(answers.get(i), predicates));
+        results.set(positions.get(i), LlmFactExtractor.parse(answers.get(i), predicates));
       } catch (RuntimeException e) {
         callFailures.incrementAndGet();
         if (failOnError) {
           throw new IllegalStateException(
-              "Fact extraction failed for text " + i + ": " + e.getMessage(), e);
+              "Fact extraction failed for text " + positions.get(i) + ": " + e.getMessage(), e);
         }
-        results.add(List.of());
       }
     }
-    return results;
+    return List.copyOf(results);
   }
 
   @Override
