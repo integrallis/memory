@@ -151,7 +151,14 @@ class CodingAgentHooksTest {
     // Build a real Memory just to satisfy the parameter; seeding will fail on directory check
     var memory =
         com.integrallis.memory.facade.Memory.builder().embedder(text -> new float[] {1}).build();
-    assertThatThrownBy(() -> GitLogSeeder.seed(memory, SCOPE, dir, 10))
+    assertThatThrownBy(
+            () ->
+                GitLogSeeder.seed(
+                    memory,
+                    com.integrallis.memory.api.security.Principal.user("jordan", "acme"),
+                    SCOPE,
+                    dir,
+                    10))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("not a git repository");
   }

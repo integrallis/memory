@@ -11,6 +11,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - `recall --context-chars N` exposes labelled, bounded context in embedded and remote CLI modes
   (#448, #74). Framing counts toward the cap, and full text is redacted before truncation so a
   cut credential cannot evade a complete-pattern match. This is not a token-budget or injection-safety claim.
+- Git-history seeding drains subprocess output while Git runs, accepts linked worktrees, and
+  preserves pipes in commit subjects. Imports are bounded, credential-redacted and admitted under
+  an explicit caller; returned decisions distinguish stored records, duplicates and refusals (#74).
 
 - Optional context-budget slices allocate already-recalled records by query intent (#522). A
   versioned local data file defines type mappings, reservations, disabled slices and overflow order.
