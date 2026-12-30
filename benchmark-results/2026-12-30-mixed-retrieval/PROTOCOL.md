@@ -75,7 +75,7 @@ Require exactly 10,800 query observations, no duplicate cells, all selected IDs 
 at most five unique returned IDs drawn from that arm's corpus, and a completion marker.
 
 Within each dataset/channel, average each query's O-minus-G recall difference over seeds.
-Bootstrap those 200 paired query differences with 10,000 replacement samples using Python
+Sort queries by their dataset ID before resampling. Bootstrap those 200 paired query differences with 10,000 replacement samples using Python
 `random.Random(288)`. Use the sorted bootstrap means at floor(0.025*N) and ceil(0.975*N)-1
 as interval endpoints. Report seed means, paired intervals, MRR, intrusion and source counts;
 only hybrid recall@5 enters the decision. Do not pool the sources into one accuracy score.
