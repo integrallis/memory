@@ -89,6 +89,45 @@ class SelectedErasurePurgeTest {
   }
 
   @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"read", "resume"})
+  void restoredOpaqueTaskStatusCannotExposeErasedTextOrRemainCertifiedPurged(String path) {
+    var sessions = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(sessions).build()) {
+      seed(memory);
+      var task = SCOPE.withSession("old-task");
+      memory.sessions().serialized(task, () -> {
+        memory.sessions().recordSettled(
+            com.integrallis.memory.api.model.WorkingMemory.create(task, AT)
+                .withData("task", "settled")
+                .withData("task.reason", "Willowglass private"),
+            java.time.Duration.ofHours(24));
+        return null;
+      });
+      assertThat(memory.sessions().settled(task).orElseThrow().data())
+          .containsEntry("task.reason", "Willowglass private");
+      var backup = new java.util.TreeMap<String, String>();
+      sessions.keysWithPrefix("wm-settled").forEach(key -> {
+        backup.put(key, sessions.get(key).orElseThrow());
+        sessions.delete(key);
+      });
+      assertThat(backup).hasSize(1);
+      erase(memory);
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+      backup.forEach(sessions::put);
+      if (path.equals("resume")) memory.erasurePurge().resume();
+      assertThatThrownBy(() -> memory.sessions().settled(task))
+          .isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+      assertThatThrownBy(memory::purgePending).isInstanceOf(RuntimeException.class);
+      assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+    }
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.ValueSource(strings = {"stage", "save", "update"})
   void aPurgedRecordCannotBeWrittenBackThroughSessionStaging(String path) {
     var sessions = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
