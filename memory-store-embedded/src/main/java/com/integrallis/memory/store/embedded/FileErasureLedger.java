@@ -123,7 +123,7 @@ public final class FileErasureLedger implements ErasureLedger {
     c.selection()
         .ifPresent(
             selection -> {
-              field(out, "records-v3");
+              field(out, "records-v4");
               field(out, selection.author());
               field(out, selection.typeId().orElse(""));
               field(out, Integer.toString(selection.recordIds().size()));
@@ -131,6 +131,18 @@ public final class FileErasureLedger implements ErasureLedger {
               field(out, Integer.toString(selection.copyIds().size()));
               new java.util.TreeSet<>(selection.copyIds()).forEach(id -> field(out, id));
               field(out, Long.toString(selection.copyRevision()));
+              field(out, Integer.toString(selection.sourceTurns().size()));
+              selection.sourceTurns().stream()
+                  .sorted(
+                      java.util.Comparator.comparing(ErasureCertificate.SourceTurn::sessionId)
+                          .thenComparing(ErasureCertificate.SourceTurn::incarnation)
+                          .thenComparing(ErasureCertificate.SourceTurn::turnId))
+                  .forEach(
+                      turn -> {
+                        field(out, turn.sessionId());
+                        field(out, turn.incarnation());
+                        field(out, turn.turnId());
+                      });
             });
     return out.toString();
   }
@@ -154,11 +166,13 @@ public final class FileErasureLedger implements ErasureLedger {
     Optional<ErasureCertificate.Selection> selection = Optional.empty();
     if (fields.size() > 13) {
       if (fields.size() < 17
-          || !java.util.Set.of("records-v1", "records-v2", "records-v3").contains(fields.get(13))) {
+          || !java.util.Set.of("records-v1", "records-v2", "records-v3", "records-v4")
+              .contains(fields.get(13))) {
         throw new IllegalStateException("unsupported record-erasure ledger format");
       }
       boolean copiesPresent = !fields.get(13).equals("records-v1");
-      boolean revisionPresent = fields.get(13).equals("records-v3");
+      boolean turnsPresent = fields.get(13).equals("records-v4");
+      boolean revisionPresent = turnsPresent || fields.get(13).equals("records-v3");
       int count = Integer.parseInt(fields.get(16));
       if (count < 0
           || count > fields.size() - 17
@@ -172,17 +186,33 @@ public final class FileErasureLedger implements ErasureLedger {
       }
       var copies = new java.util.HashSet<String>();
       long revision = 0;
+      var turns = new java.util.HashSet<ErasureCertificate.SourceTurn>();
       if (copiesPresent) {
         int offset = 17 + count;
         if (offset >= fields.size())
           throw new IllegalStateException("missing record-erasure copy count");
         int copyCount = Integer.parseInt(fields.get(offset));
-        int end = fields.size() - (revisionPresent ? 1 : 0);
-        if (copyCount < 0 || copyCount != end - offset - 1) {
+        if (copyCount < 0 || copyCount > fields.size() - offset - 1)
           throw new IllegalStateException("record-erasure copy count does not match ledger entry");
-        }
+        int end = offset + 1 + copyCount;
         copies.addAll(fields.subList(offset + 1, end));
-        if (revisionPresent) revision = Long.parseLong(fields.getLast());
+        int next = end;
+        if (revisionPresent) revision = Long.parseLong(fields.get(next++));
+        if (turnsPresent) {
+          int turnCount = Integer.parseInt(fields.get(next++));
+          if (turnCount < 0
+              || turnCount > (fields.size() - next) / 3
+              || (long) turnCount * 3 != fields.size() - next)
+            throw new IllegalStateException("source-turn count does not match ledger entry");
+          for (int i = 0; i < turnCount; i++) {
+            if (!turns.add(
+                new ErasureCertificate.SourceTurn(
+                    fields.get(next++), fields.get(next++), fields.get(next++))))
+              throw new IllegalStateException("duplicate source-turn identity");
+          }
+        }
+        if (next != fields.size())
+          throw new IllegalStateException("unexpected record-erasure ledger fields");
         if (copies.size() != copyCount)
           throw new IllegalStateException("duplicate record-erasure copy identity");
       }
@@ -193,7 +223,8 @@ public final class FileErasureLedger implements ErasureLedger {
                   fields.get(15).isEmpty() ? Optional.empty() : Optional.of(fields.get(15)),
                   ids,
                   copies,
-                  revision));
+                  revision,
+                  turns));
     } else if (fields.size() != 12 && fields.size() != 13) {
       throw new IllegalStateException(
           "erasure ledger entry has " + fields.size() + " fields, expected 13");

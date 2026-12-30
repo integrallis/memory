@@ -179,6 +179,35 @@ class SelectedRecordErasureTest {
   }
 
   @Test
+  void standaloneErasureRefusesExactSourceTurnsBeforeMutation() {
+    var vectors = new BruteForceVectorIndex(2);
+    try (var store = new MemoryStore(new InMemoryDocumentStore(), vectors)) {
+      var selected =
+          MemoryRecord.create(
+              "selected",
+              SHARED.withSession("thread"),
+              MemoryType.SEMANTIC,
+              "private source",
+              Map.of(
+                  "author",
+                  "dana",
+                  WorkingMemorySessions.SOURCE_TURNS,
+                  "turn",
+                  WorkingMemorySessions.SOURCE_SESSION,
+                  "incarnation"),
+              AT);
+      store.remember(selected, new float[] {1, 0});
+      assertThatThrownBy(
+              () -> store.eraseRecords(SHARED, "dana", Optional.empty(), "request", AT, "privacy"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("coordinated session erasure");
+      assertThat(store.records(SHARED)).containsExactly(selected);
+      assertThat(vectors.size()).isEqualTo(1);
+      assertThat(store.erasureLedger().entries()).isEmpty();
+    }
+  }
+
+  @Test
   void derivedRecordsOutsideSelectionRefuseBeforeAnyMutation() {
     try (var store = new MemoryStore(new InMemoryDocumentStore(), new BruteForceVectorIndex(2))) {
       store.remember(record("source", "dana"), new float[] {1, 0});

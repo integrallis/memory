@@ -2,6 +2,8 @@
 # Every entry tagged debt-2026-12-02 is a finding to resolve (reach it from a surface, delete
 # it, or replace the tag with the real reason it is library-only). See #448.
 
+com.integrallis.memory.core.MemoryStore#eraseRecords(Lcom/integrallis/memory/api/model/MemoryScope;Ljava/lang/String;Ljava/util/Optional;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;)Lcom/integrallis/memory/api/erasure/ErasureCertificate;  library-only: standalone core erasure rejects source turns without a session coordinator; the facade uses the coordinated overload
+
 # WP1 retrieval knobs (in progress)
 com.integrallis.memory.api.query.RetrievalSettings#withDiversity  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withFusionSmoothing  debt-2026-12-02 #448

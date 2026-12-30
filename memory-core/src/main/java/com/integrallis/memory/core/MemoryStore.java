@@ -1631,13 +1631,50 @@ public final class MemoryStore implements AutoCloseable {
     this.erasureLedger = Objects.requireNonNull(value, "value");
     epochs.clear();
     erasedRecordIds.clear();
+    erasedSourceTurns.clear();
     value.entries().forEach(this::installSelection);
   }
 
   private final java.util.concurrent.ConcurrentHashMap<String, java.util.Set<String>>
       erasedRecordIds = new java.util.concurrent.ConcurrentHashMap<>();
 
+  private final java.util.concurrent.ConcurrentHashMap<
+          String, java.util.Set<ErasureCertificate.SourceTurn>>
+      erasedSourceTurns = new java.util.concurrent.ConcurrentHashMap<>();
+
+  java.util.Set<ErasureCertificate.SourceTurn> selectedSourceTurns(MemoryScope scope) {
+    return erasedSourceTurns.getOrDefault(scope.segmentKey(), java.util.Set.of());
+  }
+
+  void rememberErasedSourceTurns(
+      MemoryScope scope, java.util.Set<ErasureCertificate.SourceTurn> observed) {
+    if (observed.isEmpty()) return;
+    synchronized (writeLock) {
+      for (var entry : erasureLedger.entries()) {
+        if (!entry.segment().equals(scope.segment())
+            || entry.selection().isEmpty()
+            || java.util.Collections.disjoint(
+                entry.selection().orElseThrow().sourceTurns(), observed)) continue;
+        installSelection(
+            erasureLedger.observeCopies(scope.tenantId(), entry.requestId(), java.util.Set.of()));
+        erasureCopyListener.run();
+      }
+    }
+  }
+
   private void installSelection(ErasureCertificate entry) {
+    entry
+        .selection()
+        .ifPresent(
+            selection ->
+                erasedSourceTurns.compute(
+                    entry.segment().segmentKey(),
+                    (key, previous) -> {
+                      var turns = new java.util.HashSet<ErasureCertificate.SourceTurn>();
+                      if (previous != null) turns.addAll(previous);
+                      turns.addAll(selection.sourceTurns());
+                      return java.util.Set.copyOf(turns);
+                    }));
     entry
         .selection()
         .ifPresent(
@@ -1894,7 +1931,28 @@ public final class MemoryStore implements AutoCloseable {
 
   /** The same permanent-ID check for long-term records and session staging. */
   boolean selectedSourcesLive(MemoryRecord record) {
-    return selectedSourcesLive(record, erasedRecordIds.get(record.scope().segmentKey()));
+    return selectedSourcesLive(record, erasedRecordIds.get(record.scope().segmentKey()))
+        && !usesSelectedTurns(record, selectedSourceTurns(record.scope()));
+  }
+
+  private static boolean usesSelectedTurns(
+      MemoryRecord record, java.util.Set<ErasureCertificate.SourceTurn> turns) {
+    if (turns.isEmpty()
+        || (!record.metadata().containsKey(WorkingMemorySessions.SOURCE_TURNS)
+            && !record.metadata().containsKey(WorkingMemorySessions.SOURCE_TURN_REFS)))
+      return false;
+    return !java.util.Collections.disjoint(turns, SelectedSourceTurns.of(record));
+  }
+
+  private static java.util.Set<String> rootsIncludingSourceTurns(
+      java.util.Set<String> roots,
+      java.util.Set<ErasureCertificate.SourceTurn> turns,
+      List<MemoryRecord> candidates) {
+    var all = new java.util.HashSet<>(roots);
+    for (var record : candidates) {
+      if (usesSelectedTurns(record, turns)) all.add(record.id());
+    }
+    return all;
   }
 
   static boolean selectedSourcesLive(MemoryRecord record, java.util.Set<String> erased) {
@@ -1911,7 +1969,11 @@ public final class MemoryStore implements AutoCloseable {
     // A concurrent purge persists copy IDs before deleting their provenance. Read the monotonic
     // tombstones after the graph snapshot, so a disappearing edge remains covered by its ID.
     return selectedClosure(
-        erasedRecordIds.getOrDefault(scope.segmentKey(), java.util.Set.of()), candidates);
+        rootsIncludingSourceTurns(
+            erasedRecordIds.getOrDefault(scope.segmentKey(), java.util.Set.of()),
+            selectedSourceTurns(scope),
+            candidates),
+        candidates);
   }
 
   private List<MemoryRecord> erasureCandidates(MemoryScope scope, List<MemoryRecord> staged) {
@@ -1949,7 +2011,8 @@ public final class MemoryStore implements AutoCloseable {
       for (var entry : erasureLedger.entries()) {
         if (entry.selection().isEmpty() || !entry.segment().equals(scope.segment())) continue;
         var selected = entry.selection().orElseThrow();
-        var ids = selected.allRecordIds();
+        var ids =
+            rootsIncludingSourceTurns(selected.allRecordIds(), selected.sourceTurns(), candidates);
         if (candidates.stream().allMatch(record -> selectedSourcesLive(record, ids))) continue;
         var copies = selectedClosure(ids, candidates);
         var updated = erasureLedger.observeCopies(scope.tenantId(), entry.requestId(), copies);
@@ -11014,15 +11077,17 @@ public final class MemoryStore implements AutoCloseable {
                               .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR)))
           .filter(r -> typeId.isEmpty() || typeId.get().equals(r.typeId()))
           .forEach(r -> ids.add(r.id()));
-      if (records.stream()
+      var sourceTurns = new java.util.HashSet<ErasureCertificate.SourceTurn>();
+      records.stream()
           .filter(r -> ids.contains(r.id()))
-          .anyMatch(
-              r ->
-                  r.scope().sessionId().isPresent()
-                      || r.metadata().containsKey(WorkingMemorySessions.SOURCE_TURNS)
-                      || r.metadata().containsKey(WorkingMemorySessions.SOURCE_TURN_REFS))) {
+          .forEach(r -> sourceTurns.addAll(SelectedSourceTurns.of(r)));
+      if (!sourceTurns.isEmpty()
+          && records.stream()
+              .filter(r -> !ids.contains(r.id()))
+              .anyMatch(
+                  r -> !java.util.Collections.disjoint(sourceTurns, SelectedSourceTurns.of(r)))) {
         throw new UnsupportedOperationException(
-            "selected records have session provenance requiring selective-erasure support");
+            "selected source turn also supports a retained record");
       }
       if (records.stream()
           .filter(r -> !ids.contains(r.id()))
@@ -11043,7 +11108,8 @@ public final class MemoryStore implements AutoCloseable {
       if (journal != null && !journal.canRedactRecords(scope.segmentKey(), ids)) {
         throw new UnsupportedOperationException("journal cannot cover this record selection");
       }
-      return new ErasureCertificate.Selection(author, typeId, ids);
+      return new ErasureCertificate.Selection(
+          author, typeId, ids, java.util.Set.of(), 0, sourceTurns);
     }
   }
 
@@ -11057,6 +11123,32 @@ public final class MemoryStore implements AutoCloseable {
       String requestId,
       Instant at,
       String issuedBy) {
+    return eraseRecords(
+        scope,
+        author,
+        typeId,
+        requestId,
+        at,
+        issuedBy,
+        selection -> {
+          if (!selection.sourceTurns().isEmpty())
+            throw new UnsupportedOperationException(
+                "source turns require coordinated session erasure");
+        });
+  }
+
+  /**
+   * Freezes a selection only after its coordinated session coverage passes under the write lock.
+   */
+  public ErasureCertificate eraseRecords(
+      MemoryScope scope,
+      String author,
+      Optional<String> typeId,
+      String requestId,
+      Instant at,
+      String issuedBy,
+      java.util.function.Consumer<ErasureCertificate.Selection> validateSources) {
+    Objects.requireNonNull(validateSources, "validateSources");
     synchronized (writeLock) {
       var segment = scope.segment();
       var previous = erasureLedger.find(segment.tenantId(), requestId);
@@ -11074,6 +11166,7 @@ public final class MemoryStore implements AutoCloseable {
         return finishRecordErasure(entry);
       }
       var selection = selectForErasure(segment, author, typeId);
+      validateSources.accept(selection);
       var begun =
           new ErasureCertificate(
               segment,
