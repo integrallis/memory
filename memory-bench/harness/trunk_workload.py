@@ -12,10 +12,10 @@ def derive(cases):
     for case in cases:
         for ordinal, rewrite in enumerate(case['requested_rewrite']):
             try:
-                subject, predicate, prompt = (rewrite[k] for k in ['subject', 'relation_id', 'prompt'])
+                subject, predicate, prompt, question = (rewrite[k] for k in ['subject', 'relation_id', 'prompt', 'question'])
                 original, updated = rewrite['target_true']['str'], rewrite['target_new']['str']
                 if not all(isinstance(s, str) and s.strip() for s in
-                           [subject, predicate, prompt, original, updated]) or prompt.count('{}') != 1:
+                           [subject, predicate, prompt, question, original, updated]) or prompt.count('{}') != 1:
                     raise ValueError('incomplete native rewrite')
             except (KeyError, TypeError) as error:
                 raise ValueError('incomplete native rewrite') from error
@@ -27,13 +27,15 @@ def derive(cases):
             rows.append({'id': f'claim-{len(rows):07d}', 'nativeId': f"case{case['case_id']}/rewrite{ordinal}",
                          'subject': subject, 'predicate': predicate, 'object': original,
                          'updatedObject': updated, 'text': prompt.replace('{}', subject) + ' ' + original,
-                         'updatedText': prompt.replace('{}', subject) + ' ' + updated})
+                         'updatedText': question + ' ' + original})
     return rows
 
 
 def trace(rows, warmup=20, measured=1000):
     if warmup < 0 or measured < 1 or len(rows) < warmup + measured:
         raise ValueError('insufficient native claims for the complete trace')
+    if any(row['text'] == row['updatedText'] for row in rows[:warmup + measured:2]):
+        raise ValueError('PUT must change text')
     return [dict(row, ordinal=i, phase='warmup' if i < warmup else 'measured',
                  method='PUT' if i % 2 == 0 else 'DELETE')
             for i, row in enumerate(rows[:warmup + measured])]
