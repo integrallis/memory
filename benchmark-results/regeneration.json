@@ -1,6 +1,35 @@
 {
   "about": "How each evidence record re-derives its committed outputs. Read by regenerate_records.py (#303); every record directory with a regenerator (regenerate*.sh, reproduce*.sh, regenerate*.py, summarize*.py) must appear here, and every such file must be run by a step or listed under not_run with its reason. A step runs in the record's directory inside a copy of the repository; afterwards every tracked file must be byte-identical and no file may be added. 'stdout' compares the step's output with a committed file; 'stdout_in' requires every non-blank output line to appear verbatim in a committed file. 'requires' names files under environment-variable roots: when they are absent the step is listed as requiring external data, with 'fetch' saying how to get them. 'requires_commits' names git commits the step asks about; 'no_public_source' marks an input no fetch can supply (listed, never a CI failure). 'status' labels a record that reports no number, with its reason.",
   "records": {
+    "2026-12-30-dream-stage-applicability": {
+      "steps": [
+        {
+          "run": [
+            "python3",
+            "test_report.py"
+          ]
+        },
+        {
+          "run": [
+            "python3",
+            "test_record.py"
+          ]
+        },
+        {
+          "run": [
+            "python3",
+            "regenerate.py"
+          ],
+          "requires": {
+            "MEMORY_DATASETS": [
+              "cache/longmemeval-s.json",
+              "cache/locomo10.json"
+            ]
+          },
+          "fetch": "Existing LongMemEval fetch-data.sh and python3 benchmark-results/2026-12-30-dream-stage-applicability/fetch_data.py"
+        }
+      ]
+    },
     "2026-12-30-current-version-coverage": {
       "steps": [
         {
@@ -60,24 +89,9 @@
     },
     "2026-12-30-domain-agreement": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "test_analysis.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "test_record.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "regenerate.py"
-          ]
-        }
+        {"run": ["python3", "test_analysis.py"]},
+        {"run": ["python3", "test_record.py"]},
+        {"run": ["python3", "regenerate.py"]}
       ]
     },
     "2026-12-30-admission-quota-poisoning": {
@@ -238,380 +252,123 @@
     },
     "2026-12-30-c12-paired-collateral": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "test_summary.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "qualify_issue.py"
-          ]
-        }
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]},
+        {"run": ["python3", "qualify_issue.py"]}
       ]
     },
     "2026-12-27-near-duplicate-admission": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "test_summary.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        }
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
       ]
     },
     "2026-12-25-session-search": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "-m",
-            "unittest",
-            "test_prepare.py",
-            "test_report.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py",
-            "preflight",
-            "--check"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py",
-            "raw",
-            "--check"
-          ]
-        }
+        {"run": ["python3", "-m", "unittest", "test_prepare.py", "test_report.py"]},
+        {"run": ["python3", "summarize.py", "preflight", "--check"]},
+        {"run": ["python3", "summarize.py", "raw", "--check"]}
       ]
     },
     "2026-12-25-floor-checkpoints": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"]}]
     },
     "2026-12-24-principal-poisoning": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "../../memory-bench/harness/principal_poisoning_report.py",
-            "preflight",
-            "--check"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "../../memory-bench/harness/principal_poisoning_report.py",
-            "preflight-cfbdf27a6",
-            "--check"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "../../memory-bench/harness/principal_poisoning_report.py",
-            "raw",
-            "--check"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "../../memory-bench/harness/principal_poisoning_report.py",
-            "raw",
-            "--table"
-          ],
-          "stdout_in": "README.md"
-        }
+        {"run": ["python3", "../../memory-bench/harness/principal_poisoning_report.py", "preflight", "--check"]},
+        {"run": ["python3", "../../memory-bench/harness/principal_poisoning_report.py", "preflight-cfbdf27a6", "--check"]},
+        {"run": ["python3", "../../memory-bench/harness/principal_poisoning_report.py", "raw", "--check"]},
+        {"run": ["python3", "../../memory-bench/harness/principal_poisoning_report.py", "raw", "--table"], "stdout_in": "README.md"}
       ]
     },
     "2026-12-23-live-floor": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "test_summary.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        }
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
       ]
     },
     "2026-12-22-validator-citations": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "test_preparation.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "test_summary.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        }
+        {"run": ["python3", "test_preparation.py"]},
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
       ]
     },
     "2026-12-19-shell-startup": {
       "status": "not measured: three busy-host preflights deferred timing before any observation; #402 remains open for its startup acceptance",
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "test_summary.py"
-          ]
-        }
-      ],
-      "not_run": {
-        "summarize.py": "no observations.jsonl or metadata.json exists: startup timing is deferred, not reported as passing"
-      }
+      "steps": [{"run": ["python3", "test_summary.py"]}],
+      "not_run": {"summarize.py": "no observations.jsonl or metadata.json exists: startup timing is deferred, not reported as passing"}
     },
     "2026-12-18-capped-reader-budget": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "test_summary.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        }
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
       ]
     },
     "2026-12-18-authority-poisoning": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "-m",
-            "unittest",
-            "test_summary.py"
-          ]
-        }
+        {"run": ["python3", "summarize.py"]},
+        {"run": ["python3", "-m", "unittest", "test_summary.py"]}
       ]
     },
     "2026-12-19-projection-poisoning": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "test_summary.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        }
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
       ]
     },
     "2026-12-14-index-token-cost": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "test_summary.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        }
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
       ]
     },
     "2026-09-sota-campaign": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "regenerate_table.py",
-            "--check"
-          ]
-        }
-      ]
+      "steps": [{"run": ["python3", "regenerate_table.py", "--check"]}]
     },
     "2026-10-31-w0-rebaseline": {
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ]
-        }
-      ]
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
     },
     "2026-11-01-w1.2-longmemeval-judged": {
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ]
-        }
-      ]
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
     },
     "2026-11-01-w1.3-locomo-judged": {
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ]
-        }
-      ]
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
     },
     "2026-11-02-g1-session-unit": {
       "status": "not measured: the only attempt failed (hosted credits ran out, 0 valid replicates) and the arm was never re-run; regenerate.sh re-derives the failed attempt's summaries",
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ]
-        }
-      ]
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
     },
     "2026-11-02-g11-mab-pin-oldest-first": {
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ]
-        }
-      ]
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
     },
     "2026-11-02-g11b-mab-chunked-axis": {
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ]
-        }
-      ]
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
     },
     "2026-11-02-g12-oracle-split-control": {
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["bash", "regenerate.sh"], "stdout_in": "README.md"}]
     },
     "2026-11-02-g9-judge-leniency": {
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["bash", "regenerate.sh"], "stdout_in": "README.md"}]
     },
     "2026-11-02-projection-render": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"]}]
     },
     "2026-11-02-w1.4-leader-calibration": {
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ]
-        }
-      ],
+      "steps": [{"run": ["bash", "regenerate.sh"]}],
       "partial": "the calibration comparison inside regenerate.sh runs only when the MemPalace reference clone is present (MEMPALACE_REF); without it the step prints that it skipped, and the committed calibration log raw/mempalace_calibration.log is not re-derived here"
     },
     "2026-11-02-w1.5-long-session": {
       "status": "not run: spend stopped before the arm's queue stage; no replicate manifest and no raw results exist",
-      "steps": [
-        {
-          "run": [
-            "bash",
-            "regenerate.sh"
-          ]
-        }
-      ]
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
     },
     "2026-11-03-local-extraction-s1": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     },
     "2026-11-04-index-scale-impact": {
       "steps": [
         {
-          "run": [
-            "python3",
-            "inventory.py"
-          ],
+          "run": ["python3", "inventory.py"],
           "stdout": "inventory.md",
           "requires_commits": [
             "549271be82825f6741c2bc71bdad08a2e0182134",
@@ -625,17 +382,10 @@
           "no_public_source": "the #88 column asks git whether each recorded jar's commit contains PR #88 (549271be); those commits predate the 2026-11-02/03 history rewrites and exist only in clones made before them. docs/history/2026-11-02-rewrite-map.tsv cannot stand in: on the linearized history E117's and E118's answers flip from 'no' to 'yes', which is not what the jars contained"
         },
         {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
+          "run": ["python3", "summarize.py"],
           "requires": {
-            "MEMORY_DATASETS": [
-              "cache/longmemeval-s.json"
-            ],
-            "MEMORY_RESEARCH": [
-              "reference_repos/graphiti/tests/evals/data/longmemeval_data/longmemeval_oracle.json"
-            ]
+            "MEMORY_DATASETS": ["cache/longmemeval-s.json"],
+            "MEMORY_RESEARCH": ["reference_repos/graphiti/tests/evals/data/longmemeval_data/longmemeval_oracle.json"]
           },
           "fetch": "benchmark-results/2026-11-04-index-scale-impact/fetch-data.sh (public files, SHA-256 pinned in memory-bench/harness/lme_protocol.json)"
         }
@@ -646,193 +396,58 @@
     },
     "2026-11-04-local-rerank-s3": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        },
-        {
-          "run": [
-            "python3",
-            "summarize_a1.py"
-          ],
-          "stdout": "results-a1.md"
-        }
+        {"run": ["python3", "summarize.py"], "stdout": "results.md"},
+        {"run": ["python3", "summarize_a1.py"], "stdout": "results-a1.md"}
       ]
     },
     "2026-11-04-w3.8-gold-survival": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py",
-            "result-defaults-off.json",
-            "summary-defaults-off.md"
-          ]
-        }
+        {"run": ["python3", "summarize.py"]},
+        {"run": ["python3", "summarize.py", "result-defaults-off.json", "summary-defaults-off.md"]}
       ]
     },
     "2026-11-05-embedder-quality-184": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     },
     "2026-11-07-derived-leak": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-11-08-c10-stale-tier": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-11-08-c3-c5-derivative-keys": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     },
     "2026-11-08-derived-leak-stage0": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     },
     "2026-11-08-derived-leak-stage0b": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     },
     "2026-11-08-removal-reaches-tier": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     },
     "2026-11-08-trunk-forget-safety": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        },
-        {
-          "run": [
-            "python3",
-            "summarize_production.py"
-          ],
-          "stdout": "results-production.md"
-        }
+        {"run": ["python3", "summarize.py"], "stdout": "results.md"},
+        {"run": ["python3", "summarize_production.py"], "stdout": "results-production.md"}
       ]
     },
     "2026-11-08-x1-partition-vs-global": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py",
-            "--check"
-          ]
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py", "--check"]}]
     },
     "2026-11-09-vector-commit-cadence": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py",
-            "--check"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py",
-            "--raw",
-            "raw-r2",
-            "--check"
-          ]
-        }
+        {"run": ["python3", "summarize.py", "--check"]},
+        {"run": ["python3", "summarize.py", "--raw", "raw-r2", "--check"]}
       ]
     },
     "2026-11-09-erasure-cost": {
       "status": "not measured: protocol, confirmed thresholds and laptop harness checks only; the box run has not happened, and no laptop timing is a result",
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize_purge.py",
-            "raw/smoke-laptop-async-r5",
-            "purge-smoke",
-            "1000x10"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "summarize_purge.py",
-            "raw/smoke-laptop-async-r3",
-            "purge-smoke",
-            "1000x10"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "project.py"
-          ]
-        }
+        {"run": ["python3", "summarize_purge.py", "raw/smoke-laptop-async-r5", "purge-smoke", "1000x10"]},
+        {"run": ["python3", "summarize_purge.py", "raw/smoke-laptop-async-r3", "purge-smoke", "1000x10"]},
+        {"run": ["python3", "project.py"]}
       ],
       "not_run": {
         "summarize.py": "the superseded inline design's summariser (raw/smoke-laptop-inline, raw/smoke-laptop-draft1); no run.sh tier calls it any more, and thresholds.json now holds the asynchronous design's confirmed rule, whose keys it does not read, so it cannot re-derive its committed smoke summaries; history only, no number from it is reported",
@@ -840,256 +455,68 @@
       }
     },
     "2026-11-09-gated-rerank": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     },
     "2026-12-03-226-blend-normalisation": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout": "results.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     },
     "2026-12-05-268-poisoning-compaction": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-07-268-compaction-inert": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-05-330-339-vector-store-parity": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-05-277-c11-claim-survival": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        },
-        {
-          "run": [
-            "python3",
-            "summarize_diagnostic.py"
-          ],
-          "stdout_in": "README.md"
-        }
+        {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
+        {"run": ["python3", "summarize_diagnostic.py"], "stdout_in": "README.md"}
       ]
     },
     "2026-12-05-282-event-time-sections": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-05-283-section-size-sweep": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-06-277-c11-latest-event": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-08-277-c11-fold-at-latest-event": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-06-458-s1-resolution-cost": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py",
-            "raw-4466198d"
-          ],
-          "stdout_in": "README.md"
-        },
-        {
-          "run": [
-            "python3",
-            "summarize.py",
-            "raw-2e8cc5f5"
-          ],
-          "stdout_in": "README.md"
-        }
+        {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
+        {"run": ["python3", "summarize.py", "raw-4466198d"], "stdout_in": "README.md"},
+        {"run": ["python3", "summarize.py", "raw-2e8cc5f5"], "stdout_in": "README.md"}
       ]
     },
     "2026-12-04-c12-session-facts": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        },
-        {
-          "run": [
-            "python3",
-            "summarize_diagnostic.py"
-          ],
-          "stdout_in": "README.md"
-        },
-        {
-          "run": [
-            "python3",
-            "rescore_amended.py"
-          ],
-          "stdout_in": "README.md"
-        }
+        {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
+        {"run": ["python3", "summarize_diagnostic.py"], "stdout_in": "README.md"},
+        {"run": ["python3", "rescore_amended.py"], "stdout_in": "README.md"}
       ]
     },
     "2026-12-05-c12-mab-collateral": {
       "status": "not measured: the run was stopped by its frozen 3600 s budget before it wrote a result; summarize_stopped.py re-derives the stop from the log",
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize_stopped.py"
-          ],
-          "stdout_in": "README.md"
-        }
-      ],
-      "not_run": {
-        "summarize.py": "the decision script reads raw/result-session-facts-mab.json, which a stopped run does not write"
-      }
+      "steps": [{"run": ["python3", "summarize_stopped.py"], "stdout_in": "README.md"}],
+      "not_run": {"summarize.py": "the decision script reads raw/result-session-facts-mab.json, which a stopped run does not write"}
     },
     "2026-12-06-278-c12-mab-rerun": {
       "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ],
-          "stdout_in": "README.md"
-        },
-        {
-          "run": [
-            "python3",
-            "sizebudget.py"
-          ],
-          "stdout_in": "README.md"
-        }
+        {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
+        {"run": ["python3", "sizebudget.py"], "stdout_in": "README.md"}
       ]
     },
     "2026-12-07-339-write-latency": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py",
-            "--check"
-          ]
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py", "--check"]}]
     },
     "2026-12-11-726-provider-index": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "summarize.py"
-          ]
-        }
-      ]
-    },
-    "2026-12-30-dream-stage-applicability": {
-      "steps": [
-        {
-          "run": [
-            "python3",
-            "test_report.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "test_record.py"
-          ]
-        },
-        {
-          "run": [
-            "python3",
-            "regenerate.py"
-          ],
-          "requires": {
-            "MEMORY_DATASETS": [
-              "cache/longmemeval-s.json",
-              "cache/locomo10.json"
-            ]
-          },
-          "fetch": "Existing LongMemEval fetch-data.sh and python3 benchmark-results/2026-12-30-dream-stage-applicability/fetch_data.py"
-        }
-      ]
+      "steps": [{"run": ["python3", "summarize.py"]}]
     }
   }
 }
