@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+import urllib.request
 from datetime import datetime, timezone
 
 HERE = Path(__file__).resolve().parent
@@ -22,7 +24,7 @@ def digest(path):
     return sha.hexdigest()
 
 
-def idle(out, name):
+def idle_sample(out, name):
     sample = subprocess.check_output(['top', '-l', '4', '-s', '2', '-n', '0'], text=True)
     inventory = subprocess.check_output(['ps', '-eo', 'pid=,pcpu=,comm='], text=True)
     (out / (name + '.log')).write_text(sample + '\n' + inventory)
@@ -38,7 +40,18 @@ def idle(out, name):
               'free_bytes': shutil.disk_usage(out).free}
     (out / (name + '.json')).write_text(json.dumps(report, indent=2) + '\n')
     if len(values) < 4 or min(values[-3:]) < 90 or active or report['free_bytes'] < 2 * 1024**3:
-        raise SystemExit('idle-host preflight failed; no qualified timing permitted')
+        return False
+    return True
+
+
+def idle(out, name):
+    for attempt in range(1, 19):
+        if idle_sample(out, name + '-sample-' + str(attempt)):
+            return
+        print(name + ': waiting for an idle host; retained sample ' + str(attempt), flush=True)
+        if attempt < 18:
+            time.sleep(10)
+    raise SystemExit('idle-host preflight failed; no qualified timing permitted')
 
 
 def main():
@@ -57,11 +70,20 @@ def main():
         if previous['status'] != 'pass' or previous['sourceCommit'] != source:
             raise SystemExit('correctness control must pass at the identical source')
         idle(out, 'preflight-initial')
+    dataset_url = 'https://raw.githubusercontent.com/OSU-NLP-Group/HippoRAG/d5c8329422e0a0b834a15874545cb6a74b4f9b26/reproduce/dataset/hotpotqa.json'
+    dataset_sha = '3ad9c0bcbf93f41d7004ca6007049c904d2605046b314a2f7ecfb379c64cba6d'
+    dataset = out.parent.parent / 'qualification-inputs' / 'hotpotqa.json'
+    dataset.parent.mkdir(parents=True, exist_ok=True)
+    if not dataset.exists():
+        with urllib.request.urlopen(dataset_url, timeout=60) as response:
+            dataset.write_bytes(response.read())
+    if digest(dataset) != dataset_sha:
+        raise SystemExit('pinned published input digest mismatch')
     jdk = Path(os.environ['JAVA_HOME'])
     env = dict(os.environ)
     # Record the actual heap from the child; do not inherit arbitrary Java launcher overrides.
     overrides = {k: env.pop(k) for k in ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'] if k in env}
-    host = {'source': source, 'mode': mode, 'protocol_sha256': digest(HERE / 'PROTOCOL.md'),
+    host = {'source': source, 'mode': mode, 'dataset_url': dataset_url, 'dataset_sha256': dataset_sha, 'protocol_sha256': digest(HERE / 'PROTOCOL.md'),
             'amendment_sha256': digest(HERE / 'AMENDMENT-ci-host.md'),
             'started_utc': datetime.now(timezone.utc).isoformat(), 'platform': platform.platform(),
             'suppressed_launcher_variable_names': sorted(overrides),
@@ -89,10 +111,13 @@ def main():
             idle(out, 'preflight-' + str(replicate))
         command = [str(jdk / 'bin/java'), '--add-modules=jdk.incubator.vector',
                    '--enable-native-access=ALL-UNNAMED', '-Xmx4g', '-Dvectors.gguf.threads=2',
+                   '-Dmemory.bench.dataset.hotpotqa=' + str(dataset),
                    '-cp', cp, 'com.integrallis.memory.bench.RecipeRebuildSweep',
                    str(out / ('replicate-' + str(replicate))), source]
         with (out / ('replicate-' + str(replicate) + '.log')).open('w') as log:
-            subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+            completed = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        if completed.returncode:
+            raise SystemExit('replicate failed; inspect retained replicate-' + str(replicate) + '.log')
     host['finished_utc'] = datetime.now(timezone.utc).isoformat()
     host['status'] = 'pass'
     (out / 'host.json').write_text(json.dumps(host, indent=2, sort_keys=True) + '\n')
