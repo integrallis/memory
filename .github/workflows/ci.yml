@@ -297,6 +297,10 @@ jobs:
       - name: Every harness script compiles
         working-directory: memory-bench/harness
         run: python -m py_compile ./*.py ../vps/*.py
+      - name: Public documentation respects its vocabulary boundary (#62)
+        run: |
+          python -m unittest discover -s tools/docs -p 'test_*.py'
+          python tools/docs/check_public_docs.py
       - name: The public evidence page matches its regeneration from benchmark-results
         # docs/evidence.md is generated from committed raw results (#63): a hand-typed or stale number
         # on it is a difference, and so is a doc under docs/ gaining a hand-typed measurement beyond

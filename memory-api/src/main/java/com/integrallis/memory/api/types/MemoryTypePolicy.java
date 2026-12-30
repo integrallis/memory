@@ -42,7 +42,7 @@ import java.util.Optional;
  * silently does nothing is worse than no toggle: it yields a number that reads "this does not
  * matter" when the truth is "this never happened". Contradiction detection, trust floors and
  * consolidation are deliberately <em>absent</em> until they are wired and their effect is pinned by
- * a test — see {@code docs/proposals/vertical-memory-types.md} §5.
+ * a test — see {@code docs/proposals/vertical-memory-types.md}, Adding a capability.
  *
  * <p><b>Two knobs today, and the reason for exactly two.</b> Graph depth and trunk narration are
  * equally worth parameterising — E71 and E50 measure both — but {@code Memory.recall} takes no

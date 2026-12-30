@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Document the boundary between conversation context and governed long-term memory, with primary
+  sources for adjacent JVM integrations and links to the qualified evidence (#62). Replace early
+  strategy proposals with current implementation references. CI checks the public vocabulary in
+  the README, changelog and nested documentation, including examples and comments; the README's
+  generated benchmark sources are now clickable links.
+
 - Selected-record erasure now follows restored derivation chains across session staging areas
   (#460). Discovered copy IDs are durably retained separately from the frozen author/type
   selection before rewriting or clearing sessions, so a later backup containing only an indirect

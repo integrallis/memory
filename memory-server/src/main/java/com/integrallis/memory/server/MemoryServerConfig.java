@@ -1153,7 +1153,7 @@ public class MemoryServerConfig {
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
     // guess is the fallback. Without this the store read only what a model wrote on each claim, so
     // a deployment could declare `language` multi-valued and be overruled every time -- see
-    // docs/proposals/datomic-concepts.md 2.4.
+    // docs/proposals/datomic-concepts.md, Predicate cardinality.
     memory.engine().predicateSchema(predicateResolver);
     // Measured 2026-09: on the FactConsolidation workload this scores 64.00% against 63.79% for
     // the cardinality-aware path and 33.38% with supersession off. Maintaining a current view is

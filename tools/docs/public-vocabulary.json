@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "terms": [
+    {
+      "id": "private-term-1",
+      "sha256": "f5ba8c70e21c6d56a15f0d1c36dcb3aea83250759f8e7bb46410301a38313eae"
+    },
+    {
+      "id": "private-term-2",
+      "sha256": "8f4e283349f89e2b0c41df190a22b262941b02a8971af71a2a6f5b2cfe29b693"
+    },
+    {
+      "id": "private-term-3",
+      "sha256": "37ae591ebce627d683f0b855e1cdf5c7e3f01d3692dbc39c3ddebff8f9d019d4"
+    },
+    {
+      "id": "private-term-4",
+      "sha256": "e97b1c01299966c52cbdfa83ec50224cf4064b09d1575722ae1280bd27a53d1c"
+    }
+  ]
+}
