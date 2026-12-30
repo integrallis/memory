@@ -57,6 +57,21 @@ def diff_paths(patch):
                 raise ValueError('unsafe diff path')
             if value not in result:
                 result.append(value)
+    if not result:
+        lines = patch.splitlines()
+        for old, new in zip(lines, lines[1:]):
+            if old.startswith('--- ') and new.startswith('+++ '):
+                for header, prefix in ((old[4:], 'a/'), (new[4:], 'b/')):
+                    path = header.split('\t', 1)[0]
+                    if path == '/dev/null':
+                        continue
+                    if not path.startswith(prefix):
+                        raise ValueError('unsupported unified diff path')
+                    value = normalized(path[2:])
+                    if not value:
+                        raise ValueError('unsafe unified diff path')
+                    if value not in result:
+                        result.append(value)
     if patch.strip() and not result:
         raise ValueError('nonempty submission has no diff paths')
     return result
