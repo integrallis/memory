@@ -1,8 +1,8 @@
 # Shell readiness qualification (#402): measurement pending
 
 The shell behavior and local correctness checks pass. **No startup timing result is reported.**
-Three preflights found the development host busy and stopped before collecting any observation.
-The frozen [protocol](PROTOCOL.md), Java probe and independent report are ready for an idle host.
+Four preflights found the development host busy and stopped before collecting any observation.
+The frozen [protocol](PROTOCOL.md), Java probe and independent report are ready for the recorded dev-desktop condition defined by the pre-data amendment.
 The two-second acceptance item remains open; this record does not close #402.
 
 The preflight observations are retained in [preflight-deferred.json](preflight-deferred.json).
@@ -27,7 +27,7 @@ python3 benchmark-results/2026-12-19-shell-startup/measure.py
 ```
 
 The runner refuses a dirty checkout, existing observations, incomplete correctness reports,
-insufficient disk or busy processes. It records runtime jar hashes, JDK, hardware, process
+insufficient disk or CPU-active Java/Python workloads. Desktop and OS activity remains recorded. It records runtime jar hashes, JDK, hardware, process
 preflight, source commit and functional/timing observations. If it completes, run the report tests
 and replace this pending status with the observed result; enable `summarize.py` in the regeneration
 manifest. The report refuses missing sessions, wrong phases/sources, model opens, bad prompt
