@@ -9,7 +9,7 @@ on:
         description: Frozen experiment to run at the selected ref
         required: true
         type: choice
-        options: [recipe-rebuild, claim-neighbourhood]
+        options: [recipe-rebuild, claim-neighbourhood, million-vector]
 
 permissions:
   contents: read
@@ -20,14 +20,21 @@ concurrency:
 
 jobs:
   qualify:
-    runs-on: ${{ (inputs.experiment == 'recipe-rebuild' || github.ref_name == 'bench/34-recipe-rebuild') && 'ubuntu-latest' || 'macos-latest' }}
-    timeout-minutes: 35
+    runs-on: ${{ (inputs.experiment == 'recipe-rebuild' || inputs.experiment == 'million-vector' || github.ref_name == 'bench/34-recipe-rebuild') && 'ubuntu-latest' || 'macos-latest' }}
+    timeout-minutes: ${{ inputs.experiment == 'million-vector' && 240 || 35 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 25
+      - uses: actions/setup-python@v6
+        if: inputs.experiment == 'million-vector'
+        with:
+          python-version: '3.12'
+      - name: Install pinned native matrix reader
+        if: inputs.experiment == 'million-vector'
+        run: python -m pip install h5py==3.15.1 numpy==2.6.0
       - uses: gradle/actions/setup-gradle@v6
       - name: Run the frozen control and qualification
         shell: bash
@@ -50,6 +57,9 @@ jobs:
               python3 "$runner" control "$RUNNER_TEMP/qualification/control"
               python3 "$runner" qualify "$RUNNER_TEMP/qualification/measured" "$RUNNER_TEMP/qualification/control"
               ;;
+            million-vector)
+              python3 benchmark-results/2026-12-30-million-vector-recall/run.py "$RUNNER_TEMP/qualification/measured"
+              ;;
             claim-neighbourhood)
               python3 benchmark-results/2026-12-30-claim-neighbourhood/run.py "$RUNNER_TEMP/qualification/measured"
               ;;
@@ -63,5 +73,7 @@ jobs:
           path: |
             ${{ runner.temp }}/qualification/**/*.json
             ${{ runner.temp }}/qualification/**/*.log
+            ${{ runner.temp }}/qualification/**/*.jsonl
+            ${{ runner.temp }}/qualification/**/*.txt
           if-no-files-found: error
           retention-days: 30

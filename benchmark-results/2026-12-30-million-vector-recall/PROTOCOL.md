@@ -3,7 +3,8 @@
 Frozen before observing retrieval or timing on the published corpus. This qualifies the actual
 Memory adapter at scale; it does not change its FLAT default or claim answer quality.
 
-Use ANN-Benchmarks `gist-960-euclidean.hdf5`, 3,844,648,288 bytes, SHA-256
+Use [ANN-Benchmarks](https://github.com/erikbern/ann-benchmarks#data-sets)
+`https://ann-benchmarks.com/gist-960-euclidean.hdf5`, 3,844,648,288 bytes, SHA-256
 `8e95831936bfdbfa0a56086942e2cf98cd703517c67f985914183eb4cdbf026a`.
 Use all 1,000,000 training rows and all 1,000 native query rows, 960 float32 dimensions, in file
 order. Export unchanged little-endian float32 values with row/dimension headers and independent
