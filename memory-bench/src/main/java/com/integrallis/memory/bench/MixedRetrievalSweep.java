@@ -326,7 +326,7 @@ public final class MixedRetrievalSweep {
     };
   }
 
-  private static Map<String, String> runtimeArtifacts(Path root) throws IOException {
+  static Map<String, String> runtimeArtifacts(Path root) throws IOException {
     var artifacts = new TreeMap<String, String>();
     for (var entry : System.getProperty("java.class.path").split(java.io.File.pathSeparator)) {
       var path = Path.of(entry).toAbsolutePath().normalize();
@@ -359,7 +359,7 @@ public final class MixedRetrievalSweep {
     return HexFormat.of().formatHex(digest().digest(text.getBytes(StandardCharsets.UTF_8)));
   }
 
-  private static String sha(Path file) throws IOException {
+  static String sha(Path file) throws IOException {
     var digest = digest();
     try (var stream = Files.newInputStream(file)) {
       var buffer = new byte[65536];

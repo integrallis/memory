@@ -1,0 +1,7 @@
+{
+  "hw.model": "MacBookPro16,1",
+  "hw.memsize": "34359738368",
+  "hw.ncpu": "12",
+  "machdep.cpu.brand_string": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+  "sourceCommit": "306ca6b0497553a0b06416e584e64827d378c55d"
+}
