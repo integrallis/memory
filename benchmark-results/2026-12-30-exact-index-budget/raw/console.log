@@ -1,0 +1,72 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:$HOME/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-mcp-server:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources
+> Task :memory-bench:classes
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-mcp-server:processResources NO-SOURCE
+> Task :memory-mcp-server:classes UP-TO-DATE
+> Task :memory-mcp-server:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:cappedIndexBudget
+Verified published tokenizer marker SHA-256: cd5dd5373031ec8a9f4582ae63e717d982cae1999c8276cf03633b514d9b02dd
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 30, 2026 1:40:01 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model qwen3_0_6b_q4_0 (409.1 MiB) at $HOME/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
+Dec 30, 2026 1:40:04 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: qwen3_0_6b_q4_0
+Dec 30, 2026 1:40:07 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model qwen3_0_6b_q4_0 (409.1 MiB) at $HOME/.modeljars/cache/sha256/da/da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4/model.gguf
+Dec 30, 2026 1:40:11 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: qwen3_0_6b_q4_0
+Dec 30, 2026 1:40:12 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 30, 2026 1:40:12 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=6 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+{"arm":"unlimited","tokenBudgetEnforced":false,"entries":10000,"readerContextTokens":0,"indexBudgetTokens":0,"maxEntries":0,"selector":"BY_ID","corpusSha256":"c5aad5ddcaf534b9956564404ad6144c944e6a5a2c770a21c47aa88fdc22a77d","recordFilesSha256":"0cdd558219237294d2609031afc1e5f27c7733aea7092da446cc664913423717","indexSha256":"0e6fe0c71bed59171ea36e6af9eaa8dd6ff36d489b186afc8f5ccf96eba4aed2","lines":10006,"bytes":1828913,"tokens":659871,"tokenizer":"modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1","tokenizerRoute":"modeljars/pure-java template=chatml-no-think","artifactSha256":"da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4","maxHeapBytes":4294967296,"jvm":"25.0.3+9-LTS","finishedAt":"2026-12-30T08:40:19.116980Z"}
+{"arm":"context-40000","tokenBudgetEnforced":true,"entries":10000,"readerContextTokens":40000,"indexBudgetTokens":4000,"maxEntries":60,"selector":"MOST_RECENT","corpusSha256":"c5aad5ddcaf534b9956564404ad6144c944e6a5a2c770a21c47aa88fdc22a77d","recordFilesSha256":"0cdd558219237294d2609031afc1e5f27c7733aea7092da446cc664913423717","indexSha256":"174171c73ff764056777e5f0a1b98271eb25363f0c1bdf0b9b0c7d4b59b741ee","lines":66,"bytes":11381,"tokens":3925,"tokenizer":"modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1","tokenizerRoute":"modeljars/pure-java template=chatml-no-think","artifactSha256":"da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4","maxHeapBytes":4294967296,"jvm":"25.0.3+9-LTS","finishedAt":"2026-12-30T08:40:20.208665Z"}
+{"arm":"context-128000","tokenBudgetEnforced":true,"entries":10000,"readerContextTokens":128000,"indexBudgetTokens":12800,"maxEntries":192,"selector":"MOST_RECENT","corpusSha256":"c5aad5ddcaf534b9956564404ad6144c944e6a5a2c770a21c47aa88fdc22a77d","recordFilesSha256":"0cdd558219237294d2609031afc1e5f27c7733aea7092da446cc664913423717","indexSha256":"204c1b1b1783f0ce83ea908001e59c177a9f2e194dcba2453d3315ffc033f080","lines":149,"bytes":24947,"tokens":9072,"tokenizer":"modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1","tokenizerRoute":"modeljars/pure-java template=chatml-no-think","artifactSha256":"da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4","maxHeapBytes":4294967296,"jvm":"25.0.3+9-LTS","finishedAt":"2026-12-30T08:40:21.191191Z"}
+
+BUILD SUCCESSFUL in 25s
+26 actionable tasks: 5 executed, 21 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
