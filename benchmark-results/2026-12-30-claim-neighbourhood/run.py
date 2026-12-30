@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -20,7 +21,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def idle(out, name):
+def idle_sample(out, name):
     sample = subprocess.check_output(['top', '-l', '4', '-s', '2', '-n', '0'], text=True)
     inventory = subprocess.check_output(['ps', '-eo', 'pid=,ppid=,pcpu=,comm='], text=True)
     (out / (name + '.log')).write_text(sample + '\n' + inventory)
@@ -39,7 +40,18 @@ def idle(out, name):
               'free_bytes': shutil.disk_usage(out).free}
     (out / (name + '.json')).write_text(json.dumps(report, indent=2) + '\n')
     if len(values) < 4 or min(values[-3:]) < 90 or active or report['free_bytes'] < 2 * 1024**3:
-        raise SystemExit('host preflight failed; retained samples, no timing permitted')
+        return False
+    return True
+
+
+def idle(out, name):
+    for attempt in range(1, 19):
+        if idle_sample(out, name + '-sample-' + str(attempt)):
+            return
+        print(name + ': waiting for an idle host; retained sample ' + str(attempt), flush=True)
+        if attempt < 18:
+            time.sleep(10)
+    raise SystemExit('host preflight failed; retained samples, no timing permitted')
 
 
 def main():
