@@ -43,4 +43,10 @@ class ContextSliceCoverageTest {
     assertThat(ContextSliceCoverage.combined("question", full.context().text()).length())
         .isLessThanOrEqualTo(400);
   }
+
+  @Test
+  void emittedDigestsAreFullSha256RatherThanCacheKeys() {
+    assertThat(ContextSliceCoverage.hash("abc"))
+        .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  }
 }

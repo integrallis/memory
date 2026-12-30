@@ -101,7 +101,7 @@ public final class ContextSliceCoverage {
     metadata.put("retrieval", settings.describe());
     metadata.put("java", System.getProperty("java.runtime.version"));
     metadata.put("maxHeapBytes", Runtime.getRuntime().maxMemory());
-    metadata.put("inputSha256", EmbeddingCache.digest(Files.readString(Path.of(args[0]))));
+    metadata.put("inputSha256", hash(Files.readString(Path.of(args[0]))));
     json.writerWithDefaultPrettyPrinter().writeValue(out.resolve("run.json").toFile(), metadata);
     int completed = 0;
     try (var input = Files.newBufferedReader(Path.of(args[0]))) {
@@ -191,9 +191,19 @@ public final class ContextSliceCoverage {
     if (completed != 1654) throw new IllegalStateException("native population incomplete");
     metadata.put("completedCases", completed);
     metadata.put("finishedAt", Instant.now().toString());
-    metadata.put(
-        "casesSha256", EmbeddingCache.digest(Files.readString(out.resolve("cases.jsonl"))));
+    metadata.put("casesSha256", hash(Files.readString(out.resolve("cases.jsonl"))));
     json.writerWithDefaultPrettyPrinter().writeValue(out.resolve("run.json").toFile(), metadata);
+  }
+
+  static String hash(String text) {
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(
+              java.security.MessageDigest.getInstance("SHA-256")
+                  .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
   }
 
   private static Map<String, Object> outcome(
@@ -214,7 +224,7 @@ public final class ContextSliceCoverage {
     row.put("totalTokens", full);
     row.put("included", packed.included().stream().map(MemoryRecord::id).toList());
     row.put("dropped", packed.dropped().stream().map(MemoryRecord::id).toList());
-    row.put("textSha256", EmbeddingCache.digest(packed.text()));
+    row.put("textSha256", hash(packed.text()));
     row.put("allocation", packed.allocation().orElse(null));
     return row;
   }
