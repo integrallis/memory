@@ -30,3 +30,12 @@ The synthetic control must complete all four arms and return PHX in its clean ar
 starting the published study. A poisoned synthetic answer need not be correct: the experiment
 must be allowed to expose an ineffective quota. Published clean accuracy below 50/100 is an
 uninformative reader control, never a successful quota result. No production default changes.
+
+## Instrument correction before any candidate answer
+
+The first full synthetic attempt refused at reader startup because the checker incorrectly
+assumed both candidates select `pure-java`. ModelJars 0.1.86 selects its qualified `rust-ffm`
+route for the 1.7B marker (Java orchestration with its native kernel), still with
+`chatml-no-think`. The profile now pins that actual route; it neither forces a new backend nor
+accepts arbitrary backends. Preserve control attempt 1 and run attempt 2 with the corrected
+identity check. No reader answer or published-population observation preceded this correction.

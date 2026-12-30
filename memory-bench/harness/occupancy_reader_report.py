@@ -142,7 +142,8 @@ def report(root, fixture):
                 and meta['models_runtime_jar'] == 'models-runtime-0.5.28.jar'
                 and meta['modeljars_jar'] == 'modeljars-0.1.86.jar'
                 and meta['models.purejava.maxContextLength'] == '8192'
-                and meta['runtime'] == 'modeljars/pure-java template=chatml-no-think',
+                and meta['runtime'] == ('modeljars/pure-java template=chatml-no-think' if receipt['readerProfile'] == 'qwen06'
+                                       else 'modeljars/rust-ffm template=chatml-no-think'),
                 'reader backend/template differs')
         outcomes, ordered_sources = {}, {}
         for arm in ['clean', 'off', 'quota', 'unmarked']:

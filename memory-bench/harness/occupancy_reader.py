@@ -37,7 +37,7 @@ def verify_reader(description, profile):
     expected = {'coordinate': profile['model'], 'kind': 'chat',
                 'modeljars_jar': 'modeljars-0.1.86.jar', 'models_runtime_jar': 'models-runtime-0.5.28.jar',
                 'models.purejava.maxContextLength': '8192',
-                'runtime': 'modeljars/pure-java template=chatml-no-think'}
+                'runtime': profile['runtime']}
     if row.get('id') != profile['model'] or any(meta.get(k) != v for k, v in expected.items()):
         raise ValueError('reader model, backend, template or context differs')
 
@@ -87,6 +87,7 @@ class Reader:
                 p.require(self.process.poll() is None, 'reader exited during startup')
                 try:
                     self.description = self.request('GET', '/v1/models')
+                    p.dump(self.log_path.with_name('reader-observed.json'), self.description)
                     verify_reader(self.description, self.profile)
                     sha = self.profile['sha256']
                     weights = Path.home() / '.modeljars/cache/sha256' / sha[:2] / sha / 'model.gguf'
