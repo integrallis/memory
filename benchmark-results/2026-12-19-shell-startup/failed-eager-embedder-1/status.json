@@ -1,0 +1,8 @@
+{
+  "status": "failed",
+  "source": "91880be8a7d229c9f876f00e5d801fd5d80b15c3",
+  "observations": 0,
+  "failure": "first fork opened embedder before first prompt",
+  "stage": "first-use functional assertion",
+  "modelWeightsLoaded": false
+}

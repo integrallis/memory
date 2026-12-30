@@ -17,6 +17,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - Add opt-in tiered context on REST and MCP: full text, source-bound stored summaries and pointers,
   with bounded caller/scope-bound expansion windows. Expansion rechecks readability and the issued
   content version. Configuration exposes every switch; ordinary recall packing is unchanged (#521).
+- Starting a shell over a new empty store no longer opens an embedding model merely to create its
+  vector index (#402). The first vector operation creates it; existing collections retain their
+  startup identity, restore and purge checks.
 
 - Restored opaque task statuses from before a selected erasure cannot expose their reason text
   or retain a `PURGED` certificate (#460). Status reads and restore/purge checks refuse the

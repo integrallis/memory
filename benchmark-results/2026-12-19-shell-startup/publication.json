@@ -1,0 +1,21 @@
+{
+  "transformation": "Only home/account path redaction via memory-bench/harness/home_paths.py; measurements, runtime digests and source references unchanged.",
+  "files": {
+    "metadata.json": {
+      "originalSha256": "5ce4b12a7eb2c2bc07b9e0af07e4dfdcd9e2749617fdfa55d7e4df9705b662a1",
+      "publishedSha256": "8a8a0feb28ca30fc180df306931433a88c79b189ebb7ca574032ee560070bf10"
+    },
+    "preflight-deferred.json": {
+      "originalSha256": "d3ab65f6fe3a0adecd4ce174883cfc57c0ceec172896fdb023d66de46d06abe1",
+      "publishedSha256": "0784823d913b87514984f5046c137fe7d8554c82aee909256b812a490392ce40"
+    },
+    "failed-eager-embedder-1/metadata.json": {
+      "originalSha256": "36e205736634a35cde12fa59252d1cbf7cbb9414308cbc25424bf5257b770dfe",
+      "publishedSha256": "7249315164cb12036486fa6ef62cdb9cc429b0c1924ea4c83519b0d28238b590"
+    },
+    "failed-eager-embedder-1/runner.log": {
+      "originalSha256": "2036b1b1084676a4e0568991b324452972f62205794b85fd3db9d64a98104cbb",
+      "publishedSha256": "7505500fed8c1c55e1a4109164130d71966dfc90392c95c82afa8d2635209a7b"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "source": "d916566f45eddcba3eae0065885dfd4135e04ec9",
+  "thresholdMs": 2000,
+  "decision": "PASS",
+  "scope": "warm JVM; fresh empty embedded store; headless JLine; no model loaded; recorded dev box only",
+  "phases": {
+    "first-use": {
+      "count": 3,
+      "minPromptMs": 446.296613,
+      "medianPromptMs": 482.941356,
+      "maxPromptMs": 492.870568,
+      "maxFullSessionMs": 568.022998
+    },
+    "warmup": {
+      "count": 15,
+      "minPromptMs": 32.046448,
+      "medianPromptMs": 38.704296,
+      "maxPromptMs": 48.816878,
+      "maxFullSessionMs": 96.126969
+    },
+    "measured": {
+      "count": 60,
+      "minPromptMs": 10.909696,
+      "medianPromptMs": 18.003226499999997,
+      "maxPromptMs": 45.804802,
+      "maxFullSessionMs": 114.749862
+    }
+  }
+}

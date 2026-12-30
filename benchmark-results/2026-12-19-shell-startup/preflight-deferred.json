@@ -2,8 +2,56 @@
   "recordedDateUtc": "2026-12-19",
   "observationsCollected": 0,
   "attempts": [
-    {"source": "bbab96a88e51de1ddcabbf71b39af2889b0595d2", "busy": [{"process": "VS Code renderer", "cpuPercent": 69.7}]},
-    {"sourcePrefix": "d75e3b3a7", "busy": [{"process": "VS Code renderer", "cpuPercent": 112.4}, {"process": "VS Code plugin", "cpuPercent": 39.8}, {"process": "VideoToolbox decoder", "cpuPercent": 29.4}, {"process": "Codex app server", "cpuPercent": 68.0}]},
-    {"sourcePrefix": "d75e3b3a7", "quietPeriodSeconds": 30, "busy": [{"process": "VS Code renderer", "cpuPercent": 63.6}, {"process": "Codex app server", "cpuPercent": 71.2}]}
+    {
+      "source": "bbab96a88e51de1ddcabbf71b39af2889b0595d2",
+      "busy": [
+        {
+          "process": "VS Code renderer",
+          "cpuPercent": 69.7
+        }
+      ]
+    },
+    {
+      "sourcePrefix": "d75e3b3a7",
+      "busy": [
+        {
+          "process": "VS Code renderer",
+          "cpuPercent": 112.4
+        },
+        {
+          "process": "VS Code plugin",
+          "cpuPercent": 39.8
+        },
+        {
+          "process": "VideoToolbox decoder",
+          "cpuPercent": 29.4
+        },
+        {
+          "process": "Codex app server",
+          "cpuPercent": 68.0
+        }
+      ]
+    },
+    {
+      "sourcePrefix": "d75e3b3a7",
+      "quietPeriodSeconds": 30,
+      "busy": [
+        {
+          "process": "VS Code renderer",
+          "cpuPercent": 63.6
+        },
+        {
+          "process": "Codex app server",
+          "cpuPercent": 71.2
+        }
+      ]
+    },
+    {
+      "source": "c2643e31250ae33e223fb1589a90c9c051f3b580",
+      "attempt": "preflight only; no timing observations",
+      "correctnessLog": "memory-402-current-correctness.log",
+      "reason": "Host busy; defer timing:\n  524  79.7 /System/Library/PrivateFrameworks/CoreSuggestions.framework/Versions/A/Support/suggestd\n 6535  30.5 /System/Applications/Mail.app/Contents/MacOS/Mail\n 6674  28.5 /Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Renderer).app/Contents/MacOS/Code Helper (Renderer)\n 6675  76.8 /Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)\n39815  82.2 ~/.codex/packages/app-server-daemon/releases/0.180.0-x86_64-apple-darwin/bin/codex\n",
+      "dateUtc": "2026-12-30"
+    }
   ]
 }

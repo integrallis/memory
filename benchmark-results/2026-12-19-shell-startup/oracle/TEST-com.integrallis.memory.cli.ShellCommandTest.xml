@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.integrallis.memory.cli.ShellCommandTest" tests="28" skipped="0" failures="0" errors="0" timestamp="2026-12-30T18:39:17.110Z" hostname="Brians-MacBook-Pro.local" time="11.944">
+  <properties/>
+  <testcase name="aShellStartedWithUserRunsEveryLineAsThatUser()" classname="com.integrallis.memory.cli.ShellCommandTest" time="1.143"/>
+  <testcase name="shellCommandListedInHelp()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.044"/>
+  <testcase name="completesExistingProfileNamesForFlagsAndProfileCommands()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.421"/>
+  <testcase name="explicitExitAndQuitSucceedAfterRecoverableErrors()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.301"/>
+  <testcase name="completesMemoryIdsFromSuccessfulResultsInThisSession()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.832"/>
+  <testcase name="anUnrecoverableBackendErrorStopsBeforeTheNextCommand()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.102"/>
+  <testcase name="anUnclosedQuoteIsAnErrorAndStoresNothing()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.645"/>
+  <testcase name="emptyShellAndLogOnlyCommandsDoNotOpenAModel()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.247"/>
+  <testcase name="everyRetrievalOptionTheShellWasStartedWithIsInheritedByALine()" classname="com.integrallis.memory.cli.ShellCommandTest" time="1.316"/>
+  <testcase name="aShellStartedWithARetrievalSettingRunsEveryLineUnderItAndRefusesAnother()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.694"/>
+  <testcase name="splitsLikeAPosixShell()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.003"/>
+  <testcase name="tabCompletesCommandsAndTheirOptions()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.681"/>
+  <testcase name="refusesAShellInsideTheShell()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.648"/>
+  <testcase name="opensTheBackendOnceForTheWholeSession()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.73"/>
+  <testcase name="remembersAndRecallsQuotedTextInOneSession()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.651"/>
+  <testcase name="tabCompletesAnOptionsValues()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.507"/>
+  <testcase name="promptOmitsUrlSecretsAndEscapesTerminalControls()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.017"/>
+  <testcase name="aShellStartedWithServerHoldsTheRemoteBackend()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.052"/>
+  <testcase name="promptNamesTheHeldStore()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.108"/>
+  <testcase name="aShellStartedWithStoreRunsEveryLineOnThatStore()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.556"/>
+  <testcase name="anEmptyQuotedArgumentReachesTheCommandAsInASingleShot()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.485"/>
+  <testcase name="exitLeavesTheShellWithZero()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.086"/>
+  <testcase name="refusesALineThatNamesAnotherBackend()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.45"/>
+  <testcase name="releasesTheStoreWhenTheShellExits()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.458"/>
+  <testcase name="historySurvivesARestart()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.525"/>
+  <testcase name="[1] format=human" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.095"/>
+  <testcase name="[2] format=json" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.08"/>
+  <testcase name="shellHelpShowsDescription()" classname="com.integrallis.memory.cli.ShellCommandTest" time="0.018"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
