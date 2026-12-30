@@ -20,3 +20,10 @@ in the local research clone. Fetch the identical file at that clone's immutable 
 its existing DatasetSource digest. Store corpus text outside uploaded artifacts. No input changes.
 Before timing, bounded readiness polling may wait up to 18 windows for startup activity to settle;
 each failed window is retained, the idle threshold stays unchanged, and measurement is never retried.
+
+The second CI control passed all correctness assertions, but all 18 macOS readiness windows
+failed. Before any qualified timing was produced, move this experiment to a standard Ubuntu
+runner. Keep the same models, inputs, fresh control and three replicates, heap, threads and
+idle threshold. Linux samples use aggregate /proc/stat deltas over two seconds, excluding
+guest double-counting and treating iowait and steal as busy. Retain every accounting sample.
+Do not pool timings across hosts or operating systems. This changes host availability only.
