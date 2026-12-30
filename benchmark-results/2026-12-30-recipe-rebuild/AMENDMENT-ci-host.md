@@ -14,3 +14,9 @@ The same >=90% idle preflight and absence of active workloads remain required be
 Gradle uses --no-daemon so a build process does not remain active during the observations.
 The CI artifact retains failed preflights and interrupted observations as well as successful ones.
 New runner source requires a fresh control at that same source before qualification.
+
+The first CI control stopped before opening models: the pinned HotpotQA file was only present
+in the local research clone. Fetch the identical file at that clone's immutable commit and verify
+its existing DatasetSource digest. Store corpus text outside uploaded artifacts. No input changes.
+Before timing, bounded readiness polling may wait up to 18 windows for startup activity to settle;
+each failed window is retained, the idle threshold stays unchanged, and measurement is never retried.
