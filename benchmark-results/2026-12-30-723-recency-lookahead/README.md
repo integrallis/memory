@@ -180,3 +180,7 @@ the brief's, written before any lookahead arm ran.
 ## Log
 
 - 2026-12-30: protocol, runner and summarizer committed before any arm ran.
+- 2026-12-30T22:03Z: the first start of `run.sh arms` was stopped about a minute in, during
+  `lme-a-k2-L9`'s startup and before it printed a result, because its log line recorded the
+  machine's host name; the runner now writes `host=laptop` (or `$BENCH_HOST`). The partial log was
+  deleted. No other change.

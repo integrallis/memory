@@ -99,7 +99,7 @@ run() {
   local commit; commit=$(git -C "$build" rev-parse --short=10 HEAD)
   : > "$log"
   echo "=== $(date -u +%FT%TZ) START: $name ===" | tee -a "$log"
-  echo "host=$(hostname -s) cpu=$(cpu) nproc=$(getconf _NPROCESSORS_ONLN) build=$arm commit=$commit java=$(java -version 2>&1 | head -1)" | tee -a "$log"
+  echo "host=${BENCH_HOST:-laptop} cpu=$(cpu) nproc=$(getconf _NPROCESSORS_ONLN) build=$arm commit=$commit java=$(java -version 2>&1 | head -1)" | tee -a "$log"
   echo "cache sha256 before: $(sha256 "$cache/$VEC")" | tee -a "$log"
   # shellcheck disable=SC2046
   "$build/gradlew" -p "$build" :memory-bench:runDataset --max-workers=2 -PreleasedArtifactsOnly=true -q \
