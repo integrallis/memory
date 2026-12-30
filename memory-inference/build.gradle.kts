@@ -6,6 +6,9 @@ dependencies {
     // ModelJars resolves a model marker on the classpath, verifies its weights, and hands back a
     // ready backend — so inference runs in this process with no server to stand up.
     implementation("org.modeljars:modeljars:${providers.gradleProperty("modeljarsVersion").get()}")
+    // Keep inference-only applications on the same tested Vectors runtime as the store.
+    // A direct runtime dependency also carries the pin in the published Maven POM.
+    runtimeOnly("com.integrallis:vectors-core:${providers.gradleProperty("vectorsVersion").get()}")
     // The chat replay fixture's JSON (ChatReplay). Already on the runtime classpath through
     // ModelJars at this version; declared because this module now calls it directly.
     implementation("com.fasterxml.jackson.core:jackson-core:2.22.3")

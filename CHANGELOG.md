@@ -10,6 +10,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   creation boundary, so tasks settled after the erasure remain readable. Existing opaque task
   state still refuses selective erasure; this does not claim selective task-state deletion.
 
+- Use released Vectors 0.1.52 throughout the resolved runtime. Finite zero-norm cosine inputs
+  have the same defined score across vector operations, avoiding NaN in raw-cosine HNSW builds.
+  Models remains at the latest released 0.5.28.
+
 - Session compaction retains engine-owned source-turn coverage across repeated summaries (#460).
   Author/type erasure removes summaries containing selected turns while retaining other original
   records and unselected transcript turns. Public saves cannot issue or rewrite the proof, and
