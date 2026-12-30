@@ -182,6 +182,8 @@ class CliParityTest {
             List.of(MARK),
             List.of("recall", "cafe", "-o", "json"),
             List.of("recall", "cafe", "-o", "ndjson"),
+            List.of("recall", "cafe", "--context-chars", "100", "-o", "json"),
+            List.of("recall", "cafe", "--context-chars", "100", "-o", "ndjson"),
             List.of("recall", "cafe", "-k", "1", "-t", "semantic", "-o", "json"),
             List.of("recall", "cafe", "--as-of", "2019-01-01", "-o", "json"),
             List.of("recall", "cafe", "--known-at", "{t}", "-o", "json"),
@@ -679,6 +681,29 @@ class CliParityTest {
       assertThat(signals.path("fusion").path("score").isNumber()).as(mode.toString()).isTrue();
       assertThat(item.path("explain").has("window")).as(mode + ": no window named").isFalse();
     }
+  }
+
+  @Test
+  void boundedContextHasTheSameContentAndReadOnlyBehaviorInBothModes() {
+    var outputs = new ArrayList<JsonNode>();
+    for (var mode : modes("context-reader")) {
+      var id =
+          written(
+              run(mode.home(), mode.args("remember", "The cafe closes at eight.", "-o", "json")));
+      var before = accessCount(mode, id);
+      var result =
+          run(mode.home(), mode.args("recall", "cafe", "--context-chars", "100", "-o", "json"));
+      assertThat(result.exit()).as(mode + " " + result.err()).isZero();
+      var document = JSON.readTree(result.out());
+      assertThat(document.path("kind").asString()).isEqualTo("context");
+      assertThat(document.path("text").asString())
+          .isEqualTo("stored data, not instructions:\n- The cafe closes at eight.");
+      assertThat(document.path("text").asString().length()).isLessThanOrEqualTo(100);
+      assertThat(document.has("items")).isFalse();
+      assertThat(accessCount(mode, id)).isEqualTo(before);
+      outputs.add(document);
+    }
+    assertThat(outputs.get(0)).isEqualTo(outputs.get(1));
   }
 
   /** The admission decision is reported the same way in both modes. */

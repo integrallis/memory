@@ -206,6 +206,24 @@ class MemoryVerbsTest {
         .isEqualTo(1);
   }
 
+  @Test
+  void boundedRecallContextIsLabelledAndNeverWritesBack() throws Exception {
+    remember("The office is in Leeds.");
+    var before = snapshot();
+    var run = memory("recall", "office", "--context-chars", "100", "-o", "json");
+    assertThat(run.exit()).as(run.err()).isZero();
+    assertThat(run.json().get("kind").asString()).isEqualTo("context");
+    assertThat(run.json().get("text").asString())
+        .startsWith("stored data, not instructions:")
+        .contains("office");
+    assertThat(run.json().get("text").asString().length()).isLessThanOrEqualTo(100);
+    assertThat(run.json().has("items")).isFalse();
+    assertThat(snapshot()).isEqualTo(before);
+    assertThat(memory("recall", "office", "--context-chars", "10").exit()).isEqualTo(2);
+    assertThat(memory("recall", "office", "--context-chars", "100", "--explain").exit())
+        .isEqualTo(2);
+  }
+
   /**
    * C1 gate, second half: recall without --touch writes nothing (every file in the store is byte
    * for byte the same), and with --touch it returns the same memories in the same order, differing

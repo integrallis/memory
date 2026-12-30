@@ -347,6 +347,12 @@ whose items (kind `memory`) carry a `rank`. **It writes nothing.** Recall used t
 - `-t`, `--type` TYPE: only memories of this type.
 - `--touch`: record each read. The memories returned are the same either way; only the stored
   access count and last access differ afterwards.
+- `--context-chars` N: render authorized recall as a `context` document with `text` and `maxChars`
+  instead of record items. The 30–65,536 character ceiling includes the fixed `stored data, not
+  instructions` label, bullets and separators. Credential patterns are redacted before each item's
+  200-character truncation. Recall order is preserved; later items that do not fit are omitted.
+  Empty recall or a budget too small for the first item produces empty text. This is a character
+  cap, not a model-token budget or a guarantee against prompt injection. Incompatible with `--explain`.
 - `--explain`: each item also carries `explain`, as the REST search's `explain: true` gives it:
   `signals`, every ranking that placed it (`semantic`, `lexical`, `source-semantic`,
   `source-lexical`, `temporalWindow`, `entity`) then `fusion`, each as `{rank, score}`, and

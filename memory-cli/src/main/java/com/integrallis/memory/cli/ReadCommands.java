@@ -93,10 +93,21 @@ final class ReadCommands {
                 + " it, then fusion, as rank and score (off by default).")
     boolean explain;
 
+    @Option(
+        names = "--context-chars",
+        paramLabel = "N",
+        description =
+            "Return a labelled, credential-redacted context block capped at N characters, including framing (30..65536); incompatible with --explain.")
+    Integer contextChars;
+
     @Override
     CliDocument run(Backend backend) {
       if (limit <= 0) {
         throw CliException.usage("--limit must be positive, not " + limit);
+      }
+      if (contextChars != null && (contextChars < 30 || contextChars > 65536 || explain)) {
+        throw CliException.usage(
+            "--context-chars must be 30..65536 and cannot be combined with --explain");
       }
       var known = instant("--known-at", knownAt);
       var valid = instant("--as-of", asOf).or(() -> known);
@@ -109,6 +120,16 @@ final class ReadCommands {
               : backend.recall(request).stream()
                   .map(record -> new Backend.Explained(record, Map.of()))
                   .toList();
+      if (contextChars != null) {
+        var formatter =
+            new com.integrallis.memory.facade.coding.CodingContextFormatter(
+                com.integrallis.memory.facade.coding.CodingContextFormatter.DEFAULT_LABEL,
+                contextChars);
+        var text =
+            formatter.formatContent(
+                recalled.stream().map(item -> item.record().content()).toList());
+        return CliDocument.of("context", Map.of("text", text, "maxChars", contextChars), text);
+      }
       var now = Instant.now();
       var items = new ArrayList<Map<String, Object>>();
       var text = new StringBuilder();

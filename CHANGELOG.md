@@ -8,6 +8,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (#460). Restored unproven staging cannot be exposed or certified purged; unrelated candidates
   and original decisions remain. Manual or moved staging still refuses before mutation.
 
+- `recall --context-chars N` exposes labelled, bounded context in embedded and remote CLI modes
+  (#448, #74). Framing counts toward the cap, and full text is redacted before truncation so a
+  cut credential cannot evade a complete-pattern match. This is not a token-budget or injection-safety claim.
+
 - Optional context-budget slices allocate already-recalled records by query intent (#522). A
   versioned local data file defines type mappings, reservations, disabled slices and overflow order.
   REST and Spring AI use the same assembler; fixed question/prompt text is charged first and
