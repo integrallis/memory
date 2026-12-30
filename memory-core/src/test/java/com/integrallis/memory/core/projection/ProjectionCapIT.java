@@ -158,6 +158,118 @@ class ProjectionCapIT {
     assertThat(Projection.fileStem("more-notes")).isEqualTo("more-notes");
   }
 
+  @Test
+  void exactBudgetIncludesNavigationAndRetainsEveryOverflowRecord() {
+    var records = new java.util.ArrayList<MemoryRecord>();
+    for (int i = 0; i < 50; i++) records.add(r("n" + i, "旅行🌵 " + "long text ".repeat(20)));
+    // Functional counter: UTF-8 bytes, not a claim about a real model's tokenization.
+    var budget =
+        new ProjectionPolicy.TokenBudget(
+            1000,
+            "fixture:utf8",
+            text -> text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+    var policy =
+        new ProjectionPolicy(50, ProjectionPolicy.Selector.MOST_RECENT, Optional.of(budget));
+    var tree = Projection.renderTree(records, Optional.empty(), policy);
+    assertThat(tree.get("MEMORY.md").getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
+        .isLessThanOrEqualTo(1000);
+    assertThat(tree.get("MEMORY.md")).contains("[More memories](MORE-0.md)");
+    var listings =
+        tree.entrySet().stream()
+            .filter(e -> e.getKey().equals("MEMORY.md") || e.getKey().startsWith("MORE-"))
+            .flatMap(e -> e.getValue().lines())
+            .filter(line -> line.startsWith("- [n"))
+            .toList();
+    assertThat(listings).hasSize(50).doesNotHaveDuplicates();
+    for (var record : records) assertThat(tree).containsKey(record.id() + ".md");
+  }
+
+  @Test
+  void tokenOnlyBudgetPagesWithoutAnEntryCap() {
+    var records =
+        java.util.stream.IntStream.range(0, 450).mapToObj(i -> r("n" + i, "Entry " + i)).toList();
+    var policy =
+        new ProjectionPolicy(
+            0,
+            ProjectionPolicy.Selector.BY_ID,
+            Optional.of(new ProjectionPolicy.TokenBudget(600, "fixture:chars", String::length)));
+    var tree = Projection.renderTree(records, Optional.empty(), policy);
+    assertThat(tree.get("MEMORY.md").length()).isLessThanOrEqualTo(600);
+    assertThat(tree).containsKeys("MORE-0.md", "MORE-1.md", "MORE-2.md", "n449.md");
+  }
+
+  @Test
+  void tooSmallBudgetAndNegativeCounterRefuseEvenAnEmptyIndex() {
+    for (var counter :
+        java.util.List.<java.util.function.ToIntFunction<String>>of(
+            String::length, ignored -> -1)) {
+      var policy =
+          new ProjectionPolicy(
+              1,
+              ProjectionPolicy.Selector.BY_ID,
+              Optional.of(new ProjectionPolicy.TokenBudget(1, "fixture:invalid", counter)));
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> Projection.renderTree(List.of(), Optional.empty(), policy))
+          .isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  @Test
+  void prefixSearchDoesNotAssumeTokenCountsAreMonotonic() {
+    var records = List.of(r("a", "Alpha"), r("b", "Beta"), r("c", "Gamma"));
+    var counter =
+        (java.util.function.ToIntFunction<String>)
+            text -> text.contains("Gamma") ? 500 : text.contains("Beta") ? 100 : 300;
+    var policy =
+        new ProjectionPolicy(
+            3,
+            ProjectionPolicy.Selector.BY_ID,
+            Optional.of(new ProjectionPolicy.TokenBudget(200, "fixture:nonmonotonic", counter)));
+    var tree = Projection.renderTree(records, Optional.empty(), policy);
+    assertThat(tree.get("MEMORY.md")).contains("Alpha", "Beta").doesNotContain("Gamma");
+    assertThat(tree.get("MORE-0.md")).contains("Gamma");
+  }
+
+  @Test
+  void failedCountingDoesNotModifyAnExistingProjection(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    var records = List.of(r("a", "Alpha"));
+    Projection.render(
+        dir,
+        java.util.Set.of(),
+        records,
+        Optional.empty(),
+        Optional.empty(),
+        ProjectionPolicy.unlimited(),
+        null);
+    var before = java.nio.file.Files.readString(dir.resolve("MEMORY.md"));
+    var policy =
+        new ProjectionPolicy(
+            1,
+            ProjectionPolicy.Selector.BY_ID,
+            Optional.of(
+                new ProjectionPolicy.TokenBudget(
+                    100,
+                    "fixture:failing",
+                    text -> {
+                      throw new IllegalStateException("tokenizer unavailable");
+                    })));
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                Projection.render(
+                    dir,
+                    java.util.Set.of(),
+                    List.of(r("b", "Beta")),
+                    Optional.empty(),
+                    Optional.empty(),
+                    policy,
+                    null))
+        .hasMessage("tokenizer unavailable");
+    assertThat(java.nio.file.Files.readString(dir.resolve("MEMORY.md"))).isEqualTo(before);
+    assertThat(java.nio.file.Files.exists(dir.resolve("a.md"))).isTrue();
+    assertThat(java.nio.file.Files.exists(dir.resolve("b.md"))).isFalse();
+  }
+
   private static MemoryRecord r(String id, String text) {
     return MemoryRecord.create(
         id, MemoryScope.of("tenant", "user"), MemoryType.SEMANTIC, text, Map.of(), T0);

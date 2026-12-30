@@ -111,6 +111,12 @@ public final class Memory implements AutoCloseable {
 
   private final boolean taskOutcomeGate;
   private final com.integrallis.memory.core.projection.ProjectionPolicy projectionPolicy;
+
+  /** The policy used by both served and on-disk projections. */
+  public com.integrallis.memory.core.projection.ProjectionPolicy projectionPolicy() {
+    return projectionPolicy;
+  }
+
   private final java.util.function.BiFunction<
           Principal, MemoryScope, com.integrallis.memory.api.provenance.Trust>
       writerTrust;

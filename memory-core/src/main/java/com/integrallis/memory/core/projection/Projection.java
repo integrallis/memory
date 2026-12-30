@@ -333,20 +333,43 @@ public final class Projection {
       return tree;
     }
     var whole = memoryIndex(current, Optional.empty());
-    if (current.size() <= policy.maxMemories() && withinCeilings(whole)) {
+    if ((policy.maxMemories() == 0 || current.size() <= policy.maxMemories())
+        && withinCeilings(whole)
+        && withinTokenBudget(whole, policy)) {
       tree.put(MEMORY_INDEX, whole);
       return tree;
     }
-    var keep = keptWithinCeilings(current, policy.maxMemories());
+    // The entry/byte/line bound is checked first. Then count the complete rendered candidate,
+    // including its actual overflow count. Token counts need not be monotonic under BPE merges,
+    // so inspect each shorter prefix rather than binary-searching an assumed monotonic bound.
+    int entryLimit = policy.maxMemories() == 0 ? current.size() : policy.maxMemories();
+    var keep = keptWithinCeilings(current, entryLimit);
+    while (keep >= 0) {
+      var candidate =
+          memoryIndex(
+              current.subList(0, keep),
+              keep < current.size() ? Optional.of(MORE + "0.md") : Optional.empty(),
+              current.size() - keep);
+      if (withinCeilings(candidate) && withinTokenBudget(candidate, policy)) break;
+      keep--;
+    }
+    if (keep < 0)
+      throw new IllegalStateException("projection token budget cannot fit index navigation");
+    if (keep == current.size()) {
+      tree.put(MEMORY_INDEX, memoryIndex(current, Optional.empty()));
+      return tree;
+    }
+    int pageSize =
+        policy.maxMemories() == 0 ? ProjectionPolicy.INDEX_MAX_LINES : policy.maxMemories();
     var kept = current.subList(0, keep);
     var overflow = current.subList(keep, current.size());
-    int pages = Math.ceilDiv(overflow.size(), policy.maxMemories());
+    int pages = Math.ceilDiv(overflow.size(), pageSize);
     var firstOverflow = Optional.of(MORE + "0.md");
     var index = memoryIndex(kept, firstOverflow, overflow.size());
     tree.put(MEMORY_INDEX, index);
     for (int i = 0; i < pages; i++) {
-      var from = i * policy.maxMemories();
-      var to = from + Math.min(policy.maxMemories(), overflow.size() - from);
+      var from = i * pageSize;
+      var to = from + Math.min(pageSize, overflow.size() - from);
       var pageRecords = overflow.subList(from, to);
       var prev = i > 0 ? Optional.of(MORE + (i - 1) + ".md") : Optional.<String>empty();
       var next = i + 1 < pages ? Optional.of(MORE + (i + 1) + ".md") : Optional.<String>empty();
@@ -354,6 +377,10 @@ public final class Projection {
     }
     tree.put(INDEX, rootIndex(current, pages));
     return tree;
+  }
+
+  private static boolean withinTokenBudget(String index, ProjectionPolicy policy) {
+    return policy.tokenBudget().map(budget -> budget.fits(index)).orElse(true);
   }
 
   private static final String MORE = "MORE-";
