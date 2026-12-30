@@ -37,8 +37,9 @@ run. No product defaults change from an oracle-only result.
   different source's ID. Report duplicate counts and cross-source text membership.
 - Use the retained EmbeddingGemma-300M Q8 vectors, coordinate
   `org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1`, dimension 768,
-  raw input text with no added prefix, from the retained cache union described below. Record the file digest before/after
-  and require it unchanged. Read only: no cache repair, downloads or new embedding calls.
+  raw input text with no added prefix. The fresh input-preparation amendment below supersedes
+  the attempted retained-cache union. Record the file digest before/after
+  and require it unchanged. Retrieval reads only: no cache repair, downloads or embedding calls during retrieval.
   Missing inputs, torn records, wrong dimensions or non-finite values invalidate preflight.
 - Record source commit, runtime JAR hashes, Java/OS/hardware, dataset digests, cache digest,
   protocol digest, selected question IDs and input text hashes. Keep source text outside git.
@@ -82,7 +83,8 @@ only hybrid recall@5 enters the decision. Do not pool the sources into one accur
 
 ## Resource and limits
 
-Local CPU, zero provisioned resources, zero hosted-model calls, zero monetary spend. This is a
+Local CPU, zero provisioned resources, zero hosted-model calls, zero monetary spend.
+Local input preparation uses the already cached open embedding model, as recorded below. This is a
 retrieval-quality experiment, not a timing run. Elapsed runtime can inform scheduling but is not
 published as latency or throughput. Scope is the fixed paragraph corpus and cached model above;
 there is no answer-generation, conversational-memory or coding-task claim. Retain failed attempts,
@@ -100,3 +102,27 @@ files retained their original hashes. `cache-inputs.json` records each source an
 `attempts/cache-merge.log` retains the tool output. This changes only cache location and coverage,
 not the cohorts, representations, outcome thresholds or analysis. Preflight still must verify
 complete coverage before any retrieval is attempted.
+
+## Fresh input-preparation amendment, before retrieval
+
+The second preflight at `306ca6b04` also stopped before retrieval. The union covers all
+2,185 distinct HotpotQA inputs and all 1,666 2Wiki inputs, but only 104 of 3,454 MuSiQue
+inputs. These counts come from a separate read-only audit of the same first-200 loaders;
+Java's final preflight remains authoritative. The missing key is absent from every retained
+cache of this coordinate checked locally. No retrieval observations have been collected.
+
+Generate the complete fixed cohort anew with `MixedRetrievalInputs`, in a separate process
+that has no retrieval or scoring step. Do not mix old and new vectors. Use the same coordinate,
+768 dimensions, raw-text prefix policy and published datasets already specified. The cached
+weights must match SHA-256 `b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63`.
+Use two local model instances and two vector-kernel threads; keep runtime artifact hashes and
+source commit beside the cache hash. The existing `ParallelEmbedder` context-length guard is
+used consistently across all sources; record how many inputs it shortens. This truncation
+limits represented evidence and is not a change to indexed text or gold identity.
+
+Write a new cache exclusively, without modifying any retained file. Require finite vectors of
+the correct dimension for every input before retrieval. Keep failed preparation files/logs;
+a failed preparation is not a retrieval outcome. Once complete, freeze its digest and use that
+one cache for every arm, channel and seed. No cohort or analysis rule changes. No paid service,
+remote machine, reader or judge is used. This supersedes only the initial cache-only input
+assumption, which was disproved by preflight; it does not turn either failed preflight into data.

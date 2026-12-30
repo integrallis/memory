@@ -39,6 +39,46 @@ class MixedRetrievalSweepTest {
   }
 
   @Test
+  void freshInputPreparationEmbedsAllUniqueTextsAndRefusesOverwrite(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+    var corpus =
+        MixedRetrievalSweep.prepare(
+            Map.of(
+                "a",
+                List.of(query("q", "question", Map.of("d", "document", "alias", "document"), "d"))),
+            1);
+    var seen = new java.util.ArrayList<String>();
+    com.integrallis.memory.api.inference.Embedder embedder =
+        text -> {
+          seen.add(text);
+          return new float[] {1, 0};
+        };
+    var file = directory.resolve("fresh.vec");
+    MixedRetrievalInputs.write(corpus, file, embedder, 2);
+    assertThat(seen).containsExactlyInAnyOrder("question", "document");
+    var cache = EmbeddingCache.readRecords(file);
+    MixedRetrievalSweep.validateVectors(corpus, cache, 2);
+    assertThat(cache).hasSize(2);
+    var before = java.nio.file.Files.readAllBytes(file);
+    assertThatThrownBy(() -> MixedRetrievalInputs.write(corpus, file, embedder, 2))
+        .isInstanceOf(java.nio.file.FileAlreadyExistsException.class);
+    assertThat(java.nio.file.Files.readAllBytes(file)).isEqualTo(before);
+    assertThat(seen).hasSize(2);
+  }
+
+  @Test
+  void invalidEmbeddingFailsInputPreparation(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
+    var corpus =
+        MixedRetrievalSweep.prepare(
+            Map.of("a", List.of(query("q", "question", Map.of("d", "document"), "d"))), 1);
+    com.integrallis.memory.api.inference.Embedder embedder = text -> new float[] {Float.NaN, 0};
+    assertThatThrownBy(
+            () -> MixedRetrievalInputs.write(corpus, directory.resolve("invalid.vec"), embedder, 2))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void identicalTextSharesIdentityButChangedBodiesAndSourceQueryIdsRemainDistinct() {
     var a = query("same-id", "where", Map.of("title", "shared text"), "title");
     var b =
