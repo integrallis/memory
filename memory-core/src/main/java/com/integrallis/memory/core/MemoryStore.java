@@ -1949,10 +1949,10 @@ public final class MemoryStore implements AutoCloseable {
       for (var entry : erasureLedger.entries()) {
         if (entry.selection().isEmpty() || !entry.segment().equals(scope.segment())) continue;
         var selected = entry.selection().orElseThrow();
-        var copies = selectedClosure(selected.allRecordIds(), candidates);
-        if (copies.equals(selected.allRecordIds())) continue;
-        var updated = entry.withCopies(copies);
-        erasureLedger.record(updated);
+        var ids = selected.allRecordIds();
+        if (candidates.stream().allMatch(record -> selectedSourcesLive(record, ids))) continue;
+        var copies = selectedClosure(ids, candidates);
+        var updated = erasureLedger.observeCopies(scope.tenantId(), entry.requestId(), copies);
         installSelection(updated);
         erasureCopyListener.run();
       }
@@ -11146,7 +11146,10 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(certificate, "certificate");
     var latest = erasureLedger.find(certificate.segment().tenantId(), certificate.requestId());
     if (certificate.selection().isPresent() && latest.isPresent()) {
-      certificate = certificate.withCopies(latest.get().selection().orElseThrow().copyIds());
+      certificate =
+          certificate.withCopies(
+              latest.get().selection().orElseThrow().copyIds(),
+              latest.get().selection().orElseThrow().copyRevision());
     }
     var pending =
         rolledForward(

@@ -45,8 +45,8 @@ public interface ErasureLedger extends AutoCloseable {
 
   /**
    * Records {@code certificate}, replacing any entry with the same identity. Durable on return.
-   * Discovered copy identities are monotonic: a stale writer must retain them via {@link
-   * #retainingCopies}. A stale PURGED certificate missing copies becomes PENDING.
+   * Discovered copy identities and restoration revisions are monotonic: a stale writer must retain
+   * them via {@link #retainingCopies}. A stale PURGED certificate missing either becomes PENDING.
    *
    * @throws java.io.UncheckedIOException if the entry could not be made durable
    */
@@ -77,7 +77,28 @@ public interface ErasureLedger extends AutoCloseable {
             .equals(previous.selection().orElseThrow().typeId())) {
       throw new IllegalArgumentException("a frozen record-erasure selection cannot be replaced");
     }
-    return next.withCopies(previous.selection().orElseThrow().copyIds());
+    return next.withCopies(
+        previous.selection().orElseThrow().copyIds(),
+        previous.selection().orElseThrow().copyRevision());
+  }
+
+  /**
+   * Records a newly observed restoration, even when every copy ID was already known. The revision
+   * invalidates any in-flight purge snapshot that predates this observation.
+   *
+   * @param tenantId the erasure's tenant
+   * @param requestId the existing erasure request
+   * @param copyIds observed copy identities
+   * @return the durable certificate after the observation
+   */
+  default ErasureCertificate observeCopies(
+      String tenantId, String requestId, java.util.Set<String> copyIds) {
+    synchronized (this) {
+      var previous = find(tenantId, requestId).orElseThrow();
+      var revision = Math.addExact(previous.selection().orElseThrow().copyRevision(), 1);
+      record(previous.withCopies(copyIds, revision));
+      return find(tenantId, requestId).orElseThrow();
+    }
   }
 
   /** Every entry, in {@code erasedAt} order, each in its latest state. */

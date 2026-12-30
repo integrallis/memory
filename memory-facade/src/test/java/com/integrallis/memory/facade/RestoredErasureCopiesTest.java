@@ -225,17 +225,17 @@ class RestoredErasureCopiesTest {
         .contains("retained-candidate");
   }
 
-  @Test
-  void aCopyDiscoveredAtTheFinalLedgerWriteCannotReturnAPurgedCertificate() {
+  @ParameterizedTest
+  @ValueSource(strings = {"late-copy", "root"})
+  void aCopyDiscoveredAtTheFinalLedgerWriteCannotReturnAPurgedCertificate(String restoredId) {
     var insert = new AtomicBoolean(true);
     var delegate = ErasureLedger.inMemory();
     var ledger =
         new ErasureLedger() {
           public void record(ErasureCertificate entry) {
             if (entry.purgeStatus() == PurgeStatus.PURGED && insert.compareAndSet(true, false)) {
-              var current =
-                  delegate.find(entry.segment().tenantId(), entry.requestId()).orElseThrow();
-              delegate.record(current.withCopies(java.util.Set.of("late-copy")));
+              delegate.observeCopies(
+                  entry.segment().tenantId(), entry.requestId(), java.util.Set.of(restoredId));
             }
             delegate.record(entry);
           }

@@ -38,25 +38,25 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 class ErasureCopySchedulingTest {
-  @Test
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"new-copy", "known-root", "known-copy"})
   @Timeout(30)
-  void discoveringCopiesWakesAnIdlePurgeScheduler() throws Exception {
+  void discoveringCopiesWakesAnIdlePurgeScheduler(String kind) throws Exception {
     var at = Instant.parse("2026-12-29T00:00:00Z");
     var scope = MemoryScope.of("acme", "channel");
     var session = scope.withSession("restored");
     var actor = Principal.user("channel", "acme");
     var purgedCopies = new CountDownLatch(1);
+    var restored = new java.util.concurrent.atomic.AtomicBoolean();
     var delegate = ErasureLedger.inMemory();
     var ledger =
         new ErasureLedger() {
           public void record(ErasureCertificate entry) {
             delegate.record(entry);
-            if (entry.purgeStatus() == PurgeStatus.PURGED
-                && entry.selection().orElseThrow().copyIds().contains("leaf"))
+            if (entry.purgeStatus() == PurgeStatus.PURGED && restored.get())
               purgedCopies.countDown();
           }
 
@@ -99,30 +99,42 @@ class ErasureCopySchedulingTest {
                   Map.of("author", "dana"),
                   at),
               new float[] {1, 0});
-      memory
-          .sessions()
-          .save(
-              WorkingMemory.create(session, at)
-                  .stage(
-                      MemoryRecord.create(
-                          "bridge",
-                          scope,
-                          MemoryType.SEMANTIC,
-                          "private-bridge-canary",
-                          Map.of("derivedFrom", "root"),
-                          at))
-                  .stage(
-                      MemoryRecord.create(
-                          "leaf",
-                          scope,
-                          MemoryType.SEMANTIC,
-                          "private-leaf-canary",
-                          Map.of("derivedFrom", "bridge"),
-                          at)));
+      var held = WorkingMemory.create(session, at);
+      if (kind.equals("known-root")) {
+        held =
+            held.stage(
+                MemoryRecord.create(
+                    "root", scope, MemoryType.SEMANTIC, "private-root-canary", Map.of(), at));
+      } else {
+        held =
+            held.stage(
+                    MemoryRecord.create(
+                        "bridge",
+                        scope,
+                        MemoryType.SEMANTIC,
+                        "private-bridge-canary",
+                        Map.of("derivedFrom", "root"),
+                        at))
+                .stage(
+                    MemoryRecord.create(
+                        "leaf",
+                        scope,
+                        MemoryType.SEMANTIC,
+                        "private-leaf-canary",
+                        Map.of("derivedFrom", "bridge"),
+                        at));
+      }
+      memory.sessions().save(held);
       sessions.keysWithPrefix("").forEach(key -> backup.put(key, sessions.get(key).orElseThrow()));
       memory.sessions().delete(session, at);
       memory.eraseRecords(actor, scope, "dana", Optional.empty(), "request");
       memory.purgePending();
+      if (kind.equals("known-copy")) {
+        backup.forEach(sessions::put);
+        memory.erasurePurge().resume();
+        memory.purgePending();
+        memory.sessions().delete(session, at);
+      }
     }
     // Startup revalidates the clean, purged ledger synchronously: there is no scheduled work.
     try (var memory =
@@ -135,6 +147,7 @@ class ErasureCopySchedulingTest {
             .build()) {
       assertThat(memory.erasurePurge().pending()).isEmpty();
       backup.forEach(sessions::put);
+      restored.set(true);
       memory.append(actor, session, MemoryMessage.user("retained conversation", at));
       assertThat(purgedCopies.await(10, TimeUnit.SECONDS))
           .as("copy discovery schedules its purge")
@@ -142,7 +155,7 @@ class ErasureCopySchedulingTest {
       assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
           .isEqualTo(PurgeStatus.PURGED);
       assertThat(sessions.keysWithPrefix("").stream().map(key -> sessions.get(key).orElseThrow()))
-          .noneMatch(value -> value.contains("private-leaf-canary"));
+          .noneMatch(value -> value.contains("private-"));
     }
   }
 }

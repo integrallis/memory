@@ -278,9 +278,11 @@ public final class ErasurePurge implements AutoCloseable {
       // segment's exclusion, before anything is compacted. A derivation that straddled the
       // erasure is refused at write time by its read epoch; anything below the epoch that reached
       // a store regardless is deleted here, so the compaction below removes its bytes too.
+      var checked = new ArrayList<ErasureCertificate>(pending.size());
       for (var certificate : pending) {
-        backstop(certificate);
+        checked.add(backstop(certificate));
       }
+      pending = checked;
       // Each erasure's journal lines below its epoch, marked for this pass's rewrite and counted
       // for its certificate; empty when the journal cannot redact (the certificate then says the
       // erasure is not complete).
@@ -520,12 +522,14 @@ public final class ErasurePurge implements AutoCloseable {
     }
   }
 
+  private record Checked(ErasureCertificate certificate, long removed) {}
+
   /**
    * Re-runs the erasure's stamp-filtered deletions in every store but the journal (whose lines the
    * pass counts and removes itself), under the segment's exclusion and the purge lock's read side.
    */
-  private void backstop(ErasureCertificate entry) {
-    long found =
+  private ErasureCertificate backstop(ErasureCertificate entry) {
+    var checked =
         erasing(
             () ->
                 sessions.exclusive(
@@ -555,9 +559,9 @@ public final class ErasurePurge implements AutoCloseable {
                       if (failed != null) {
                         throw failed;
                       }
-                      return removed;
+                      return new Checked(latest(current), removed);
                     }));
-    if (found > 0) {
+    if (checked.removed() > 0) {
       LOG.log(
           System.Logger.Level.WARNING,
           "erasure {0} of segment {1}/{2}: the purge pass found {3} items below its epoch after"
@@ -565,8 +569,9 @@ public final class ErasurePurge implements AutoCloseable {
           entry.requestId(),
           entry.segment().tenantId(),
           entry.segment().scopeId(),
-          found);
+          checked.removed());
     }
+    return checked.certificate();
   }
 
   private ErasureCertificate latest(ErasureCertificate entry) {

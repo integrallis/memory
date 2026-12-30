@@ -79,9 +79,14 @@ public record ErasureCertificate(
    * @param typeId the optional requested type
    * @param recordIds the original, frozen selection
    * @param copyIds restored derivatives discovered after selection; monotonic across ledger writes
+   * @param copyRevision monotonic revision of observed restorations, including already known IDs
    */
   public record Selection(
-      String author, Optional<String> typeId, Set<String> recordIds, Set<String> copyIds) {
+      String author,
+      Optional<String> typeId,
+      Set<String> recordIds,
+      Set<String> copyIds,
+      long copyRevision) {
     /**
      * A frozen selection before any restored copies have been discovered.
      *
@@ -90,7 +95,7 @@ public record ErasureCertificate(
      * @param recordIds the original record identities
      */
     public Selection(String author, Optional<String> typeId, Set<String> recordIds) {
-      this(author, typeId, recordIds, Set.of());
+      this(author, typeId, recordIds, Set.of(), 0);
     }
 
     /**
@@ -112,6 +117,7 @@ public record ErasureCertificate(
       recordIds.forEach(value -> requireNonBlank(value, "recordId"));
       copyIds = Set.copyOf(Objects.requireNonNull(copyIds, "copyIds"));
       copyIds.forEach(value -> requireNonBlank(value, "copyId"));
+      if (copyRevision < 0) throw new IllegalArgumentException("copyRevision must not be negative");
       if (!java.util.Collections.disjoint(recordIds, copyIds)) {
         throw new IllegalArgumentException("copyIds must not repeat frozen recordIds");
       }
@@ -119,18 +125,24 @@ public record ErasureCertificate(
   }
 
   /**
-   * Adds content-free identities of restored copies without changing the requested selection.
-   * Discovering new copies invalidates PURGED until their bytes have been checked again.
+   * Retains copy identities and at least the supplied restoration revision.
    *
-   * @param copies additional derivative identities; original IDs are ignored
-   * @return this certificate with the union of its previous and newly discovered copy identities
+   * @param copies copy identities to retain
+   * @param minimumRevision the minimum revision to retain
+   * @return a certificate invalidating PURGED if its copy obligation changes
    */
-  public ErasureCertificate withCopies(Set<String> copies) {
+  public ErasureCertificate withCopies(Set<String> copies, long minimumRevision) {
+    if (minimumRevision < 0)
+      throw new IllegalArgumentException("copyRevision must not be negative");
     var selected = selection.orElseThrow();
     var ids = new java.util.HashSet<>(selected.copyIds());
     ids.addAll(copies);
     ids.removeAll(selected.recordIds());
-    if (ids.equals(selected.copyIds())) return this;
+    var revision = Math.max(selected.copyRevision(), minimumRevision);
+    if (!ids.equals(selected.copyIds())) {
+      revision = Math.max(revision, Math.addExact(selected.copyRevision(), 1));
+    }
+    if (ids.equals(selected.copyIds()) && revision == selected.copyRevision()) return this;
     var status = purgeStatus == PurgeStatus.PURGED ? PurgeStatus.PENDING : purgeStatus;
     return new ErasureCertificate(
         segment,
@@ -146,7 +158,8 @@ public record ErasureCertificate(
         segmentEpoch,
         journalRedactable,
         Optional.of(
-            new Selection(selected.author(), selected.typeId(), selected.recordIds(), ids)));
+            new Selection(
+                selected.author(), selected.typeId(), selected.recordIds(), ids, revision)));
   }
 
   /** The original whole-segment certificate constructor. */
