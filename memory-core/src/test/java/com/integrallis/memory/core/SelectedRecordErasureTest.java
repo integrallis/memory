@@ -208,18 +208,61 @@ class SelectedRecordErasureTest {
   }
 
   @Test
-  void derivedRecordsOutsideSelectionRefuseBeforeAnyMutation() {
+  void derivedClosureIsFrozenSeparatelyFromTheAuthorSelection() {
     try (var store = new MemoryStore(new InMemoryDocumentStore(), new BruteForceVectorIndex(2))) {
       store.remember(record("source", "dana"), new float[] {1, 0});
+      store.remember(record("kept", "tom"), new float[] {0, 1});
       store.remember(
           record("derived", "tom").withMetadata("derivedFrom", "source"), new float[] {0, 1});
+      store.remember(
+          record("leaf", "tom").withMetadata("derivedFrom", "derived"), new float[] {0, 1});
+      var preview = store.selectForErasure(SHARED, "dana", Optional.empty());
+      assertThat(preview.recordIds()).containsExactly("source");
+      assertThat(preview.copyIds()).containsExactlyInAnyOrder("derived", "leaf");
+      assertThat(store.records(SHARED)).hasSize(4);
+      var result = store.eraseRecords(SHARED, "dana", Optional.empty(), "request", AT, "privacy");
+      assertThat(result.selection().orElseThrow().allRecordIds())
+          .containsExactlyInAnyOrder("source", "derived", "leaf");
+      assertThat(store.records(SHARED)).extracting(MemoryRecord::id).containsExactly("kept");
+      assertThat(store.erasureEpoch(SHARED)).isZero();
+      assertThatThrownBy(
+              () ->
+                  store.remember(
+                      record("restored", "tom").withMetadata("derivedFrom", "leaf"),
+                      new float[] {1, 0}))
+          .isInstanceOf(IllegalStateException.class);
+    }
+  }
+
+  @Test
+  void aJournalThatCannotRedactTheDerivedCopiesRefusesBeforeMutation() {
+    try (var store = new MemoryStore(new InMemoryDocumentStore(), new BruteForceVectorIndex(2))) {
+      store.remember(record("root", "dana"), new float[] {1, 0});
+      store.remember(record("copy", "tom").withMetadata("derivedFrom", "root"), new float[] {0, 1});
+      store.admissionJournal(
+          new com.integrallis.memory.api.admission.AdmissionJournal() {
+            public void record(Entry entry) {}
+
+            public boolean canRedact() {
+              return true;
+            }
+
+            public OptionalInt redactBelow(String segment, long epoch) {
+              return OptionalInt.of(0);
+            }
+
+            public boolean canRedactRecords(String segment, Set<String> ids) {
+              return !ids.contains("copy");
+            }
+          });
       assertThatThrownBy(
               () -> store.eraseRecords(SHARED, "dana", Optional.empty(), "request", AT, "privacy"))
           .isInstanceOf(UnsupportedOperationException.class)
-          .hasMessageContaining("derived records");
-      assertThat(store.records(SHARED)).hasSize(2);
+          .hasMessageContaining("journal");
+      assertThat(store.records(SHARED))
+          .extracting(MemoryRecord::id)
+          .containsExactlyInAnyOrder("root", "copy");
       assertThat(store.erasureLedger().entries()).isEmpty();
-      assertThat(store.erasureEpoch(SHARED)).isZero();
     }
   }
 

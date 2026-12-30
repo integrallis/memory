@@ -83,9 +83,23 @@ class AuthorErasureHttpTest {
     return directory.resolve("data");
   }
 
+  @org.springframework.boot.test.context.TestConfiguration
+  static class VerbatimSummaries {
+    @org.springframework.context.annotation.Bean
+    com.integrallis.memory.api.inference.Summarizer summarizer() {
+      return (texts, instruction) -> String.join("\n", texts);
+    }
+  }
+
   private ConfigurableApplicationContext boot(Path credentials) {
+    return boot(credentials, false);
+  }
+
+  private ConfigurableApplicationContext boot(Path credentials, boolean consolidate) {
     return new SpringApplicationBuilder(
-            MemoryServerApplication.class, ErasureLeavesNoBytesOnDiskTest.SpreadEmbedder.class)
+            MemoryServerApplication.class,
+            ErasureLeavesNoBytesOnDiskTest.SpreadEmbedder.class,
+            VerbatimSummaries.class)
         .profiles("test")
         .run(
             "--server.port=0",
@@ -97,6 +111,9 @@ class AuthorErasureHttpTest {
             "--memory.server.data-dir=" + dataDirectory(),
             "--memory.server.audit.journal=" + dataDirectory().resolve("journal.ndjson"),
             "--memory.server.facts.enabled=false",
+            "--memory.server.consolidation.enabled=" + consolidate,
+            "--memory.server.consolidation.section-size=2",
+            "--memory.server.consolidation.arc-size=2",
             "--memory.server.types.verticals=src/main/resources/examples/agent-types.tsv",
             "--memory.server.erasure.enabled=true",
             "--memory.server.erasure.shared-secret=" + SECRET,
@@ -191,6 +208,36 @@ class AuthorErasureHttpTest {
     }
     try (var client = HttpClient.newHttpClient()) {
       return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+  }
+
+  @Test
+  void authorErasureCoversLiveTierCopiesAndReportsTheirScope() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    write(credentials, fields(List.of(DANA, TOM, CONNECTOR)));
+    try (var app = boot(credentials, true)) {
+      members(app, CHANNEL);
+      remember(app, CHANNEL, "dana", "semantic", ERASED);
+      remember(app, CHANNEL, "dana", "decision", DECISION);
+      remember(app, CHANNEL, "tom", "semantic", OTHER);
+      for (int i = 0; i < 3; i++)
+        remember(app, CHANNEL, "tom", "semantic", "Public transport timetable note " + i);
+      assertThat(records(app, CHANNEL)).contains("summary.global", ERASED, DECISION, OTHER);
+      var preview = erase(app, true);
+      ok(preview, 200);
+      assertThat(data(preview).path("wouldEraseRecords").asInt()).isEqualTo(1);
+      assertThat(data(preview).path("wouldEraseDerivedCopies").asInt()).isGreaterThan(0);
+      assertThat(records(app, CHANNEL)).contains(ERASED);
+      ok(erase(app, false), 200);
+      assertThat(records(app, CHANNEL)).doesNotContain(ERASED).contains(DECISION, OTHER);
+      app.getBean(Memory.class).purgePending();
+      assertThat(DiskScan.find(dataDirectory(), ERASED)).isEmpty();
+      remember(app, CHANNEL, "dana", "semantic", NEW);
+      ok(erase(app, false), 200);
+      assertThat(records(app, CHANNEL)).contains(NEW, DECISION, OTHER).doesNotContain(ERASED);
+    }
+    try (var app = boot(credentials, true)) {
+      assertThat(records(app, CHANNEL)).contains(NEW, DECISION, OTHER).doesNotContain(ERASED);
     }
   }
 

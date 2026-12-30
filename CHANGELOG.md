@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Author/type erasure includes transitive derived copies and active consolidation tiers (#460).
+  Preview reports the copy count. Surviving originals and membership remain, and late summaries
+  cannot resurrect erased content or reuse erased summary IDs. Opaque session summaries and
+  unsupported deployment stores still refuse before mutation.
+
 - Whole-partition erasure retries reuse the original request and epoch (#388). Completed retries
   return the certificate without deleting fresh team records, sessions or membership. Interrupted
   retries retain the original timestamp, issuer and deadline. Membership carries an erasure epoch,

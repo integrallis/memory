@@ -93,7 +93,8 @@ public record ErasureCertificate(
    * @param author the requested author
    * @param typeId the optional requested type
    * @param recordIds the original, frozen selection
-   * @param copyIds restored derivatives discovered after selection; monotonic across ledger writes
+   * @param copyIds derived copies present at selection or restored later; monotonic across ledger
+   *     writes
    * @param copyRevision monotonic revision of observed restorations, including already known IDs
    * @param sourceTurns the original, frozen source turns
    */
@@ -116,7 +117,7 @@ public record ErasureCertificate(
     }
 
     /**
-     * Frozen requested IDs plus restored derivatives discovered before their copies are removed.
+     * Frozen requested IDs plus derived copies discovered before their bytes are removed.
      *
      * @return every record identity covered by this obligation
      */

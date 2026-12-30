@@ -1931,8 +1931,22 @@ public final class MemoryStore implements AutoCloseable {
 
   private void requireSelectedSourcesLive(MemoryRecord record) {
     if (!selectedSourcesLive(record)) {
-      throw new IllegalStateException("record or its source was physically erased");
+      throw new SelectedSourceErasedException();
     }
+  }
+
+  /** A derived write refers to a permanently erased record or source turn. */
+  public static final class SelectedSourceErasedException extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+
+    private SelectedSourceErasedException() {
+      super("record or its source was physically erased");
+    }
+  }
+
+  /** Whether a selected erasure permanently reserved this ID in the given partition. */
+  public boolean isRecordIdErased(MemoryScope scope, String id) {
+    return erasedRecordIds.getOrDefault(scope.segmentKey(), java.util.Set.of()).contains(id);
   }
 
   /** The same permanent-ID check for long-term records and session staging. */
@@ -2209,7 +2223,7 @@ public final class MemoryStore implements AutoCloseable {
       queuedPlanOrder.keySet().retainAll(queuedPlans.keySet());
       // A failed commit may already have removed every live key. Retry the frozen selection's
       // lookup cleanup and index publication even when this attempt deleted nothing new.
-      var cleanupIds = selection.map(ErasureCertificate.Selection::recordIds).orElse(removed);
+      var cleanupIds = selection.map(ErasureCertificate.Selection::allRecordIds).orElse(removed);
       claimIndex.remove(segment, cleanupIds);
       if (selection.isEmpty()) {
         // A crash may have removed documents before cleaning their lookup entries. Rebuilding
@@ -11091,9 +11105,9 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Freezes all historical and current records by this author and optional type. Refuses when
-   * unselected derived records or unknown review/journal provenance prevent a bounded erasure. The
-   * same checks run under the write lock immediately before the durable write-ahead step.
+   * Freezes all historical and current records by this author and optional type, plus their
+   * transitive derived copies. The requested records and copies remain separate in the ledger.
+   * Unknown review/journal provenance still refuses before the durable write-ahead step.
    */
   public ErasureCertificate.Selection selectForErasure(
       MemoryScope scope, String author, Optional<String> typeId) {
@@ -11111,23 +11125,20 @@ public final class MemoryStore implements AutoCloseable {
                               .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR)))
           .filter(r -> typeId.isEmpty() || typeId.get().equals(r.typeId()))
           .forEach(r -> ids.add(r.id()));
+      var allIds = selectedClosure(ids, records);
+      var copies = new java.util.HashSet<>(allIds);
+      copies.removeAll(ids);
       var sourceTurns = new java.util.HashSet<ErasureCertificate.SourceTurn>();
       records.stream()
           .filter(r -> ids.contains(r.id()))
           .forEach(r -> sourceTurns.addAll(SelectedSourceTurns.of(r)));
       if (!sourceTurns.isEmpty()
           && records.stream()
-              .filter(r -> !ids.contains(r.id()))
+              .filter(r -> !allIds.contains(r.id()))
               .anyMatch(
                   r -> !java.util.Collections.disjoint(sourceTurns, SelectedSourceTurns.of(r)))) {
         throw new UnsupportedOperationException(
             "selected source turn also supports a retained record");
-      }
-      if (records.stream()
-          .filter(r -> !ids.contains(r.id()))
-          .anyMatch(r -> erasureSources(r).stream().anyMatch(ids::contains))) {
-        throw new UnsupportedOperationException(
-            "selection has derived records outside the requested author/type");
       }
       if (!ids.isEmpty()) {
         for (var key :
@@ -11139,11 +11150,10 @@ public final class MemoryStore implements AutoCloseable {
           }
         }
       }
-      if (journal != null && !journal.canRedactRecords(scope.segmentKey(), ids)) {
+      if (journal != null && !journal.canRedactRecords(scope.segmentKey(), allIds)) {
         throw new UnsupportedOperationException("journal cannot cover this record selection");
       }
-      return new ErasureCertificate.Selection(
-          author, typeId, ids, java.util.Set.of(), 0, sourceTurns);
+      return new ErasureCertificate.Selection(author, typeId, ids, copies, 0, sourceTurns);
     }
   }
 

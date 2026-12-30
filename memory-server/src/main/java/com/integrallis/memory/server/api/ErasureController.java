@@ -390,6 +390,7 @@ public class ErasureController {
         var selection =
             memory.previewRecordErasure(allowed.principalFor(scope), scope, author, type);
         body.put("wouldEraseRecords", selection.recordIds().size());
+        body.put("wouldEraseDerivedCopies", selection.copyIds().size());
         body.put("wouldEraseSourceTurns", selection.sourceTurns().size());
         body.put("erased", false);
         return ResponseEntity.ok(ApiResponse.success(body, "Dry run — nothing was erased"));
