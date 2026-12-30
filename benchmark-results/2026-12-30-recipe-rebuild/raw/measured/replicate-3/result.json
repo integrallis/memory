@@ -1,0 +1,82 @@
+{
+  "sourceCommit" : "dbc4a79473936a09da4556bed7e427d0266a85b4",
+  "startedUtc" : "2026-12-30T10:10:50.227062279Z",
+  "datasetSha256" : "3ad9c0bcbf93f41d7004ca6007049c904d2605046b314a2f7ecfb379c64cba6d",
+  "queryId" : "5abe953b5542993f32c2a170",
+  "querySha256" : "51d128c8676d0bb48bed509ee5225c6220a465e716b5e299f3bb3eadb9ce1636",
+  "documentCount" : 10,
+  "documentSha256" : {
+    "Chris Evans (actor)" : "85023423693eaf2c47a4180bc436216421663c790168001dac0cbf62a186eb86",
+    "Dan Kavanagh" : "0fa690373fa00b50d78f53a83de8a0a1dc045c389fe281b66f46021b54c96c89",
+    "Easan" : "15b712d7a7f3725b5af24384071e672637723f902c2ef950ca0d6e09422b23be",
+    "NSYNC in Concert" : "c9453695ebe907f7ec4a7b76868b508ad19bda10d67958d4020fb8ef5707a47b",
+    "Nan Love Track" : "250f13733d7ad3d7b2c9443b58b5549bcac7ce4035b4bb2e21f89552c62969c4",
+    "Sandra Dee" : "0b34fda7e2a85e42731ac3bb38f77ac3a40e237ce51bb6118b7e0ad0422cf60b",
+    "Tere Mere Phere" : "c72fbafc93090741ada7b1770ff0538ba0437d937aa796ba4f99f13634a6947e",
+    "The Awakening (P.O.D. album)" : "f633b5a0cc4881563245c2984301d33d5e0efbdb778da68d184ccc09e84d7e85",
+    "The Newcomers (film)" : "e79bf02b736a7860c20adab5c25e1569b8ce9934b780b03683f461a08d2545dc",
+    "Vaada Poda Nanbargal" : "2c8ae29df7d4db88efe9d1143715fab52e9056e1b68709971bf373ebfcd2e140"
+  },
+  "modelA" : {
+    "coordinate" : "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2",
+    "tokens" : {
+      "<query>" : 13,
+      "Chris Evans (actor)" : 60,
+      "Dan Kavanagh" : 73,
+      "Easan" : 116,
+      "NSYNC in Concert" : 167,
+      "Nan Love Track" : 102,
+      "Sandra Dee" : 125,
+      "Tere Mere Phere" : 193,
+      "The Awakening (P.O.D. album)" : 275,
+      "The Newcomers (film)" : 85,
+      "Vaada Poda Nanbargal" : 105
+    },
+    "weightsSha256" : "2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6"
+  },
+  "modelB" : {
+    "coordinate" : "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q5_0:2.0.0-q5_0.2",
+    "tokens" : {
+      "<query>" : 13,
+      "Chris Evans (actor)" : 60,
+      "Dan Kavanagh" : 73,
+      "Easan" : 116,
+      "NSYNC in Concert" : 167,
+      "Nan Love Track" : 102,
+      "Sandra Dee" : 125,
+      "Tere Mere Phere" : 193,
+      "The Awakening (P.O.D. album)" : 275,
+      "The Newcomers (film)" : 85,
+      "Vaada Poda Nanbargal" : 105
+    },
+    "weightsSha256" : "374ae99e7e3aeb042d3ed39a0c97ae24ff583eb46bb2b5e21194d2b74b8bbfd8"
+  },
+  "java" : "25.0.5.1+2-LTS",
+  "maxHeapBytes" : 4294967296,
+  "recipeA" : "02a06fa9b99f986dd7d0f501799b138aaa3511506fa071afb1fa8d3ec7b996a7",
+  "recipeB" : "53468cf93193e191f48fb3e0ba6d7f3e8bc46c2a0c0207080c0f58c857df82b9",
+  "modelAReadyNanos" : 410205547,
+  "initialEmbeddingCalls" : 10,
+  "refusalPreservedIndex" : true,
+  "modelBReadyNanos" : 102148077,
+  "recreatedNanos" : 14540009,
+  "reindexAndOpenNanos" : 798248979,
+  "totalRebuildNanos" : 812788988,
+  "reindexed" : 10,
+  "rebuildEmbeddingCalls" : 10,
+  "servingRecipe" : {
+    "model" : "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q5_0",
+    "version" : "2.0.0-q5_0.2",
+    "hash" : "53468cf93193e191f48fb3e0ba6d7f3e8bc46c2a0c0207080c0f58c857df82b9",
+    "attestation" : "DECLARED",
+    "dimension" : "384",
+    "documentPrefix" : "none",
+    "queryPrefix" : "none"
+  },
+  "freshBParity" : true,
+  "returnedIds" : [ "The Awakening (P.O.D. album)", "The Newcomers (film)", "Sandra Dee", "Vaada Poda Nanbargal", "Dan Kavanagh" ],
+  "reopenEmbeddingCalls" : 0,
+  "oldRecipeRefusedAfterRebuild" : true,
+  "finishedUtc" : "2026-12-30T10:10:54.124947013Z",
+  "status" : "pass"
+}

@@ -1,0 +1,15 @@
+{
+  "amendment_sha256": "f6092af58542333c4c5d91c951e77373cf2765ef1d08abbd447a9ff365ea9be7",
+  "hardware": {
+    "hw.logicalcpu": "3",
+    "hw.memsize": "7516192768",
+    "hw.physicalcpu": "3",
+    "machdep.cpu.brand_string": "Apple M1 (Virtual)"
+  },
+  "mode": "control",
+  "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "protocol_sha256": "0ac22bd4af2f0fe11a74366f41acd81f26e319344c28ae5ca152202912e695f8",
+  "source": "294a6dc0588ce9c01742df142a2c206f638fa43b",
+  "started_utc": "2026-12-30T09:49:10.881387+00:00",
+  "suppressed_launcher_variable_names": []
+}

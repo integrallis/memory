@@ -1,0 +1,4 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Exception in thread "main" java.lang.IllegalStateException: dataset 'hotpotqa' is not on disk and has no download URL. Expected it at /Users/runner/work/memory/memory-research/reference_repos/HippoRAG/reproduce/dataset/hotpotqa.json, or set -Dmemory.bench.dataset.hotpotqa=<path>.
+	at com.integrallis.memory.bench.dataset.DatasetSource.resolve(DatasetSource.java:154)
+	at com.integrallis.memory.bench.RecipeRebuildSweep.main(RecipeRebuildSweep.java:189)
