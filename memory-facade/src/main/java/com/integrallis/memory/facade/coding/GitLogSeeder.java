@@ -15,13 +15,13 @@
  */
 package com.integrallis.memory.facade.coding;
 
+import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,98 +30,136 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
- * Seeds a memory scope from a Git repository's commit history (#74).
- *
- * <p>Each commit message becomes a {@link MemoryRecord} of type {@link MemoryType#SEMANTIC} with
- * the commit SHA as its id and the commit subject as its content. Merge commits are skipped. The
- * records are admitted as a {@link com.integrallis.memory.api.security.Principal} with id {@code
- * "git"} since they are derived from the repository, not authored by a person.
+ * Imports non-merge Git commit subjects through the caller's normal admission and access checks.
+ * Subjects are credential-redacted before admission; the commit SHA remains source metadata, not an
+ * authentication claim. A linked worktree is supported. Import is sequential, not atomic: a later
+ * admission failure does not roll back earlier writes.
  */
 public final class GitLogSeeder {
-
   private static final int TIMEOUT_SECONDS = 30;
+  private static final int MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 
   /**
-   * Reads the last {@code maxCommits} non-merge commits from {@code repoPath} and persists them
-   * into the segment {@code scope}.
+   * Reads Git history before writing anything, then admits each redacted subject as {@code who}.
+   * Returned decisions distinguish writes, duplicates and refusals; they are not a list of created
+   * ids. No identity is inferred from a repository or a commit author.
    *
    * @param memory the memory facade to write into
-   * @param scope the segment to seed
-   * @param repoPath a directory containing a {@code .git} folder
-   * @param maxCommits how many commits to read; 0 means all
-   * @return the ids of the records created
-   * @throws IllegalArgumentException if {@code repoPath} is not a git repository
-   * @throws IllegalStateException if {@code git log} exits non-zero or times out
+   * @param who the actual caller, subject to the scope's write policy
+   * @param scope the destination scope (choose a separate scope per repository)
+   * @param repoPath repository or linked-worktree root containing a {@code .git} entry
+   * @param maxCommits maximum non-merge commits to read; zero means all, within the output bound
+   * @return every admission decision, newest commit first
+   * @throws IllegalArgumentException for an invalid root or negative limit
+   * @throws IllegalStateException when Git fails, exceeds 30 seconds or produces over 8 MiB
    */
-  public static List<String> seed(Memory memory, MemoryScope scope, Path repoPath, int maxCommits) {
+  public static List<AdmissionDecision> seed(
+      Memory memory, Principal who, MemoryScope scope, Path repoPath, int maxCommits) {
     Objects.requireNonNull(memory, "memory");
+    Objects.requireNonNull(who, "who");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(repoPath, "repoPath");
-    if (!Files.isDirectory(repoPath.resolve(".git"))) {
-      throw new IllegalArgumentException(repoPath + " is not a git repository (no .git directory)");
+    if (maxCommits < 0) throw new IllegalArgumentException("maxCommits must not be negative");
+    if (!Files.isDirectory(repoPath.resolve(".git"))
+        && !Files.isRegularFile(repoPath.resolve(".git"))) {
+      throw new IllegalArgumentException("not a git repository root (no .git entry)");
     }
-    var limit = maxCommits > 0 ? String.valueOf(maxCommits) : "all";
+    // Bind the read to erasure before starting Git, as for other imports derived from sources.
+    var readEpoch = memory.engine().erasureEpoch(scope);
+    var records = read(scope, repoPath, maxCommits);
+    var decisions = new ArrayList<AdmissionDecision>(records.size());
+    for (var record : records) decisions.add(memory.remember(who, record, readEpoch));
+    return List.copyOf(decisions);
+  }
+
+  private static List<MemoryRecord> read(MemoryScope scope, Path repoPath, int maxCommits) {
     var args =
         new ArrayList<>(
             List.of(
                 "git",
+                "--no-pager",
                 "-C",
                 repoPath.toAbsolutePath().toString(),
                 "log",
                 "--no-merges",
-                "--format=%H|%s|%aI"));
-    if (!"all".equals(limit)) {
-      args.add("-n");
-      args.add(limit);
+                "--no-show-signature",
+                "--no-notes",
+                "--no-decorate",
+                "-z",
+                "--format=%H%x00%s%x00%aI"));
+    if (maxCommits > 0) args.add("--max-count=" + maxCommits);
+    var output = gitOutput(args);
+    if (output.isEmpty()) return List.of();
+    var fields = output.split("\\x00", -1);
+    if ((fields.length - 1) % 3 != 0 || !fields[fields.length - 1].isEmpty()) {
+      throw new IllegalStateException("malformed git log output");
     }
-    var command = args.toArray(new String[0]);
-    Process process;
+    var records = new ArrayList<MemoryRecord>();
+    for (int i = 0; i < fields.length - 1; i += 3) {
+      var sha = fields[i];
+      if (!sha.matches("[0-9a-f]{40}|[0-9a-f]{64}")) {
+        throw new IllegalStateException("malformed git commit id");
+      }
+      var subject = CredentialRedactor.redact(fields[i + 1]);
+      var timestamp = Instant.parse(fields[i + 2]);
+      records.add(
+          MemoryRecord.create(
+              "git:" + sha,
+              scope,
+              MemoryType.SEMANTIC,
+              subject,
+              Map.of("authority", "PIPELINE", "source", "git-log", "sha", sha),
+              timestamp));
+    }
+    return List.copyOf(records);
+  }
+
+  private static String gitOutput(List<String> args) {
+    final Process process;
     try {
-      process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-      if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-        process.destroyForcibly();
-        throw new IllegalStateException("git log timed out after " + TIMEOUT_SECONDS + " seconds");
-      }
-      if (process.exitValue() != 0) {
-        throw new IllegalStateException(
-            "git log exited with " + process.exitValue() + " in " + repoPath);
-      }
-    } catch (IOException | InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new IllegalStateException("git log failed in " + repoPath + ": " + e.getMessage(), e);
-    }
-    var ids = new ArrayList<String>();
-    try (var reader =
-        new BufferedReader(
-            new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-      String line;
-      while ((line = reader.readLine()) != null) {
-        var parts = line.split("\\|", 3);
-        if (parts.length < 2) {
-          continue;
-        }
-        var sha = parts[0];
-        var subject = parts[1];
-        var timestamp = parts.length > 2 ? Instant.parse(parts[2]) : Instant.now();
-        var record =
-            MemoryRecord.create(
-                "git:" + sha,
-                scope,
-                MemoryType.SEMANTIC,
-                subject,
-                Map.of("authority", "PIPELINE", "source", "git-log", "sha", sha),
-                timestamp);
-        memory.remember(
-            com.integrallis.memory.api.security.Principal.user("git", scope.tenantId()), record);
-        ids.add(record.id());
-      }
+      process = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.DISCARD).start();
     } catch (IOException e) {
-      throw new IllegalStateException("failed reading git log output: " + e.getMessage(), e);
+      throw new IllegalStateException("cannot start git log", e);
     }
-    return ids;
+    // Drain concurrently: waiting for exit before reading deadlocks once the OS pipe fills.
+    var reader =
+        new FutureTask<byte[]>(
+            () -> {
+              try (var in = process.getInputStream()) {
+                return in.readNBytes(MAX_OUTPUT_BYTES + 1);
+              }
+            });
+    Thread.ofVirtual().name("memory-git-log-reader").start(reader);
+    var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+    try {
+      var bytes = reader.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      if (bytes.length > MAX_OUTPUT_BYTES) {
+        throw new IllegalStateException(
+            "git log exceeds the 8 MiB import bound; use fewer commits");
+      }
+      var remaining = Math.max(0L, deadline - System.nanoTime());
+      if (!process.waitFor(remaining, TimeUnit.NANOSECONDS)) throw new TimeoutException();
+      if (process.exitValue() != 0) {
+        throw new IllegalStateException("git log exited with " + process.exitValue());
+      }
+      return new String(bytes, StandardCharsets.UTF_8);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("git log interrupted", e);
+    } catch (TimeoutException e) {
+      throw new IllegalStateException("git log timed out after " + TIMEOUT_SECONDS + " seconds", e);
+    } catch (ExecutionException e) {
+      throw new IllegalStateException("cannot read git log output", e.getCause());
+    } finally {
+      if (process.isAlive()) process.destroyForcibly();
+      reader.cancel(true);
+    }
   }
 
   private GitLogSeeder() {}
