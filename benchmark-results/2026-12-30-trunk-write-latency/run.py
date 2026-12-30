@@ -1,5 +1,6 @@
 """Frozen, bounded HTTP contention experiment. Preserve every failed attempt."""
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import importlib.util
 import io
@@ -19,6 +20,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / 'memory-bench/harness'))
 import trunk_latency as driver
 import trunk_workload
+import trunk_capacity
 from trunk_latency_report import summarize, material_signal, require
 
 spec = importlib.util.spec_from_file_location('idle_control', HERE.parent / '2026-12-30-recipe-rebuild/run.py')
@@ -37,7 +39,7 @@ def runtime(jar, source, java):
                 'server source differs from instrument')
         libraries = {Path(n).name: driver.digest(archive.read(n)) for n in archive.namelist()
                      if n.startswith('BOOT-INF/lib/') and n.endswith('.jar')}
-        for name in ['vectors-core-0.1.51.jar', 'backend-java-0.5.28.jar', 'modeljars-0.1.86.jar']:
+        for name in ['vectors-core-0.1.52.jar', 'backend-java-0.5.28.jar', 'modeljars-0.1.86.jar']:
             require(name in libraries, 'released runtime dependency missing: ' + name)
         marker = 'BOOT-INF/lib/second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m-2.0.0-q4_k_m.2.jar'
         with zipfile.ZipFile(io.BytesIO(archive.read(marker))) as model:
@@ -60,21 +62,43 @@ def inventory(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('out', type=Path)
+    parser.add_argument('--capacity', choices=['github', 'vps-pilot', 'vps-qualify'], default='github')
+    parser.add_argument('--delete-by', help='Approved host deadline, ISO-8601 UTC; required for VPS')
+    parser.add_argument('--pilot', type=Path, help='Completed same-source, same-host capacity pilot')
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     require(not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT).strip(),
             'commit instrument before qualification')
     source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    deadline = time.monotonic() + 3.7 * 3600
+    started = time.monotonic()
+    host_identity = {'hostname': platform.node(), 'cpuCount': os.cpu_count(),
+                     'machineIdSha256': file_hash(Path('/etc/machine-id')) if Path('/etc/machine-id').exists() else None}
+    budget = 3.7 * 3600
+    pilot = None
+    if args.capacity != 'github':
+        require(args.delete_by is not None, 'VPS requires its approved deletion deadline')
+        delete_by = datetime.fromisoformat(args.delete_by.replace('Z', '+00:00'))
+        require(delete_by.utcoffset() is not None, 'deletion deadline must include timezone')
+        remaining = (delete_by - datetime.now(timezone.utc)).total_seconds()
+        require(900 < remaining <= 24 * 3600, 'VPS deadline outside the approved 24-hour window')
+        budget = min(3600 if args.capacity == 'vps-pilot' else 22 * 3600, remaining - 900)
+        if args.capacity == 'vps-qualify':
+            require(args.pilot is not None, 'qualification requires the capacity pilot')
+            pilot = json.loads(args.pilot.read_text())
+            trunk_capacity.require_capacity(pilot, source=source, hardware=host_identity, budget_seconds=budget)
+            driver.dump(out / 'capacity-pilot.json', pilot)
+    deadline = started + budget
     java = Path(os.environ['JAVA_HOME']) / 'bin/java'
     work = out.parent / (out.name + '-private')
     work.mkdir(mode=0o700)
     credential_path = work / 'principals.json'
     receipt = {'sourceCommit': source, 'startedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
-               'platform': platform.platform(), 'hardware': idle_control.hardware(), 'budgetSeconds': 13320,
+               'platform': platform.platform(), 'hardware': idle_control.hardware(), 'budgetSeconds': budget, 'capacity': args.capacity, 'deleteBy': args.delete_by,
+               'hostIdentity': host_identity,
                'protocolSha256': file_hash(HERE / 'PROTOCOL.md'),
-               'amendmentSha256': file_hash(HERE / 'AMENDMENT-put-contract.md'), 'status': 'incomplete'}
+               'amendmentSha256': file_hash(HERE / 'AMENDMENT-put-contract.md'),
+               'capacityAmendmentSha256': file_hash(HERE / 'AMENDMENT-vps-capacity.md'), 'status': 'incomplete'}
     driver.dump(out / 'receipt.json', receipt)
     try:
         dataset = work / 'MQuAKE-CF-3k-v2.json'
@@ -100,6 +124,7 @@ def main():
                                        [Path(__file__), ROOT / 'memory-bench/harness/trunk_latency.py',
                                         ROOT / 'memory-bench/harness/trunk_latency_report.py',
                                         ROOT / 'memory-bench/harness/trunk_workload.py',
+                                        ROOT / 'memory-bench/harness/trunk_capacity.py',
                                         ROOT / 'memory-bench/harness/server_auth.py', HERE / 'report.py',
                                         HERE.parent / '2026-12-30-recipe-rebuild/run.py']}
         driver.dump(out / 'receipt.json', receipt)
@@ -114,7 +139,12 @@ def main():
         seed_manifest = inventory(seed_dir)
         driver.dump(out / 'seed-manifest.json', seed_manifest)
         results = {'baseline': [], 'contended': []}
-        for ordinal, arm in enumerate(['baseline', 'contended', 'contended', 'baseline', 'baseline', 'contended']):
+        is_pilot = args.capacity == 'vps-pilot'
+        arms = ['baseline', 'contended'] if is_pilot else ['baseline', 'contended', 'contended', 'baseline', 'baseline', 'contended']
+        selected_commands = commands[:20] if is_pilot else commands
+        setup_seconds = time.monotonic() - started
+        pilot_seconds = {}
+        for ordinal, arm in enumerate(arms):
             require(time.monotonic() < deadline, 'execution budget exhausted')
             fork = out / f'fork-{ordinal + 1}-{arm}'; fork.mkdir()
             data = work / f'fork-{ordinal + 1}'
@@ -125,19 +155,33 @@ def main():
             idle_control.idle(fork, 'idle-preflight')
             with server(data, fork / 'server.log') as running:
                 driver.dump(fork / 'config.json', running.config)
-                writes, rebuilds = driver.execute(running.client, commands, mapping, fork, arm == 'contended')
+                arm_started = time.monotonic()
+                writes, rebuilds = driver.execute(running.client, selected_commands, mapping, fork, arm == 'contended')
+                pilot_seconds[arm] = time.monotonic() - arm_started
                 records = running.client.records()
                 driver.dump(fork / 'records.json', records)
                 state = driver.verify_state(claims, mapping, writes, records)
                 driver.verify_content(claims, mapping, writes, records)
-                summary = summarize(commands, writes, rebuilds, contended=arm == 'contended')
-                driver.dump(fork / 'summary.json', {'arm': arm, 'state': state, 'latency': summary})
-                results[arm].append(summary)
+                if not is_pilot:
+                    summary = summarize(commands, writes, rebuilds, contended=arm == 'contended')
+                    driver.dump(fork / 'summary.json', {'arm': arm, 'state': state, 'latency': summary})
+                    results[arm].append(summary)
+                else:
+                    require(len(writes) == 20 and all(w['status'] == 200 for w in writes), 'pilot trace incomplete')
+                    require(not arm == 'contended' or rebuilds, 'pilot has no rebuild observations')
+                    driver.dump(fork / 'pilot-state.json', state)
             # Only this experiment's completed clone; immutable seed and raw receipts are retained.
             shutil.rmtree(data)
-        signal = material_signal(results['baseline'], results['contended'])
-        driver.dump(out / 'result.json', {'replicates': results, 'signal': signal})
-        receipt['status'] = 'pass'
+        if is_pilot:
+            capacity = {'status': 'pilot-complete', 'sourceCommit': source, 'hardware': host_identity,
+                        'commandsPerArm': 20, 'armSeconds': pilot_seconds, 'setupSeconds': setup_seconds}
+            capacity['projectedQualificationSeconds'] = trunk_capacity.project(capacity)
+            driver.dump(out / 'capacity.json', capacity)
+            receipt['status'] = 'pilot-complete'
+        else:
+            signal = material_signal(results['baseline'], results['contended'])
+            driver.dump(out / 'result.json', {'replicates': results, 'signal': signal})
+            receipt['status'] = 'pass'
     except BaseException as error:
         receipt['status'] = 'failed'
         receipt['failureType'] = type(error).__name__
