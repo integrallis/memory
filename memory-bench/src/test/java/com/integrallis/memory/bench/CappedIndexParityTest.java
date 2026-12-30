@@ -1,0 +1,78 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.bench;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.core.projection.Projection;
+import com.integrallis.memory.core.projection.ProjectionPolicy;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class CappedIndexParityTest {
+  private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
+
+  @Test
+  void readsActualRenderedLinksAndKeepsOverflowOutOfTheSelectedSet() {
+    var records = List.of(record("a#1", NOW.minusSeconds(60)), record("z#2", NOW));
+    var oldFirst =
+        Projection.renderTree(
+            records, Optional.empty(), new ProjectionPolicy(1, ProjectionPolicy.Selector.BY_ID));
+    var newFirst = Projection.renderTree(records, Optional.empty(), ProjectionPolicy.capped(1));
+    assertThat(CappedIndexParity.listed(oldFirst.get("MEMORY.md"), records)).containsExactly("a#1");
+    assertThat(CappedIndexParity.listed(newFirst.get("MEMORY.md"), records)).containsExactly("z#2");
+    CappedIndexParity.verifyCoverage(newFirst, records);
+    newFirst.remove("MORE-0.md");
+    assertThatThrownBy(() -> CappedIndexParity.verifyCoverage(newFirst, records))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void scoringDoesNotConfuseAnyEvidenceWithAllEvidence() {
+    var score = CappedIndexParity.score(List.of("a", "noise"), Set.of("a", "b"));
+    assertThat(score.recall()).isEqualTo(.5);
+    assertThat(score.any()).isTrue();
+    assertThat(score.all()).isFalse();
+    assertThatThrownBy(() -> CappedIndexParity.score(List.of("a", "a"), Set.of("a")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> CappedIndexParity.score(List.of("a"), Set.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void missingOrInvalidCacheEntriesCannotSilentlyBecomeZeroVectors() {
+    assertThatThrownBy(() -> CappedIndexParity.vector(Map.of(), "absent"))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(
+            () ->
+                CappedIndexParity.vector(
+                    Map.of(EmbeddingCache.digest("bad"), new float[] {Float.NaN}), "bad"))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  private static MemoryRecord record(String id, Instant at) {
+    return MemoryRecord.create(
+        id, MemoryScope.of("bench", "test"), MemoryType.EPISODIC, "A source turn", Map.of(), at);
+  }
+}
