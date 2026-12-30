@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Optional Spring AI Session compaction uses a lazy local ModelJars runtime, respects an
+  application's summarizer override, and retains model/route metadata on its compaction boundary.
+  An explicit model is required pending dialogue-quality qualification (#447); no hosted fallback.
+
 - Author-scoped erasure covers engine-extracted staged candidates with exact session sources
   (#460). Restored unproven staging cannot be exposed or certified purged; unrelated candidates
   and original decisions remain. Manual or moved staging still refuses before mutation.

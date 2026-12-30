@@ -562,7 +562,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
       }
     }
     long sequence = stored.count();
-    for (var event : events) {
+    for (var event : SummaryProvenance.annotate(events)) {
       writeEvent(sequence++, event);
     }
     writeSession(

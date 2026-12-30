@@ -15,6 +15,7 @@ dependencies {
     api(project(":memory-api"))
     api(project(":memory-spring-ai"))
     implementation(project(":memory-core"))
+    implementation(project(":memory-inference"))
     implementation(project(":memory-store-embedded"))
 
     compileOnly("org.springframework.ai:spring-ai-session:$springAiSessionVersion")
