@@ -89,7 +89,7 @@ def cost_fields(cost, result=None):
         cost["ingest_wall_s"] = (result.get("ingest") or {}).get("seconds")
     search = cost.get("search_ms") or {}
     calls = cost.get("hosted_calls") or {}
-    measured_calls = cost.get("execution_version") == 2
+    measured_calls = cost.get("execution_version") in (2, 3)
     out = {
         "reader_tokens_in_mean": cost.get("reader_tokens_in_mean", "n/a") if cost.get("reader_tokens_in_mean") is not None else "n/a",
         "search_ms_p50": search.get("p50") if search.get("p50") is not None else "n/a",

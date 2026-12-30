@@ -162,6 +162,7 @@ def probe(client_openai, model, label):
     if not model_ids.served_as_asked(model, served):
         raise SystemExit(f"FATAL: {label} {model} was served as {served!r}; refusing to measure under a different snapshot")
     print(f"[probe] {label} {model} served under that name", flush=True)
+    return response
 
 
 def store_turn(client, text, user_id, session_id, occurred_at):
@@ -341,8 +342,8 @@ def main():
     client = bench.MemoryServerClient(args.base_url, COMPETENCY, args.model, max(cutoffs), "base", max_answer_tokens=max_tokens)
     judge = Judge(args.judge_model)
     sufficiency = instruments.SufficiencyJudge(args.judge_model) if args.judge_mode in ("sufficiency", "both") else None
-    probe(client.openai, args.model, "reader")
-    probe(judge.client, args.judge_model, "judge")
+    instruments.record_probe(client, probe(client.openai, args.model, "reader"))
+    instruments.record_probe(judge, probe(judge.client, args.judge_model, "judge"))
 
     server_config = {}
     if not args.floor and external is None:

@@ -1,6 +1,9 @@
 """Call accounting must distinguish execution location, including resumed local runs."""
 import sys
 import unittest
+import json
+import tempfile
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -63,6 +66,16 @@ class ExecutionCostTest(unittest.TestCase):
     def test_legacy_checkpoint_cannot_be_guessed_local_or_hosted(self):
         with self.assertRaisesRegex(ValueError, "legacy"):
             self.block({"reader": "local"}, prior={"hosted_calls": {"shared-name": 3}})
+
+    def test_legacy_resume_refuses_before_probe_or_dataset_access(self):
+        import run_longmemeval
+        with tempfile.TemporaryDirectory() as temp:
+            checkpoint = Path(temp) / "partial.json"
+            checkpoint.write_text(json.dumps({"cost": {"execution_version": 2}}))
+            with patch.object(sys, "argv", ["runner", "--resume", str(checkpoint)]), \
+                 patch.object(run_longmemeval, "probe", side_effect=AssertionError("must not call")):
+                with self.assertRaisesRegex(SystemExit, "legacy"):
+                    run_longmemeval.main()
 
     def test_legacy_empty_counts_stay_unmeasured(self):
         self.assertEqual("n/a", summarize_replicates.cost_fields({"hosted_calls": {}})["hosted_calls_total"])

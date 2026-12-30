@@ -29,7 +29,7 @@ def validate_result(result):
     require(all(number(row.get("reader_tokens_in")) and row["reader_tokens_in"] > 0
                 and number(row.get("search_ms")) and row["search_ms"] >= 0 for row in rows), "missing row measurements")
     cost = result.get("cost", {})
-    require(cost.get("execution_version") == 2 and cost.get("unfilled") == [], "incomplete cost accounting")
+    require(cost.get("execution_version") == 3 and cost.get("unfilled") == [], "incomplete cost accounting")
     require(cost.get("excused") == {}, "this live cell cannot excuse measurements")
     require(cost.get("hosted_calls") == {}, "hosted calls in local-only cell")
     providers = cost.get("providers_by_role", {})
@@ -39,7 +39,8 @@ def validate_result(result):
     for role, count in cost.get("local_calls_by_role", {}).items():
         require(cost.get("tokens_by_role", {}).get(role, {}).get("calls") == count, "usage/call mismatch")
         require(cost.get("hosted_calls_by_role", {}).get(role) == 0, "hosted role calls")
-    require(cost.get("local_calls_by_role", {}).get("reader") == 3, "reader did not answer every question once")
+    require(cost.get("local_calls_by_role", {}).get("reader") == 3 + cost.get("preflight_calls_by_role", {}).get("reader", 0), "reader did not account for questions and probes")
+    require(all(result.get(key, 0) == 0 for key in ("openai_retries", "judge_retries")), "retries leave transport cost uncertain")
     require(cost.get("reader_tokens_in_n") == 3, "missing reader budgets")
     require(cost.get("store_rejections") == 0, "ingestion rejected source data")
     require(number(cost.get("ingest_wall_s")) and cost["ingest_wall_s"] > 0, "missing ingest wall time")
