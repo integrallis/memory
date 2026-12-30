@@ -42,6 +42,10 @@ def main():
     receipt_path = out / 'receipt.json'
     def save(): receipt_path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + '\n')
     save()
+    import report
+    population = report.native_queries(args.dataset.resolve())
+    receipt['nativePopulation'] = {'questions': len(population), 'turnOccurrences': sum(len(q['docs']) for q in population.values()), 'goldOccurrences': sum(len(q['gold']) for q in population.values())}
+    save()
     cp = out / 'classpath.txt'
     build = ['./gradlew', '-PreleasedArtifactsOnly=true', '-I', str(HERE / 'runtime.gradle'),
              '-PparityRuntime=' + str(cp), ':memory-bench:writeIndexParityRuntime']

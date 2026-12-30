@@ -9,7 +9,7 @@ from pathlib import Path
 DATA_SHA = 'd6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442'
 CACHE_SHA = 'fe8c6cc3357236a7e978629dbd401ff5b0436ec8798299abd000ba6480dd7617'
 ARMS = {(s, c) for s in ('BY_ID', 'MOST_RECENT') for c in (60, 192)}
-ID_SCHEME = 'sha256(questionId+NUL+nativeTurnId)[:32]'
+ID_SCHEME = 'sha256(questionId+NUL+sessionOrdinal+colon+nativeTurnId)[:32]'
 
 
 def require(value, message):
@@ -30,10 +30,10 @@ def native_queries(path):
     result = {}
     for q in json.loads(raw)[:125]:
         docs, gold, dates, native_gold = {}, set(), {}, set()
-        for sid, turns, date in zip(q['haystack_session_ids'], q['haystack_sessions'], q['haystack_dates'], strict=True):
+        for ordinal, (sid, turns, date) in enumerate(zip(q['haystack_session_ids'], q['haystack_sessions'], q['haystack_dates'], strict=True)):
             at = datetime.strptime(date, '%Y/%m/%d (%a) %H:%M').replace(tzinfo=timezone.utc)
             for i, turn in enumerate(turns):
-                native_id = f'{sid}#{i}'
+                native_id = f'{ordinal}:{sid}#{i}'
                 key = hashlib.sha256((q['question_id'] + '\0' + native_id).encode()).hexdigest()[:32]
                 require(key not in docs, 'duplicate native ID')
                 docs[key] = turn['role'] + ': ' + turn['content']
@@ -44,6 +44,8 @@ def native_queries(path):
         if gold:
             result[q['question_id']] = {'docs': docs, 'gold': gold, 'dates': dates, 'nativeGold': native_gold}
     require(len(result) == 119, 'native population')
+    require(sum(len(q['docs']) for q in result.values()) == 58885, 'native turn occurrence count')
+    require(sum(len(q['gold']) for q in result.values()) == 253, 'native labelled occurrence count')
     return result
 
 

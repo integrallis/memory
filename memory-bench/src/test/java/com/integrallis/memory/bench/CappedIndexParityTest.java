@@ -29,9 +29,29 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class CappedIndexParityTest {
   private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
+
+  @Test
+  void repeatedSessionIdsKeepEveryDatedOccurrence(@TempDir java.nio.file.Path directory)
+      throws Exception {
+    var file = directory.resolve("dataset.json");
+    java.nio.file.Files.writeString(
+        file,
+        """
+        [{"question_id":"q1","question":"Which source?","question_date":"2023/05/30 (Tue) 23:40",
+          "haystack_session_ids":["repeated","repeated"],
+          "haystack_dates":["2023/05/20 (Sat) 02:21","2023/05/21 (Sun) 02:21"],
+          "haystack_sessions":[[{"role":"user","content":"same turn","has_answer":true}],
+                               [{"role":"user","content":"same turn","has_answer":false}]]}]
+        """);
+    var query = CappedIndexParity.queries(file).getFirst();
+    assertThat(query.documents()).hasSize(2);
+    assertThat(query.documentTimes().values().stream().distinct().count()).isEqualTo(2);
+    assertThat(query.relevant()).hasSize(1);
+  }
 
   @Test
   void nativeAnswerAnnotationIsNotExposedAsStorageIdentity() {

@@ -21,7 +21,6 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
-import com.integrallis.memory.bench.dataset.LongMemEvalEvalSet;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.projection.Projection;
 import com.integrallis.memory.core.projection.ProjectionPolicy;
@@ -75,15 +74,18 @@ public final class CappedIndexParity {
     metadata.put("startedAt", Instant.now().toString());
     metadata.put("datasetSha256", DATA_SHA);
     metadata.put("cacheSha256", CACHE_SHA);
-    metadata.put("idScheme", "sha256(questionId+NUL+nativeTurnId)[:32]");
+    metadata.put("idScheme", "sha256(questionId+NUL+sessionOrdinal+colon+nativeTurnId)[:32]");
     metadata.put("cacheModel", DatasetSweep.shortNames().get("gemma-300m"));
     metadata.put("tokenizer", TOKENIZER);
     metadata.put("settings", settings.describe());
     metadata.put("java", System.getProperty("java.runtime.version"));
     metadata.put("maxHeapBytes", Runtime.getRuntime().maxMemory());
     mapper.writerWithDefaultPrettyPrinter().writeValue(out.resolve("run.json").toFile(), metadata);
-    var queries = LongMemEvalEvalSet.load(data, 125, null).queries();
+    var queries = queries(data);
     if (queries.size() != 119) throw new IllegalStateException("question population changed");
+    if (queries.stream().mapToInt(q -> q.documents().size()).sum() != 58885
+        || queries.stream().mapToInt(q -> q.relevant().size()).sum() != 253)
+      throw new IllegalStateException("native occurrence population changed");
     var vectors = EmbeddingCache.readRecords(cache);
     if (vectors.size() != 260065) throw new IllegalStateException("cache population changed");
     // Validate the full query population before scoring; never fill a miss after outcomes.
@@ -212,6 +214,56 @@ public final class CappedIndexParity {
   }
 
   record Score(double recall, boolean any, boolean all) {}
+
+  static List<com.integrallis.memory.bench.dataset.EvalSet.Query> queries(Path data)
+      throws java.io.IOException {
+    var mapper = new ObjectMapper();
+    var result = new ArrayList<com.integrallis.memory.bench.dataset.EvalSet.Query>();
+    var stamp =
+        java.time.format.DateTimeFormatter.ofPattern(
+            "yyyy/MM/dd '('EEE')' HH:mm", java.util.Locale.ENGLISH);
+    try (var parser = mapper.getFactory().createParser(data.toFile())) {
+      if (parser.nextToken() != com.fasterxml.jackson.core.JsonToken.START_ARRAY)
+        throw new IllegalArgumentException("expected native question array");
+      for (int n = 0;
+          n < 125 && parser.nextToken() == com.fasterxml.jackson.core.JsonToken.START_OBJECT;
+          n++) {
+        com.fasterxml.jackson.databind.JsonNode q = mapper.readTree(parser);
+        var sessions = q.required("haystack_sessions");
+        var ids = q.required("haystack_session_ids");
+        var dates = q.required("haystack_dates");
+        if (sessions.size() != ids.size() || ids.size() != dates.size())
+          throw new IllegalStateException("incomplete native session metadata");
+        var documents = new LinkedHashMap<String, String>();
+        var times = new LinkedHashMap<String, Instant>();
+        var gold = new java.util.LinkedHashSet<String>();
+        for (int s = 0; s < sessions.size(); s++) {
+          var at =
+              java.time.LocalDateTime.parse(dates.get(s).asText(), stamp)
+                  .toInstant(java.time.ZoneOffset.UTC);
+          for (int t = 0; t < sessions.get(s).size(); t++) {
+            var turn = sessions.get(s).get(t);
+            var id = s + ":" + ids.get(s).asText() + "#" + t;
+            documents.put(
+                id, turn.required("role").asText() + ": " + turn.required("content").asText());
+            times.put(id, at);
+            if (turn.path("has_answer").asBoolean()) gold.add(id);
+          }
+        }
+        if (!gold.isEmpty())
+          result.add(
+              new com.integrallis.memory.bench.dataset.EvalSet.Query(
+                  q.required("question_id").asText(),
+                  q.required("question").asText(),
+                  documents,
+                  gold,
+                  times,
+                  java.time.LocalDateTime.parse(q.required("question_date").asText(), stamp)
+                      .toInstant(java.time.ZoneOffset.UTC)));
+      }
+    }
+    return List.copyOf(result);
+  }
 
   static String recordId(String queryId, String nativeId) {
     return EmbeddingCache.digest(queryId + "\0" + nativeId);
