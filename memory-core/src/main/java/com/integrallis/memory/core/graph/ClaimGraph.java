@@ -144,8 +144,16 @@ public final class ClaimGraph {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(believedAt, "believedAt");
     Objects.requireNonNull(readable, "readable");
+    return assemble(store, store.records(scope), believedAt, readable);
+  }
+
+  private static ClaimGraph assemble(
+      MemoryStore store,
+      Iterable<MemoryRecord> records,
+      Instant believedAt,
+      java.util.function.Predicate<MemoryRecord> readable) {
     var graph = new ClaimGraph();
-    for (var record : store.records(scope)) {
+    for (var record : records) {
       if (!readable.test(record)) {
         continue;
       }
@@ -169,6 +177,80 @@ public final class ClaimGraph {
       graph.graph.addEdge(from, to, edge);
     }
     return graph;
+  }
+
+  /** A query's graph, original seed order and query-derived depth. */
+  public record QueryView(ClaimGraph graph, List<String> seeds, int depth) {
+    public QueryView {
+      seeds = List.copyOf(seeds);
+    }
+  }
+
+  /**
+   * Assembles just the reachable neighbourhood from a complete scoped lookup. Candidate IDs are
+   * rehydrated and checked before they can contribute even a seed or a depth-setting predicate. The
+   * caller serializes lookup updates and assembly with record mutation. The full-scan form remains
+   * the equivalence oracle.
+   */
+  public static QueryView neighbourhood(
+      MemoryStore store,
+      com.integrallis.memory.api.store.ClaimIndex index,
+      MemoryScope scope,
+      String query,
+      List<MemoryRecord> recalled,
+      Instant believedAt,
+      int cap,
+      java.util.function.Predicate<MemoryRecord> readable) {
+    Objects.requireNonNull(readable, "readable");
+    if (cap < 1) throw new IllegalArgumentException("positive hop cap required");
+    var loaded = new java.util.HashMap<String, java.util.Optional<MemoryRecord>>();
+    java.util.function.Function<String, java.util.Optional<MemoryRecord>> get =
+        id ->
+            loaded.computeIfAbsent(
+                id,
+                key ->
+                    store
+                        .get(scope, key)
+                        .filter(readable)
+                        .filter(r -> r.validity().isValidAt(believedAt))
+                        .filter(r -> !store.staleAtRead(r, believedAt)));
+    var named =
+        index.matching(scope, query).stream().map(get).flatMap(java.util.Optional::stream).toList();
+    var seedGraph = assemble(store, named, believedAt, readable);
+    var seeds = new LinkedHashSet<>(seedGraph.seedsIn(query, 4));
+    for (var record : recalled) {
+      String subject = record.metadata().get(SUBJECT_KEY);
+      if (subject != null && !subject.isBlank()) seeds.add(subject);
+    }
+    int depth = seedGraph.depthFor(query, cap);
+    var selected = new java.util.TreeMap<String, MemoryRecord>();
+    Set<String> frontier = new LinkedHashSet<>();
+    for (String seed : seeds) frontier.add(key(seed));
+    var visited = new java.util.HashSet<String>();
+    for (int hop = 0; hop < depth && !frontier.isEmpty(); hop++) {
+      var next = new LinkedHashSet<String>();
+      for (String entity : frontier) {
+        if (!visited.add(entity)) continue;
+        var adjacent =
+            index.incident(scope, entity).stream()
+                .map(get)
+                .flatMap(java.util.Optional::stream)
+                .toList();
+        var local = assemble(store, adjacent, believedAt, readable);
+        // Exactly the full graph's sorted degree-limited neighbours, including inverse edges.
+        for (var edge : local.neighbours(entity)) {
+          selected.put(edge.source().id(), edge.source());
+          next.add(key(edge.object()));
+        }
+        for (var edge : local.incoming(entity)) {
+          selected.put(edge.source().id(), edge.source());
+          next.add(edge.subject());
+        }
+      }
+      frontier = next;
+    }
+    return new QueryView(
+        assemble(store, selected.values(), believedAt, readable), List.copyOf(seeds), depth);
   }
 
   /** Edges asserted about an entity, capped so one hub cannot dominate a walk. */
@@ -493,7 +575,7 @@ public final class ClaimGraph {
   }
 
   /** Entity identity is string identity after normalisation — the weakness of deriving. */
-  private static String key(String entity) {
+  static String key(String entity) {
     return entity.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", "-");
   }
 }
