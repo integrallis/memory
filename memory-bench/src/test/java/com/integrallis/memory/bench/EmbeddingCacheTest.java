@@ -226,4 +226,24 @@ class EmbeddingCacheTest {
     // A merge reads; it never repairs a source the way open() trims its own file.
     assertThat(Files.size(first)).isEqualTo(whole.length - 3L);
   }
+
+  @Test
+  void everyPartialRecordIncludingTheKeyIsRefusedWithoutChangingEvidence() throws IOException {
+    var source = cacheIn(directory.resolve("source"), List.of("one"));
+    var record = Files.readAllBytes(source);
+    var truncated = directory.resolve("truncated.vec");
+    var target = directory.resolve("merged.vec");
+    for (var tailLength = 1; tailLength < record.length; tailLength++) {
+      var bytes = new byte[record.length + tailLength];
+      System.arraycopy(record, 0, bytes, 0, record.length);
+      System.arraycopy(record, 0, bytes, record.length, tailLength);
+      Files.write(truncated, bytes);
+      assertThatThrownBy(() -> EmbeddingCache.merge(List.of(truncated), target))
+          .as("partial trailing record of %s bytes", tailLength)
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("mid-record");
+      assertThat(Files.readAllBytes(truncated)).isEqualTo(bytes);
+      assertThat(target).doesNotExist();
+    }
+  }
 }
