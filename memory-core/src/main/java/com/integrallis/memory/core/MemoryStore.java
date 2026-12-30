@@ -112,7 +112,8 @@ public final class MemoryStore implements AutoCloseable {
       new java.util.concurrent.ConcurrentHashMap<>();
 
   /**
-   * Serializes mutation. Readers run lock-free on the concurrent stores; writers — admission,
+   * Serializes mutation. Ordinary readers use the concurrent stores; graph neighbourhood assembly
+   * also takes this lock to keep its lookup and hydrated record view in step. Writers — admission,
    * invalidation, forgetting, erasure — are check-then-act sequences whose interleaving would
    * corrupt decisions (two concurrent identical admits would both pass dedup), so they take this
    * lock. Embedding happens before any store call reaches here, which is what makes the lock cheap:
@@ -135,6 +136,11 @@ public final class MemoryStore implements AutoCloseable {
    */
   private final java.util.Map<String, java.util.Set<String>> idsByContentHash =
       new java.util.concurrent.ConcurrentHashMap<>();
+
+  private final com.integrallis.memory.api.store.ClaimIndex claimIndex =
+      new com.integrallis.memory.core.graph.InMemoryClaimIndex();
+  // Protected by writeLock, as are record writes and neighbourhood assembly.
+  private final java.util.Set<String> loadedClaimSegments = new java.util.HashSet<>();
 
   private final java.util.Map<String, java.util.Set<String>> idsByClaimKey =
       new java.util.concurrent.ConcurrentHashMap<>();
@@ -2204,6 +2210,15 @@ public final class MemoryStore implements AutoCloseable {
       // A failed commit may already have removed every live key. Retry the frozen selection's
       // lookup cleanup and index publication even when this attempt deleted nothing new.
       var cleanupIds = selection.map(ErasureCertificate.Selection::recordIds).orElse(removed);
+      claimIndex.remove(segment, cleanupIds);
+      if (selection.isEmpty()) {
+        // A crash may have removed documents before cleaning their lookup entries. Rebuilding
+        // also drops those orphaned names while preserving records written in the new epoch.
+        claimIndex.clear(segment);
+        loadedClaimSegments.remove(segmentKey);
+        for (var record : segmentRecords(segment)) claimIndex.index(record);
+        loadedClaimSegments.add(segmentKey);
+      }
       if (!cleanupIds.isEmpty()) {
         // Only this segment's entries (#496): record ids are unique within a segment, not across
         // them, so another tenant may hold the same bare id and must keep its lookups. No part of a
@@ -5446,6 +5461,8 @@ public final class MemoryStore implements AutoCloseable {
     var refreshed = 0;
     synchronized (writeLock) {
       for (var scope : scopes) {
+        claimIndex.clear(scope);
+        loadedClaimSegments.remove(scope.segmentKey());
         for (var record : segmentRecords(scope)) {
           // Unconditionally, and before the vector-index check: the admission lookups live only in
           // memory, so a restored segment has none. Rebuilding them only for records missing from
@@ -5473,6 +5490,7 @@ public final class MemoryStore implements AutoCloseable {
             relexed++;
           }
         }
+        loadedClaimSegments.add(scope.segmentKey());
       }
       if (rebuilt > 0 || relexed > 0 || refreshed > 0) {
         commitIndexes();
@@ -10177,10 +10195,10 @@ public final class MemoryStore implements AutoCloseable {
    * evidence would displace the very results the walk started from, so expansion adds a second
    * budget rather than competing for the first.
    *
-   * <p>Cost is honest about what this is: assembling the view reads the segment's claims, which is
-   * right for a segment of thousands and wrong for one of millions. The production shape seeds and
-   * expands incrementally against an edge index rather than assembling first, and this is the spike
-   * that says whether that index is worth building.
+   * <p>Assembly looks up candidate IDs by scoped endpoint and predicate, then hydrates the visible
+   * neighbourhood. Startup reindex builds the lookup; a store opened without it rebuilds once on
+   * its first graph recall. Vocabulary matching still visits the indexed names, and a dense hub can
+   * require many candidate reads before the existing degree limit is applied.
    */
   private List<MemoryRecord> expandAlongClaims(
       MemoryScope scope,
@@ -10198,19 +10216,30 @@ public final class MemoryStore implements AutoCloseable {
     // happens when the only similar claim has since been superseded.
     // Only claims the caller may read enter the graph (PR #451 re-review): the walk's narration is
     // a synthetic record in the caller's scope, so a claim it crossed is a claim it serves.
-    var graph =
-        com.integrallis.memory.core.graph.ClaimGraph.assemble(
-            this, scope, believedAt, access::readable);
+    com.integrallis.memory.core.graph.ClaimGraph.QueryView view;
+    synchronized (writeLock) {
+      if (!loadedClaimSegments.contains(scope.segmentKey())) {
+        // Opening a durable store without reindex must still be correct. This decode occurs
+        // once per segment; ordinary startup reindex already builds the lookup.
+        for (var record : segmentRecords(scope)) claimIndex.index(record);
+        loadedClaimSegments.add(scope.segmentKey());
+      }
+      view =
+          com.integrallis.memory.core.graph.ClaimGraph.neighbourhood(
+              this,
+              claimIndex,
+              scope,
+              queryText,
+              recalled,
+              believedAt,
+              effectiveGraphHops,
+              access::readable);
+    }
+    var graph = view.graph();
     if (graph.size() == 0) {
       return recalled; // nothing carries claim shape: expansion is a no-op, not an error
     }
-    var seeds = new java.util.LinkedHashSet<>(graph.seedsIn(queryText, 4));
-    for (var memory : recalled) {
-      var subject = memory.metadata().get(com.integrallis.memory.core.graph.ClaimGraph.SUBJECT_KEY);
-      if (subject != null && !subject.isBlank()) {
-        seeds.add(subject);
-      }
-    }
+    var seeds = new java.util.LinkedHashSet<>(view.seeds());
     // The walk's evidence, deduplicated against what retrieval already returned.
     var have = new java.util.LinkedHashSet<String>();
     recalled.forEach(memory -> have.add(memory.id()));
@@ -10221,7 +10250,7 @@ public final class MemoryStore implements AutoCloseable {
     // chain is the one worth having, so it goes in ahead of its own prefixes.
     // Depth comes from the question, capped by configuration. graphHops stops meaning "how deep"
     // and starts meaning "no deeper than", which keeps the stage ablatable — 0 still disables it.
-    var depth = graph.depthFor(queryText, effectiveGraphHops);
+    var depth = view.depth();
     var paths = new ArrayList<com.integrallis.memory.core.graph.ClaimGraph.Path>();
     for (var seed : seeds) {
       paths.addAll(graph.walk(seed, depth));
@@ -11857,6 +11886,7 @@ public final class MemoryStore implements AutoCloseable {
    * would cost a duplicate admitted as new. Over-inclusion is the safe direction.
    */
   private void reindexLookups(MemoryRecord record) {
+    claimIndex.index(record);
     var segment = record.scope().segmentKey();
     idsByContentHash
         .computeIfAbsent(segment + KEY_SEPARATOR + record.contentHash(), k -> newIdSet())

@@ -1,0 +1,16 @@
+rootProject {
+  afterEvaluate { root ->
+    root.tasks.register('claimBenchLibs', Copy) {
+      [':memory-core', ':memory-store-embedded'].each { name ->
+        def module = root.project(name)
+        from module.configurations.runtimeClasspath
+        from module.tasks.named('jar')
+      }
+      from root.configurations.detachedConfiguration(
+          root.dependencies.create('org.openjdk.jmh:jmh-core:1.37'),
+          root.dependencies.create('org.openjdk.jmh:jmh-generator-annprocess:1.37'))
+      duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+      into root.property('claimBench.out')
+    }
+  }
+}
