@@ -215,7 +215,7 @@ policy actually used. The verified GGUF tokenizer loads without a generation bac
 The count covers the complete index, including front matter and overflow navigation. Chat
 wrappers, tools, conversation and reserved output must fit outside this allowance. The server
 keeps an eligible prefix that fits the configured entry, line, byte and token bounds;
-remaining records retain their files and linked overflow pages. Without an entry cap, overflow
+remaining records retain their files and linked overflow pages. Without an entry cap, selection uses stable ID order and overflow
 pages hold at most 200 entries. A budget too small for navigation, or a tokenizer failure,
 refuses rendering before modifying an on-disk projection. This does not limit the size of
 individual record files or overflow pages a caller explicitly opens.

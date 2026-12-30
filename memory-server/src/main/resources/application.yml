@@ -510,7 +510,7 @@ memory:
       # Generous: a 10,000-memory scope renders about that many files plus its history. Reported as
       # projection.maxFiles.
       max-files: ${MEMORY_PROJECTION_MAX_FILES:20000}
-      # The capped MEMORY.md (#135): 0 lists every current memory; a positive number lists at most
+      # The capped MEMORY.md (#135): 0 disables the entry cap; a positive number lists at most
       # that many, newest valid-from first, and fewer if needed to keep MEMORY.md within 200
       # lines and 25,000 bytes (a coding agent's loader ceilings, cited in #135, not measured here).
       # The rest are listed on MORE-<n>.md pages MEMORY.md links to, every memory keeps its own

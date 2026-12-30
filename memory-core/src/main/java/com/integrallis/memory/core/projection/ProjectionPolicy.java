@@ -22,7 +22,7 @@ package com.integrallis.memory.core.projection;
  * MEMORY.md past {@link #INDEX_MAX_LINES} lines or {@link #INDEX_MAX_BYTES} bytes; the rest are
  * listed on {@code MORE-<n>.md} pages MEMORY.md links to, and every record keeps its own file.
  *
- * @param maxMemories at most this many entries in MEMORY.md; zero means unlimited
+ * @param maxMemories at most this many entries in MEMORY.md; zero disables the entry cap
  * @param selector which records to keep when capping applies
  * @param tokenBudget optional exact tokenizer ceiling, including index headers and navigation
  */
