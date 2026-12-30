@@ -239,7 +239,8 @@ def main():
             {"reader": client.usage, "judge": judge.usage},
             {"reader": client.response_models, "judge": judge.response_models},
             [r["search_ms"] for r in results["rows"] if r.get("search_ms") is not None], results["rows"],
-            ingest=ingest_meter.as_dict(), server_after=results.get("server_config_after"), excused=excused)
+            ingest=ingest_meter.as_dict(), server_after=results.get("server_config_after"), excused=excused,
+            providers={"reader": client.model.provider, "judge": judge.model.provider})
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 

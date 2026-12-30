@@ -278,7 +278,8 @@ def main():
         results["cost"] = instruments.cost_block(
             {"reader": client.usage, "judge": judge.usage}, {"reader": client.response_models, "judge": judge.response_models},
             client.search_ms, results["evaluations"], ingest=ingest_meter.as_dict(),
-            server_after=results.get("server_config_after"), excused=instruments.runner_excused(args.floor, False))
+            server_after=results.get("server_config_after"), excused=instruments.runner_excused(args.floor, False),
+            providers={"reader": client.model.provider, "judge": judge.model.provider})
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 

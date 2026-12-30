@@ -97,6 +97,7 @@ class FakeServer:
             config = {"build": "fake", "facts": "false", "construction": "fakefingerprint",
                       "construction.build.commit": "fake", "sessionAutoCompact": self.auto_compact,
                       "sessionMaxTokens": "4000", "sessionKeepRecent": "4", "sessionCompactions": str(self.appends),
+                      "factsRoute": "hosted", "rerankRoute": "hosted", "summarizerRoute": "hosted",
                       **SERVER_COUNTERS}
             if params and "namespace" in params and "userId" in params and "/sessions/" not in url:
                 config["scopeConstruction"] = "fakefingerprint"  # a scope's own construction (#55)
