@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Optional context-budget slices allocate already-recalled records by query intent (#522). A
+  versioned local data file defines type mappings, reservations, disabled slices and overflow order.
+  REST and Spring AI use the same assembler; fixed question/prompt text is charged first and
+  preserved. `/config` reports the policy and context responses report authorized per-slice counts.
+  The default remains single-budget packing; no allocation is a recommended default.
+
 - Restored opaque task statuses from before a selected erasure cannot expose their reason text
   or retain a `PURGED` certificate (#460). Status reads and restore/purge checks refuse the
   uncovered state and reopen its purge obligations. New task statuses carry an engine-owned

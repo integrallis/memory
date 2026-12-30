@@ -398,6 +398,32 @@ public class ConfigController {
     // Task scopes (#292): the outcome gate, and the staged notes each kind of task end discarded.
     config.put("taskOutcomeGate", String.valueOf(memory.taskOutcomeGate()));
     // Packed recall context (#73): the strategy and the ceiling POST /memories/context applies.
+    config.put(
+        "contextSlices",
+        memory
+            .contextSlices()
+            .map(com.integrallis.memory.api.packing.BudgetSlices::version)
+            .orElse("off"));
+    memory
+        .contextSlices()
+        .ifPresent(
+            policy -> {
+              config.put("contextSlicesClassifier", "heuristic");
+              config.put("contextSlicesFallback", policy.fallback());
+              config.put("contextSlicesOverflow", String.join(",", policy.overflow()));
+              policy
+                  .types()
+                  .forEach((type, slice) -> config.put("contextSliceType." + type, slice));
+              for (var intent : com.integrallis.memory.api.inference.Intent.values()) {
+                policy
+                    .weights(intent)
+                    .forEach(
+                        (slice, share) ->
+                            config.put(
+                                "contextSlice." + intent.name() + "." + slice,
+                                String.valueOf(share)));
+              }
+            });
     config.put("contextPacking", contextPacking);
     config.put("contextBudgetTokens", String.valueOf(contextBudgetTokens));
     config.put("sessionStagedFailed", String.valueOf(discards.stagedFailed()));
