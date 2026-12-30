@@ -118,6 +118,8 @@ public final class RequestIdentity {
           "/api/v1/memories/search/explain",
           "/api/v1/memories/search/replay",
           "/api/v1/memories/context",
+          "/api/v1/memories/context/tiered",
+          "/api/v1/memories/context/expand",
           "/api/v1/memories/walk",
           "/api/v1/memories/forget/preview",
           "/api/v1/memories/task-revert/preview");

@@ -464,6 +464,9 @@ class AdmissionIsolationConformanceTest {
           "Memory.maintain(Principal,MemoryScope)",
           // Packs records the caller already recalled; reads only, writes nothing (#73).
           "Memory.packContext(Principal,List)",
+          // Ephemeral issued-window grants; no durable admission or retirement.
+          "Memory.tieredContext(Principal,MemoryScope,List,Set)",
+          "Memory.expandContext(Principal,MemoryScope,String,String)",
           "Memory.previewPredicateConsolidation(Principal,MemoryScope)",
           // #53: the same dry run under the object-domain signal; writes nothing.
           "Memory.previewPredicateConsolidationByDomainAgreement(Principal,MemoryScope,double)",

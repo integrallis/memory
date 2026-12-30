@@ -64,6 +64,8 @@ public final class MemoryTools {
           "memory_search",
           "memory_source_search",
           "memory_get",
+          "memory_context",
+          "memory_expand",
           "working_memory_get",
           "task_status",
           "memory_types_list");
@@ -213,6 +215,26 @@ public final class MemoryTools {
                     "string",
                     "The agent making the call, when an agent acts for the user (#83)")),
             this::sourceSearch),
+        new MemoryToolSpec(
+            "memory_context",
+            "Recall a bounded context using full records, current stored summaries, or pointers. The returned expansion window authorizes memory_expand only for issued records. Requires tiered context to be enabled.",
+            List.of(
+                Parameter.required("query", "string", "What to recall"),
+                Parameter.required("userId", "string", "Whose memories to search"),
+                Parameter.optional("agentId", "string", "The agent acting for the user"),
+                Parameter.optional("limit", "integer", "Candidate count, 1..1000 (default 10)"),
+                Parameter.optional(
+                    "requiredIds", "array", "Recalled IDs that must fit at full size")),
+            this::context),
+        new MemoryToolSpec(
+            "memory_expand",
+            "Open full content for an ID issued in your current context window. Expired, replaced, unreadable, changed and unissued records all answer No such memory.",
+            List.of(
+                Parameter.required("userId", "string", "Whose memory to read"),
+                Parameter.optional("agentId", "string", "The agent acting for the user"),
+                Parameter.required("windowId", "string", "Expansion window from memory_context"),
+                Parameter.required("memoryId", "string", "An ID issued in that window")),
+            this::expand),
         new MemoryToolSpec(
             "memory_get",
             "Fetch one memory by its identifier, including memories that have been retired —"
@@ -605,31 +627,74 @@ public final class MemoryTools {
           if (found.isEmpty()) {
             return "No such memory.";
           }
-          var record = found.get();
-          var now = clock.instant();
-          var retired = !record.validity().isValidAt(now);
-          // Under exclude-stale a recall leaves this memory out; read by id it is served, and
-          // marked as the REST read by id marks it (#58, #612).
-          var stale =
-              !retired
-                  && memory.engine().excludeStale()
-                  && com.integrallis.memory.api.temporal.StaleAfter.isStaleAt(
-                      record.metadata(), now);
-          return "["
-              + record.typeId()
-              + "] "
-              + record.content()
-              + (retired ? " (retired — no longer current)" : "")
-              + (stale
-                  ? " (stale: its staleAfter "
-                      + com.integrallis.memory.api.temporal.StaleAfter.declared(record.metadata())
-                          .orElse("")
-                      + " has passed)"
-                  : "")
-              + provenance(record)
-              + "\nrecorded "
-              + record.validity().recordedAt();
+          return renderRead(found.get());
         });
+  }
+
+  private String context(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          if (!memory.contextTiers().enabled())
+            throw new IllegalArgumentException("tiered context is disabled");
+          var who = principal(args);
+          var scope = scopeOf(args);
+          var limit = integer(args, "limit", 10);
+          if (limit < 1 || limit > 1000)
+            throw new IllegalArgumentException("limit must be 1..1000");
+          var required = list(args, "requiredIds");
+          if (required.size() > 1000)
+            throw new IllegalArgumentException("at most 1000 required IDs");
+          var ranked =
+              memory.recall(
+                  who,
+                  scope,
+                  text(args, "query", null),
+                  limit,
+                  com.integrallis.memory.api.query.MemoryFilter.any(),
+                  touch);
+          return memory
+              .tieredContext(who, scope, ranked, new java.util.HashSet<>(required))
+              .context()
+              .text();
+        });
+  }
+
+  private String expand(Map<String, Object> args) {
+    return guarded(
+        () ->
+            memory
+                .expandContext(
+                    principal(args),
+                    scopeOf(args),
+                    text(args, "windowId", null),
+                    text(args, "memoryId", null))
+                .map(this::renderRead)
+                .orElse("No such memory."));
+  }
+
+  private String renderRead(MemoryRecord record) {
+    var now = clock.instant();
+    var retired = !record.validity().isValidAt(now);
+    // Under exclude-stale a recall leaves this memory out; read by id it is served, and
+    // marked as the REST read by id marks it (#58, #612).
+    var stale =
+        !retired
+            && memory.engine().excludeStale()
+            && com.integrallis.memory.api.temporal.StaleAfter.isStaleAt(record.metadata(), now);
+    return "["
+        + record.typeId()
+        + "] "
+        + record.content()
+        + (retired ? " (retired — no longer current)" : "")
+        + (stale
+            ? " (stale: its staleAfter "
+                + com.integrallis.memory.api.temporal.StaleAfter.declared(record.metadata())
+                    .orElse("")
+                + " has passed)"
+            : "")
+        + provenance(record)
+        + "\nrecorded "
+        + record.validity().recordedAt();
   }
 
   private String delete(Map<String, Object> args) {

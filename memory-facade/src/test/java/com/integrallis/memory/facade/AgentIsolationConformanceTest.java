@@ -105,7 +105,13 @@ class AgentIsolationConformanceTest {
   /** A memory, a planner session with a staged memory, and a review item, all the planner's. */
   static final class Fixture implements AutoCloseable {
     final Memory memory =
-        Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T1, ZoneOffset.UTC)).build();
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(Clock.fixed(T1, ZoneOffset.UTC))
+            .contextPacking(com.integrallis.memory.api.packing.PackingStrategy.GREEDY, 2000)
+            .contextTiers(
+                new com.integrallis.memory.api.packing.ContextTiers(true, true, true, true))
+            .build();
     final List<AdmissionJournal.Entry> lines = new ArrayList<>();
     String reviewItemId;
     String plannerTaskId;
@@ -501,6 +507,28 @@ class AgentIsolationConformanceTest {
                       || recalled.manifest().excluded().stream()
                           .anyMatch(e -> e.id().startsWith("p") || e.id().startsWith("r-"));
               return mentionsPlanner(recalled.records()) || named;
+            }));
+    f.add(
+        cell(
+            "Memory.tieredContext(Principal,MemoryScope,List,Set)",
+            (x, who) -> {
+              var candidate = x.memory.get(PLANNER, JORDAN, "p1").orElseThrow();
+              var result = x.memory.tieredContext(who, JORDAN, List.of(candidate), Set.of());
+              return result.context().text().contains(SECRET)
+                  || result.context().dropped().contains("p1");
+            }));
+    f.add(
+        cell(
+            "Memory.expandContext(Principal,MemoryScope,String,String)",
+            (x, who) -> {
+              // A grant issued before policy tightening must re-check record readability at
+              // expansion.
+              var policy = x.memory.secured().isolation();
+              x.memory.secured().isolation(IsolationPolicy.open());
+              var candidate = x.memory.get(who, JORDAN, "p1").orElseThrow();
+              var window = x.memory.tieredContext(who, JORDAN, List.of(candidate), Set.of());
+              x.memory.secured().isolation(policy);
+              return x.memory.expandContext(who, JORDAN, window.windowId(), "p1").isPresent();
             }));
     f.add(
         cell(
