@@ -51,7 +51,9 @@ import java.util.Set;
  * [historical; current version: <ids>]} and a current record recall appended for it {@code [current
  * version of <ids>]}. The appended records come after the ranked ones, so under a budget the
  * historical record is kept first and a current record is packed only if it still fits; one that
- * does not is listed in {@link PackedContext#dropped()} like any other.
+ * does not is listed in {@link PackedContext#dropped()} like any other. A served historical or
+ * derived record also names any missing correction explicitly in the rendered context; that notice
+ * is included in the same exact budget check.
  *
  * <p>A budget of 0 sets no ceiling: every ranked memory is packed and there is no footer.
  *
@@ -202,6 +204,8 @@ public final class ContextAssembler {
     if (index) {
       text.append("\n").append(INDEX_GUIDE);
     }
+    var present = new HashSet<RecordKey>();
+    entries.forEach(entry -> present.add(key(entry)));
     for (var entry : entries) {
       text.append("\n- ").append(entry.content());
       if (!index) {
@@ -217,8 +221,32 @@ public final class ContextAssembler {
       // #520: recall's marks under appendCurrentVersion, rendered beside the content and never
       // part of it, in both strategies. Absent unless the switch is on.
       text.append(currentVersionNote(entry));
+      text.append(missingCurrentVersionNote(entry, present));
     }
     return text.toString();
+  }
+
+  private static String missingCurrentVersionNote(MemoryRecord record, Set<RecordKey> present) {
+    var expected = new java.util.LinkedHashSet<String>();
+    var current = record.metadata().get(MemoryStore.CURRENT_VERSION_KEY);
+    if (current != null) {
+      for (var id : current.split(",")) {
+        if (!id.isBlank()) {
+          expected.add(id.strip());
+        }
+      }
+    }
+    for (var pair :
+        pairs(
+            record.metadata(),
+            MemoryStore.STALE_SOURCE_RETIRED_KEY,
+            MemoryStore.STALE_SOURCE_CURRENT_KEY)) {
+      expected.add(pair[1]);
+    }
+    expected.removeIf(id -> present.contains(new RecordKey(record.scope().segmentKey(), id)));
+    return expected.isEmpty()
+        ? ""
+        : " [current version not included: " + String.join(",", expected) + "]";
   }
 
   /**
