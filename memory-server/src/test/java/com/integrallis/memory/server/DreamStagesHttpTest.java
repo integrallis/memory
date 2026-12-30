@@ -103,7 +103,8 @@ abstract class DreamStagesHttpTest {
           .as(name)
           .isEqualTo(String.valueOf(on().contains(name)));
     }
-    assertThat(config.get("dreaming.stagesEvidence")).isEqualTo("unmeasured");
+    assertThat(config.get("dreaming.stagesEvidence"))
+        .isEqualTo("proposal applicability measured; reader quality unmeasured");
   }
 
   @Test

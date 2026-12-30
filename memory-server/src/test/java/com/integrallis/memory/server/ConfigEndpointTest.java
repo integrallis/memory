@@ -110,7 +110,10 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data['dreaming.stage.stale-invalidation']", is("false")))
         .andExpect(jsonPath("$.data['dreaming.stage.verification-backfill']", is("false")))
         .andExpect(jsonPath("$.data['dreaming.stage.pattern-notes']", is("false")))
-        .andExpect(jsonPath("$.data['dreaming.stagesEvidence']", is("unmeasured")))
+        .andExpect(
+            jsonPath(
+                "$.data['dreaming.stagesEvidence']",
+                is("proposal applicability measured; reader quality unmeasured")))
         .andExpect(jsonPath("$.data['dreaming.fired.turns']", is("0")))
         .andExpect(jsonPath("$.data['dreaming.fired.admissions']", is("0")))
         .andExpect(jsonPath("$.data['dreaming.fired.session-end']", is("0")))

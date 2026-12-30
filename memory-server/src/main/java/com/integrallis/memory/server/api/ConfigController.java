@@ -862,7 +862,8 @@ public class ConfigController {
           "dreaming.stage." + name,
           stages.map(names -> String.valueOf(names.contains(name))).orElse("unknown"));
     }
-    config.put("dreaming.stagesEvidence", "unmeasured");
+    config.put(
+        "dreaming.stagesEvidence", "proposal applicability measured; reader quality unmeasured");
     config.put("dreaming.nextDue", cadence.nextDue().map(java.time.Instant::toString).orElse(""));
     // Per process (#230): a restart resets these, and the every-N counts start again.
     config.put(

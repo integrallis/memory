@@ -140,6 +140,7 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-30-cost-instrumentation`: live local accounting on all three harnesses, with independent completion-log reconciliation; instrumentation only, not reader quality or latency qualification
 - `benchmark-results/2026-12-30-current-version-coverage`: complete native correction delivery and bounded-context warning conformance on two edit datasets; small-budget refusals retained, no reader quality or default qualification
 - `benchmark-results/2026-12-30-domain-agreement`: retrospective source-grounded predicate safety screen and production dry-run evidence counts; incomplete label coverage, no applied-pass CR accuracy or cross-dataset qualification
+- `benchmark-results/2026-12-30-dream-stage-applicability`: per-stage native-dialogue proposal counts and citation conformance; no accepted generation or reader-quality qualification
 - `benchmark-results/2026-12-30-exact-index-budget`: exact configured index token budgets with independent tokenizer and navigation checks; no retrieval-quality or performance claim
 - `benchmark-results/2026-12-30-index-selector-parity`: published native evidence-turn availability under exact index budgets; neither static selector passes the frozen parity gate, no reader accuracy or latency claim
 - `benchmark-results/2026-12-30-mixed-retrieval`: mixed-paragraph retrieval oracle improves two sources under the frozen gate; real router recovery remains unmeasured, with no reader-quality or performance claim
