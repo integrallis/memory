@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Object-store recovery releases a failed checkpoint waiter when a newer ordered upload has
+  finished. This lets the floor retry promptly after storage recovers, without treating a failed
+  upload as durable. Full and incremental restore tests cover an intervening erasure.
+
 - Author/type erasure includes transitive derived copies and active consolidation tiers (#460).
   Preview reports the copy count. Surviving originals and membership remain, and late summaries
   cannot resurrect erased content or reuse erased summary IDs. Opaque session summaries and
