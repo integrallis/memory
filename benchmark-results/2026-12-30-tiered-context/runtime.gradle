@@ -1,0 +1,21 @@
+gradle.projectsEvaluated {
+    def bench = rootProject.project(':memory-bench')
+    def runner = bench.tasks.named('tieredContextCoverage')
+    bench.tasks.register('writeTieredContextRuntime') {
+        dependsOn(runner.get().classpath)
+        doLast {
+            if (bench.findProperty('releasedArtifactsOnly') != 'true') {
+                throw new GradleException('Published artifacts required')
+            }
+            def files = runner.get().classpath.files
+            def marker = files.find { it.name == 'ggml-org.qwen3-0.6b-gguf.q4_0-3.0.0-q4_0.1.jar' }
+            if (marker == null) throw new GradleException('Tokenizer marker missing')
+            def sha = java.security.MessageDigest.getInstance('SHA-256').digest(marker.bytes).encodeHex().toString()
+            if (sha != 'cd5dd5373031ec8a9f4582ae63e717d982cae1999c8276cf03633b514d9b02dd') {
+                throw new GradleException('Tokenizer marker changed')
+            }
+            def target = new File(bench.property('tierRuntime').toString())
+            target.text = files.collect { it.absolutePath }.join(File.pathSeparator)
+        }
+    }
+}

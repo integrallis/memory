@@ -126,4 +126,23 @@ class TieredContextAssemblerTest {
         .contains("derived summary")
         .doesNotContain("[attested");
   }
+
+  @Test
+  void aPointerToTheCorrectionDoesNotMasqueradeAsDeliveringItsFullText() {
+    var old =
+        record(
+            "old",
+            "Former route",
+            Map.of(com.integrallis.memory.core.MemoryStore.CURRENT_VERSION_KEY, "current"));
+    var correction = record("current", "New route details ".repeat(100), Map.of());
+    var result =
+        new TieredContextAssembler(new ContextTiers(true, false, true, false), 500, String::length)
+            .assemble(List.of(old, correction), Set.of(), "");
+    assertThat(result.text()).contains("current version not included: current", "[pointer]");
+    assertThat(result.tokensUsed()).isEqualTo(result.text().length()).isLessThanOrEqualTo(500);
+    var complete =
+        new TieredContextAssembler(new ContextTiers(true, false, true, false), 5000, String::length)
+            .assemble(List.of(old, correction), Set.of(), "");
+    assertThat(complete.text()).doesNotContain("current version not included:");
+  }
 }

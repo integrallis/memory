@@ -141,6 +141,10 @@ public final class TieredContextAssembler {
       text.append("\nExpansion window: ")
           .append(windowId)
           .append(" (memory_expand accepts issued IDs only).");
+    var delivered = new HashSet<ContextAssembler.RecordKey>();
+    chosen.stream()
+        .filter(entry -> entry.tier().equals("full"))
+        .forEach(entry -> delivered.add(ContextAssembler.key(entry.record())));
     for (var entry : chosen) {
       text.append("\n- ").append(entry.line());
       // A derivative is not itself the computation's attested output.
@@ -152,6 +156,7 @@ public final class TieredContextAssembler {
                         .append(a.computation().isEmpty() ? "" : ": " + a.computation())
                         .append(']'));
       text.append(ContextAssembler.currentVersionNote(entry.record()));
+      text.append(ContextAssembler.missingCurrentVersionNote(entry.record(), delivered));
     }
     return text.toString();
   }

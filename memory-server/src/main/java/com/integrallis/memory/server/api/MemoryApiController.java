@@ -2001,6 +2001,7 @@ public class MemoryApiController {
                 com.integrallis.memory.api.packing.StoredContextSummary.sourceHash(request.text())))
           throw new IllegalArgumentException(
               "stored summary sourceHash does not match the supplied text");
+        metadata.putAll(summary.metadata());
       }
     }
     given = remaining;

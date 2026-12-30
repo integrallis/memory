@@ -955,8 +955,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.context.tiers.pointers:false}") boolean contextTierPointers,
       @Value("${memory.server.context.tiers.expand:false}") boolean contextTierExpand,
       @Value("${memory.server.context.tiers.max-windows:1000}") int contextMaxWindows,
-      @Value("${memory.server.context.tiers.window-lifetime:PT5M}")
-          java.time.Duration contextWindowLifetime,
+      @Value("${memory.server.context.tiers.window-lifetime:PT5M}") String contextWindowLifetime,
       @Value("${memory.server.erasure.purge-window:PT24H}") String purgeWindow,
       @Value("${memory.server.erasure.purge-margin:PT1H}") String purgeMargin,
       @Value("${memory.server.erasure.purge-batch:100}") int purgeBatch,
@@ -1029,7 +1028,7 @@ public class MemoryServerConfig {
                     contextTierSummaries,
                     contextTierPointers,
                     contextTierExpand))
-            .contextWindows(contextMaxWindows, contextWindowLifetime)
+            .contextWindows(contextMaxWindows, java.time.Duration.parse(contextWindowLifetime))
             // The capped MEMORY.md (#135): off (0) unless set; the served projection and the
             // directory a sync writes cap alike. /config reports projection.indexMaxEntries.
             .projectionPolicy(projectionPolicy(indexMaxEntries, indexMaxTokens, indexTokenizer))

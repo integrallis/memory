@@ -424,12 +424,14 @@ public class ConfigController {
                                 String.valueOf(share)));
               }
             });
-    config.put("contextTiers", memory.contextTiers().enabled() ? "v1" : "off");
-    config.put("contextTierSummaries", String.valueOf(memory.contextTiers().summaries()));
-    config.put("contextTierPointers", String.valueOf(memory.contextTiers().pointers()));
-    config.put("contextTierExpand", String.valueOf(memory.contextTiers().expand()));
-    config.put("contextWindowMaximum", String.valueOf(memory.contextWindowLimits().maximum()));
-    config.put("contextWindowLifetime", memory.contextWindowLimits().lifetime().toString());
+    var tiers = memory.contextTiers();
+    var windows = memory.contextWindowLimits();
+    config.put("contextTiers", tiers.enabled() ? "v1" : "off");
+    config.put("contextTierSummaries", String.valueOf(tiers.summaries()));
+    config.put("contextTierPointers", String.valueOf(tiers.pointers()));
+    config.put("contextTierExpand", String.valueOf(tiers.expand()));
+    config.put("contextWindowMaximum", String.valueOf(windows.maximum()));
+    config.put("contextWindowLifetime", windows.lifetime().toString());
     config.put("contextPacking", contextPacking);
     config.put("contextBudgetTokens", String.valueOf(contextBudgetTokens));
     config.put("sessionStagedFailed", String.valueOf(discards.stagedFailed()));
