@@ -1,6 +1,6 @@
 import unittest
 
-from prepare import commands, diff_paths, paths, prior_tasks
+from prepare import commands, diff_paths, paths, prior_tasks, report_label
 
 
 class PreparationTest(unittest.TestCase):
@@ -15,6 +15,13 @@ class PreparationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             commands({"messages": [{"role": "assistant", "extra": {
                 "actions": [{"command": None}]}}]})
+
+    def test_both_published_report_shapes_and_strict_labels(self):
+        self.assertIs(report_label({'resolved': True}, 'id'), True)
+        self.assertIs(report_label({'id': {'resolved': False}}, 'id'), False)
+        for report in ({'resolved': 'false'}, {'wrong-id': {'resolved': True}}, {}):
+            with self.assertRaises(ValueError):
+                report_label(report, 'id')
 
     def test_paths_normalized_without_gold_or_directory_listing(self):
         self.assertEqual(paths("cat ./src/A.java /testbed/src/B.java /tmp/a.py "
