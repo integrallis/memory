@@ -22,8 +22,8 @@ import java.util.regex.Pattern;
  * Redacts sensitive strings from text before they are surfaced to a model (#74).
  *
  * <p>Patterns are heuristic: they match common credential shapes without requiring a parser for
- * every format. A redacted string is replaced with {@code [REDACTED]}, and the original length is
- * preserved so line offsets stay stable.
+ * every format. A redacted string is replaced with asterisks, and the original length is preserved
+ * so line offsets stay stable.
  */
 public final class CredentialRedactor {
 
