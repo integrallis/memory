@@ -1,0 +1,5 @@
+{
+  "buildLogOriginalSha256": "78e47a00dfd8e87aea0170917bd7a2c62461d7d9905f4952eb385f2bfb9a6ef2",
+  "buildLogPublishedSha256": "7abe99acd2574e2e267ed1d19b6a756b80a9536f95769fc75f1392ea8e7b65ed",
+  "transformation": "home-directory prefix replaced with ${HOME}; trailing blank lines normalized; no observation, runtime hash or decision changed"
+}

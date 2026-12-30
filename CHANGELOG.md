@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Qualify source-turn forgetting on artificial pairs of full LongMemEval-S histories, with a
+  retained question beside each forget target, and recheck LoCoMo's native mapping (#278).
+  The published record retains the strict raw-loss failure and separately applies the existing
+  owner-approved C12 containment amendment. This measures scripted extraction/provenance through
+  the production session path, not model accuracy or a natural shared-conversation distribution;
+  no default changes. See `benchmark-results/2026-12-30-c12-paired-collateral/README.md`.
+
 - Document the boundary between conversation context and governed long-term memory, with primary
   sources for adjacent JVM integrations and links to the qualified evidence (#62). Replace early
   strategy proposals with current implementation references. CI checks the public vocabulary in
