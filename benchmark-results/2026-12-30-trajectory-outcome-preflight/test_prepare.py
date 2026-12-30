@@ -32,6 +32,7 @@ class PreparationTest(unittest.TestCase):
         patch = 'diff --git a/a.py b/b.py\n--- a/a.py\n+++ b/b.py\n'
         self.assertEqual(diff_paths(patch), ["a.py", "b.py"])
         self.assertEqual(diff_paths('diff --git src/a.py src/b.py\n'), ['src/a.py', 'src/b.py'])
+        self.assertEqual(diff_paths('--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n-a\n+b\n'), ['src/a.py'])
         self.assertEqual(diff_paths(""), [])
         with self.assertRaises(ValueError):
             diff_paths("this is not a patch")
