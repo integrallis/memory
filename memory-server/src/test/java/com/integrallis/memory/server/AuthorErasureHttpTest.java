@@ -219,6 +219,82 @@ class AuthorErasureHttpTest {
   }
 
   @Test
+  void restoredOpaqueTaskStatusIsHiddenAndCannotBeCertifiedPurged() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    write(credentials, fields(List.of(DANA, TOM, CONNECTOR)));
+    var session =
+        com.integrallis.memory.api.model.MemoryScope.of("acme", CHANNEL).withSession("old-task");
+    var route = "/api/v1/tasks/old-task?userId=" + CHANNEL + "&namespace=acme";
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      remember(app, CHANNEL, "dana", "semantic", ERASED);
+      remember(app, CHANNEL, "tom", "semantic", OTHER);
+      var memory = app.getBean(Memory.class);
+      memory
+          .sessions()
+          .serialized(
+              session,
+              () -> {
+                memory
+                    .sessions()
+                    .recordSettled(
+                        com.integrallis.memory.api.model.WorkingMemory.create(
+                                session, java.time.Instant.now())
+                            .withData("task", "settled")
+                            .withData("task.outcome", "FAILED")
+                            .withData("task.settlement", "DISCARDED")
+                            .withData("task.reason", ERASED),
+                        Duration.ofHours(24));
+                return null;
+              });
+      var before = send(app, "GET", route, null, CONNECTOR.token());
+      ok(before, 200);
+      assertThat(before.body()).contains(ERASED);
+    }
+    var log = dataDirectory().resolve("sessions.log");
+    var backup = Files.readAllBytes(log);
+    try (var store = new com.integrallis.memory.store.embedded.FileDocumentStore(log)) {
+      store.keysWithPrefix("wm-settled").forEach(store::delete);
+      store.compact();
+    }
+    try (var app = boot(credentials)) {
+      ok(erase(app, false), 200);
+      app.getBean(Memory.class).purgePending();
+      assertThat(
+              app.getBean(Memory.class)
+                  .erasureStatus("acme", "S9-author-records")
+                  .orElseThrow()
+                  .purgeStatus())
+          .isEqualTo(com.integrallis.memory.api.erasure.PurgeStatus.PURGED);
+    }
+    for (int restore = 0; restore < 2; restore++) {
+      Files.write(log, backup);
+      try (var app = boot(credentials)) {
+        var response = send(app, "GET", route, null, CONNECTOR.token());
+        ok(response, 500);
+        assertThat(response.body()).doesNotContain(ERASED);
+        var memory = app.getBean(Memory.class);
+        assertThat(memory.erasureStatus("acme", "S9-author-records").orElseThrow().purgeStatus())
+            .isEqualTo(com.integrallis.memory.api.erasure.PurgeStatus.PENDING);
+        org.assertj.core.api.Assertions.assertThatThrownBy(memory::purgePending)
+            .isInstanceOf(RuntimeException.class);
+        assertThat(memory.erasureStatus("acme", "S9-author-records").orElseThrow().purgeStatus())
+            .isEqualTo(com.integrallis.memory.api.erasure.PurgeStatus.PENDING);
+        var records =
+            send(
+                app,
+                "GET",
+                "/api/v1/records?namespace=acme&scope=" + CHANNEL,
+                null,
+                CONNECTOR.token());
+        ok(records, 200);
+        assertThat(records.body()).contains(OTHER).doesNotContain(ERASED);
+      }
+      assertThat(Files.readString(log)).contains("Willowglass731");
+    }
+  }
+
+  @Test
   void erasesASummaryCreatedThroughAuthenticatedSessionCompaction() throws Exception {
     var credentials = directory.resolve("principals.json");
     var dana =

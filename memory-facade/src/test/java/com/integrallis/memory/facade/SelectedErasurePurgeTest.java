@@ -95,21 +95,30 @@ class SelectedErasurePurgeTest {
     try (var memory = builder().sessionStore(sessions).build()) {
       seed(memory);
       var task = SCOPE.withSession("old-task");
-      memory.sessions().serialized(task, () -> {
-        memory.sessions().recordSettled(
-            com.integrallis.memory.api.model.WorkingMemory.create(task, AT)
-                .withData("task", "settled")
-                .withData("task.reason", "Willowglass private"),
-            java.time.Duration.ofHours(24));
-        return null;
-      });
+      memory
+          .sessions()
+          .serialized(
+              task,
+              () -> {
+                memory
+                    .sessions()
+                    .recordSettled(
+                        com.integrallis.memory.api.model.WorkingMemory.create(task, AT)
+                            .withData("task", "settled")
+                            .withData("task.reason", "Willowglass private"),
+                        java.time.Duration.ofHours(24));
+                return null;
+              });
       assertThat(memory.sessions().settled(task).orElseThrow().data())
           .containsEntry("task.reason", "Willowglass private");
       var backup = new java.util.TreeMap<String, String>();
-      sessions.keysWithPrefix("wm-settled").forEach(key -> {
-        backup.put(key, sessions.get(key).orElseThrow());
-        sessions.delete(key);
-      });
+      sessions
+          .keysWithPrefix("wm-settled")
+          .forEach(
+              key -> {
+                backup.put(key, sessions.get(key).orElseThrow());
+                sessions.delete(key);
+              });
       assertThat(backup).hasSize(1);
       erase(memory);
       memory.purgePending();
@@ -121,9 +130,80 @@ class SelectedErasurePurgeTest {
           .isInstanceOf(UnsupportedOperationException.class);
       assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
           .isEqualTo(PurgeStatus.PENDING);
+      assertThatThrownBy(
+              () ->
+                  memory
+                      .sessions()
+                      .serialized(
+                          task,
+                          () -> {
+                            memory
+                                .sessions()
+                                .recordSettled(
+                                    com.integrallis.memory.api.model.WorkingMemory.create(task, AT)
+                                        .withData("task.reason", "attempted replacement"),
+                                    java.time.Duration.ofHours(24));
+                            return null;
+                          }))
+          .isInstanceOf(UnsupportedOperationException.class);
+      assertThat(sessions.get(backup.firstKey())).contains(backup.get(backup.firstKey()));
       assertThatThrownBy(memory::purgePending).isInstanceOf(RuntimeException.class);
       assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
           .isEqualTo(PurgeStatus.PENDING);
+    }
+  }
+
+  @Test
+  void aNewTaskCanSettleAfterErasureAndRemainsReadableAfterRestore() {
+    var sessions = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(sessions).build()) {
+      seed(memory);
+      erase(memory);
+      memory.purgePending();
+      String taskId;
+      try (var task = memory.openTask(OPERATOR, SCOPE, TaskOptions.defaults())) {
+        taskId = task.id();
+        task.fail("fresh work failed independently");
+      }
+      assertThat(memory.taskStatus(OPERATOR, SCOPE, taskId).orElseThrow().reason())
+          .hasValueSatisfying(
+              reason -> assertThat(reason).contains("fresh work failed independently"));
+      memory.erasurePurge().resume();
+      assertThat(memory.taskStatus(OPERATOR, SCOPE, taskId).orElseThrow().state())
+          .isEqualTo(TaskStatus.State.SETTLED);
+      assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+  }
+
+  @Test
+  void legacyOpaqueStatusIsRefusedButAnotherPartitionRemainsReadable() {
+    var sessions = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(sessions).build()) {
+      seed(memory);
+      erase(memory);
+      memory.purgePending();
+      var same = SCOPE.withSession("legacy-task");
+      var outside = MemoryScope.of("outside", "channel").withSession("legacy-task");
+      for (var scope : java.util.List.of(same, outside)) {
+        var key = "wm-settled" + '\u001f' + scope.segmentKey() + '\u001f' + "legacy-task";
+        sessions.put(
+            key,
+            com.integrallis.memory.core.codec.WorkingMemoryCodec.encode(
+                com.integrallis.memory.api.model.WorkingMemory.create(scope, AT)
+                    .withData("task", "settled")
+                    .withData("task.reason", "Willowglass private")));
+      }
+      assertThat(memory.sessions().settled(outside).orElseThrow().data())
+          .containsEntry("task.reason", "Willowglass private");
+      assertThatThrownBy(() -> memory.sessions().settled(same))
+          .isInstanceOf(UnsupportedOperationException.class);
+      memory.erase(OPERATOR, SCOPE, "whole-partition-recovery");
+      memory.purgePending();
+      assertThat(memory.sessions().settled(same)).isEmpty();
+      assertThat(memory.sessions().settled(outside)).isPresent();
+      assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
     }
   }
 

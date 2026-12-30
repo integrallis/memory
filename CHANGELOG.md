@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Restored opaque task statuses from before a selected erasure cannot expose their reason text
+  or retain a `PURGED` certificate (#460). Status reads and restore/purge checks refuse the
+  uncovered state and reopen its purge obligations. New task statuses carry an engine-owned
+  creation boundary, so tasks settled after the erasure remain readable. Existing opaque task
+  state still refuses selective erasure; this does not claim selective task-state deletion.
+
 - Session compaction retains engine-owned source-turn coverage across repeated summaries (#460).
   Author/type erasure removes summaries containing selected turns while retaining other original
   records and unselected transcript turns. Public saves cannot issue or rewrite the proof, and

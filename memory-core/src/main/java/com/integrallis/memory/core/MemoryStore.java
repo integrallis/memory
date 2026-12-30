@@ -1652,6 +1652,33 @@ public final class MemoryStore implements AutoCloseable {
     return erasedSourceTurns.getOrDefault(scope.segmentKey(), java.util.Set.of());
   }
 
+  /** Counts frozen nonempty selections; restored copy discovery does not change this boundary. */
+  long selectedErasureGeneration(MemoryScope scope) {
+    return erasureLedger.entries().stream()
+        .filter(entry -> entry.segment().equals(scope.segment()))
+        .filter(
+            entry ->
+                entry
+                    .selection()
+                    .filter(selection -> !selection.allRecordIds().isEmpty())
+                    .isPresent())
+        .count();
+  }
+
+  /** Unknown restored state may contain any selected record; certify none until it is covered. */
+  void rememberUnattributedRestoredState(MemoryScope scope) {
+    synchronized (writeLock) {
+      for (var entry : erasureLedger.entries()) {
+        if (!entry.segment().equals(scope.segment())
+            || entry.selection().filter(selection -> !selection.allRecordIds().isEmpty()).isEmpty())
+          continue;
+        installSelection(
+            erasureLedger.observeCopies(scope.tenantId(), entry.requestId(), java.util.Set.of()));
+        erasureCopyListener.run();
+      }
+    }
+  }
+
   void rememberErasedSourceTurns(
       MemoryScope scope, java.util.Set<ErasureCertificate.SourceTurn> observed) {
     if (observed.isEmpty()) return;
