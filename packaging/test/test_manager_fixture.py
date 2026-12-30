@@ -105,6 +105,24 @@ class PackageFixtureTest(unittest.TestCase):
                                         env=dict(os.environ) | {'SCOOP': str(root)}, capture_output=True)
                 self.assertEqual(result.returncode, code, result.stderr.decode(errors='replace'))
 
+    def test_rejected_scoop_download_is_not_an_installed_application(self):
+        from smoke import require_scoop_not_installed
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            downloaded = root / 'scoop/apps/memory/0.0.0/memory.exe'
+            downloaded.parent.mkdir(parents=True)
+            downloaded.write_bytes(b'downloaded bytes awaiting hash verification')
+            require_scoop_not_installed(root)
+            for marker in ['scoop/apps/memory/current', 'scoop/shims/memory.exe',
+                           'scoop/shims/memory.ps1', 'scoop/apps/memory/0.0.0/install.json',
+                           'scoop/apps/memory/0.0.0/manifest.json']:
+                path = root / marker
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('installed')
+                with self.subTest(marker=marker), self.assertRaises(RuntimeError):
+                    require_scoop_not_installed(root)
+                path.unlink()
+
     def artifacts(self, root):
         built = root / 'built'
         for label, name, data in [('darwin-aarch64', 'memory', b'mac binary'), ('windows-x86_64', 'memory.exe', b'windows binary')]:
