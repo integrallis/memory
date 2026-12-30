@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+# Copyright 2026 Integrallis Software, LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""Candidate package bytes and transport controls; real installers run in native CI."""
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'managers'))
+from fixture import prepare, localize
+
+
+class PackageFixtureTest(unittest.TestCase):
+    def test_real_candidate_bytes_determine_both_checksums_and_asset_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            built = self.artifacts(root)
+            assets, original = prepare(built, root / 'stage', 'v1.2.3')
+            formula = (original / 'memory.rb').read_text()
+            manifest = json.loads((original / 'memory.json').read_text())
+            self.assertIn(hashlib.sha256(b'mac binary').hexdigest(), formula)
+            self.assertEqual(manifest['architecture']['64bit']['hash'], hashlib.sha256(b'windows binary').hexdigest())
+            self.assertEqual((assets / 'memory-v1.2.3-darwin-aarch64').read_bytes(), b'mac binary')
+            self.assertEqual((assets / 'memory-v1.2.3-windows-x86_64.exe').read_bytes(), b'windows binary')
+            original_bytes = {p.name: p.read_bytes() for p in original.iterdir()}
+            local = localize(original, root / 'local', 'v1.2.3', 'http://127.0.0.1:12345')
+            self.assertIn('http://127.0.0.1:12345/memory-v1.2.3-darwin-aarch64', (local / 'memory.rb').read_text())
+            candidate = json.loads((local / 'memory.json').read_text())
+            self.assertEqual(candidate['architecture']['64bit']['url'], 'http://127.0.0.1:12345/memory-v1.2.3-windows-x86_64.exe#/memory.exe')
+            self.assertEqual(candidate['architecture']['64bit']['hash'], manifest['architecture']['64bit']['hash'])
+            self.assertEqual(original_bytes, {p.name: p.read_bytes() for p in original.iterdir()})
+
+    def test_missing_candidate_fails_without_substituting_a_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            built = self.artifacts(root)
+            (built / 'memory-windows-x86_64/memory.exe').unlink()
+            with self.assertRaises(FileNotFoundError): prepare(built, root / 'stage', 'v1.2.3')
+
+    def test_test_transport_must_be_loopback_and_expected_release_urls_must_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, original = prepare(self.artifacts(root), root / 'stage', 'v1.2.3')
+            for base in ['https://example.com', 'http://127.0.0.1:12345/path', 'http://user@127.0.0.1:12345', 'http://127.0.0.1:12345#fragment']:
+                with self.subTest(base=base), self.assertRaises(ValueError):
+                    localize(original, root / 'bad', 'v1.2.3', base)
+            formula = original / 'memory.rb'
+            formula.write_text(formula.read_text().replace('releases/download', 'wrong/download'))
+            with self.assertRaises(ValueError): localize(original, root / 'wrong', 'v1.2.3', 'http://127.0.0.1:12345')
+
+    def test_invalid_tag_cannot_write_candidate_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            built = self.artifacts(root)
+            with self.assertRaises(ValueError): prepare(built, root / 'stage', '../outside')
+            self.assertFalse((root / 'stage').exists())
+
+    def test_a_failed_command_is_not_evidence_of_a_checksum_refusal(self):
+        from smoke import failed_hash
+        from subprocess import CompletedProcess
+        for result in [CompletedProcess([], 0, 'SHA-256 mismatch', ''),
+                       CompletedProcess([], 1, '', 'network unavailable')]:
+            with self.assertRaises(RuntimeError): failed_hash(result, 'sha-256 mismatch')
+        failed_hash(CompletedProcess([], 1, '', 'SHA-256 mismatch'), 'sha-256 mismatch')
+
+    def artifacts(self, root):
+        built = root / 'built'
+        for label, name, data in [('darwin-aarch64', 'memory', b'mac binary'), ('windows-x86_64', 'memory.exe', b'windows binary')]:
+            path = built / ('memory-' + label) / name
+            path.parent.mkdir(parents=True)
+            path.write_bytes(data)
+        return built
+
+
+if __name__ == '__main__': unittest.main()

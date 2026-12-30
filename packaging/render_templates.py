@@ -23,8 +23,8 @@ Placeholders: ${TAG} (v1.2.3), ${VERSION} (1.2.3, which Scoop wants), and ${SHA2
 the label upper-cased and dashes as underscores (SHA256_DARWIN_AARCH64). Every placeholder must be
 filled, and every checksum must come from CHECKSUMS_TXT: a missing asset stops the render.
 
-Nothing in the release calls this yet: only packaging/test/test_templates.py runs it. Publishing the
-formula and the manifest is #405 (integrallis/tap) and #406 (integrallis/scoop-bucket).
+Native CI uses this to qualify the candidate packages before releasing assets. Publishing the
+formula and manifest to their public tap and bucket remains #405 and #406.
 """
 import re
 import sys
