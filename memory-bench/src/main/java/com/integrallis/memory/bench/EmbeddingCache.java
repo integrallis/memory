@@ -151,12 +151,14 @@ final class EmbeddingCache {
     var records = new LinkedHashMap<String, float[]>();
     try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(source)))) {
       while (true) {
-        String key;
-        try {
-          key = in.readUTF();
-        } catch (EOFException endOfFile) {
+        // EOF is clean only between records. readUTF also throws EOFException for a partial
+        // length or key; accepting that would silently drop a torn record from frozen evidence.
+        in.mark(1);
+        if (in.read() == -1) {
           return records;
         }
+        in.reset();
+        var key = in.readUTF();
         var vector = new float[in.readInt()];
         for (var i = 0; i < vector.length; i++) {
           vector[i] = in.readFloat();

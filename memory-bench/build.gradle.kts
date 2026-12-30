@@ -25,6 +25,38 @@ tasks.register<JavaExec>("trajectoryOutcomeSweep") {
     workingDir = rootProject.projectDir
 }
 
+// Input preparation is a separate process and cannot produce retrieval outcomes.
+tasks.register<JavaExec>("mixedRetrievalInputs") {
+    group = "application"
+    description = "Prepares fresh local embeddings for the fixed mixed-source cohort."
+    mainClass.set("com.integrallis.memory.bench.MixedRetrievalInputs")
+    classpath = sourceSets["main"].runtimeClasspath
+    workingDir = rootProject.projectDir
+    jvmArgs("--add-modules", "jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
+    maxHeapSize = "4g"
+    systemProperty("vectors.gguf.threads", "2")
+    systemProperty("models.native.kernels.threads", "2")
+    systemProperty("models.encoder.threads", "2")
+    systemProperty("partition.commit", providers.gradleProperty("partitionCommit").getOrElse(""))
+}
+
+// Quality-only, read-only cached embeddings; never opens a model or downloads a corpus.
+tasks.register<JavaExec>("mixedRetrievalSweep") {
+    group = "application"
+    description = "Compares global and source-oracle retrieval on the frozen paragraph corpora."
+    mainClass.set("com.integrallis.memory.bench.MixedRetrievalSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    workingDir = rootProject.projectDir
+    jvmArgs("--add-modules", "jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
+    maxHeapSize = "4g"
+    systemProperty("partition.commit", providers.gradleProperty("partitionCommit").getOrElse(""))
+    doFirst {
+        args(providers.gradleProperty("partitionCache").get(),
+            providers.gradleProperty("partitionOutput").get(),
+            rootProject.file("benchmark-results/2026-12-30-mixed-retrieval/PROTOCOL.md").path)
+    }
+}
+
 // Frozen labelled prefilter comparison (#389); cached model only, no hosted calls.
 tasks.register<JavaExec>("nearDuplicateAdmissionSweep") {
     group = "application"

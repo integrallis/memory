@@ -1,0 +1,15 @@
+{
+  "logs": {
+    "input-preparation.log": {
+      "original_sha256": "ecaf8db078316009a4ed61c8d9953df4c62c46db938c75b21b647b14f3cb6b0c",
+      "published_sha256": "2b175df5892853742c68764c6954e856ccd4fd2d550c733fee8dd2e0694eca1a"
+    },
+    "sweep-attempt-1.log": {
+      "original_sha256": "bfc1dff0680d3eb139424fb82f21d6bdc41b97001fcb02523db6f2a48855d11c",
+      "published_sha256": "44729641a8dc2c1943d6caa1c50bb26b719b8438a33ae7fcea57a527af32c25a"
+    }
+  },
+  "transformations": [
+    "Local paths and account names redacted in logs only; observations and preparation metadata unchanged."
+  ]
+}

@@ -1,0 +1,388 @@
+{
+  "bootstrapSamples": 10000,
+  "cacheSha256": "e989b04bdc025a403e999401c90226fc1c68cc56d2c6c4b81888624fbac2e983",
+  "datasets": {
+    "2wikimultihop": {
+      "provenance": "2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)",
+      "sha256": "895cba294064df0c3302c76847b1fc08d99b5619f7663dfaa3b65cd780f1cac4"
+    },
+    "hotpotqa": {
+      "provenance": "HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)",
+      "sha256": "3ad9c0bcbf93f41d7004ca6007049c904d2605046b314a2f7ecfb379c64cba6d"
+    },
+    "musique": {
+      "provenance": "MuSiQue (CC BY 4.0, Trivedi et al. TACL 2022), as distributed with HippoRAG (MIT)",
+      "sha256": "98ed4e21d3076532f6388d42320fb809599c63a0d8dffca8ece5e41922be6b46"
+    }
+  },
+  "decision": "oracle-headroom",
+  "documentCount": 6704,
+  "model": "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1",
+  "perSourceDocuments": {
+    "2wikimultihop": 1466,
+    "hotpotqa": 1985,
+    "musique": 3254
+  },
+  "protocolSha256": "bdb15715e5f647e6d9d1e7e0ce522727e6239a3a3f3424754fd923094ebd1ade",
+  "rawSha256": "087d76cd8b66ca846438f6f0d40ae08ea27a3afbc5b516944cc704cd5fdfac55",
+  "results": [
+    {
+      "G": {
+        "mrr": 0.91225,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.6725,
+        "seedRecall": [
+          0.6725,
+          0.6725,
+          0.6725
+        ]
+      },
+      "O": {
+        "mrr": 0.9185,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.67625,
+        "seedRecall": [
+          0.67625,
+          0.67625,
+          0.67625
+        ]
+      },
+      "channel": "hybrid",
+      "delta": 0.00375,
+      "deltaInterval": [
+        -0.00625,
+        0.01375
+      ],
+      "intrusion": 0.108,
+      "questions": 200,
+      "returnedSlots": 3000,
+      "source": "2wikimultihop"
+    },
+    {
+      "G": {
+        "mrr": 0.82625,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.62125,
+        "seedRecall": [
+          0.62125,
+          0.62125,
+          0.62125
+        ]
+      },
+      "O": {
+        "mrr": 0.8275,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.62875,
+        "seedRecall": [
+          0.62875,
+          0.62875,
+          0.62875
+        ]
+      },
+      "channel": "semantic",
+      "delta": 0.0075,
+      "deltaInterval": [
+        0.0,
+        0.0175
+      ],
+      "intrusion": 0.096,
+      "questions": 200,
+      "returnedSlots": 3000,
+      "source": "2wikimultihop"
+    },
+    {
+      "G": {
+        "mrr": 0.8724166666666667,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.64375,
+        "seedRecall": [
+          0.64375,
+          0.64375,
+          0.64375
+        ]
+      },
+      "O": {
+        "mrr": 0.8694166666666666,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.6425,
+        "seedRecall": [
+          0.6425,
+          0.6425,
+          0.6425
+        ]
+      },
+      "channel": "lexical",
+      "delta": -0.00125,
+      "deltaInterval": [
+        -0.01375,
+        0.01
+      ],
+      "intrusion": 0.156,
+      "questions": 200,
+      "returnedSlots": 3000,
+      "source": "2wikimultihop"
+    },
+    {
+      "G": {
+        "mrr": 0.89225,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.8424999999999999,
+        "seedRecall": [
+          0.8425,
+          0.8425,
+          0.8425
+        ]
+      },
+      "O": {
+        "mrr": 0.8840833333333334,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.87,
+        "seedRecall": [
+          0.87,
+          0.87,
+          0.87
+        ]
+      },
+      "channel": "hybrid",
+      "delta": 0.0275,
+      "deltaInterval": [
+        0.01,
+        0.0475
+      ],
+      "intrusion": 0.076,
+      "questions": 200,
+      "returnedSlots": 3000,
+      "source": "hotpotqa"
+    },
+    {
+      "G": {
+        "mrr": 0.9235,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.855,
+        "seedRecall": [
+          0.855,
+          0.855,
+          0.855
+        ]
+      },
+      "O": {
+        "mrr": 0.9293333333333333,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.8925,
+        "seedRecall": [
+          0.8925,
+          0.8925,
+          0.8925
+        ]
+      },
+      "channel": "semantic",
+      "delta": 0.0375,
+      "deltaInterval": [
+        0.02,
+        0.0575
+      ],
+      "intrusion": 0.174,
+      "questions": 200,
+      "returnedSlots": 3000,
+      "source": "hotpotqa"
+    },
+    {
+      "G": {
+        "mrr": 0.8409166666666666,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.7174999999999999,
+        "seedRecall": [
+          0.7175,
+          0.7175,
+          0.7175
+        ]
+      },
+      "O": {
+        "mrr": 0.8442500000000001,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.7375000000000002,
+        "seedRecall": [
+          0.7375,
+          0.7375,
+          0.7375
+        ]
+      },
+      "channel": "lexical",
+      "delta": 0.02,
+      "deltaInterval": [
+        0.005,
+        0.0375
+      ],
+      "intrusion": 0.04,
+      "questions": 200,
+      "returnedSlots": 3000,
+      "source": "hotpotqa"
+    },
+    {
+      "G": {
+        "mrr": 0.7905833333333334,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.545,
+        "seedRecall": [
+          0.545,
+          0.545,
+          0.545
+        ]
+      },
+      "O": {
+        "mrr": 0.801,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.5591666666666666,
+        "seedRecall": [
+          0.5591666666666666,
+          0.5591666666666666,
+          0.5591666666666666
+        ]
+      },
+      "channel": "hybrid",
+      "delta": 0.014166666666666668,
+      "deltaInterval": [
+        0.0025,
+        0.0275
+      ],
+      "intrusion": 0.099,
+      "questions": 200,
+      "returnedSlots": 3000,
+      "source": "musique"
+    },
+    {
+      "G": {
+        "mrr": 0.7818333333333334,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.5333333333333333,
+        "seedRecall": [
+          0.5333333333333333,
+          0.5333333333333333,
+          0.5333333333333333
+        ]
+      },
+      "O": {
+        "mrr": 0.8125833333333333,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.5716666666666667,
+        "seedRecall": [
+          0.5716666666666667,
+          0.5716666666666667,
+          0.5716666666666667
+        ]
+      },
+      "channel": "semantic",
+      "delta": 0.03833333333333334,
+      "deltaInterval": [
+        0.02,
+        0.05958333333333333
+      ],
+      "intrusion": 0.17,
+      "questions": 200,
+      "returnedSlots": 3000,
+      "source": "musique"
+    },
+    {
+      "G": {
+        "mrr": 0.6699166666666666,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.40625,
+        "seedRecall": [
+          0.40625,
+          0.40625,
+          0.40625
+        ]
+      },
+      "O": {
+        "mrr": 0.6838333333333334,
+        "queriesWithDifferentSeedRankings": 0,
+        "recall": 0.42041666666666666,
+        "seedRecall": [
+          0.42041666666666666,
+          0.42041666666666666,
+          0.42041666666666666
+        ]
+      },
+      "channel": "lexical",
+      "delta": 0.014166666666666666,
+      "deltaInterval": [
+        0.0025,
+        0.026666666666666665
+      ],
+      "intrusion": 0.094,
+      "questions": 200,
+      "returnedSlots": 3000,
+      "source": "musique"
+    }
+  ],
+  "settings": {
+    "hybrid": {
+      "difficultyGateThreshold": 0.0,
+      "diversityEnabled": false,
+      "diversityLambda": 0.7,
+      "entityBoost": false,
+      "fusionSmoothing": 1,
+      "fusionType": "RRF",
+      "graphHops": 0,
+      "importanceWeight": 0.0,
+      "lexicalEnabled": true,
+      "narrateExpansion": true,
+      "overFetch": 4,
+      "profileCadence": 0,
+      "profileCapTokens": 0,
+      "recencyEnabled": true,
+      "semanticEnabled": true,
+      "semanticWeight": 0.8,
+      "similarityFloor": 0.0,
+      "sourceChannel": false,
+      "temporalWindow": false,
+      "trustQuota": 1.0
+    },
+    "lexical": {
+      "difficultyGateThreshold": 0.0,
+      "diversityEnabled": false,
+      "diversityLambda": 0.7,
+      "entityBoost": false,
+      "fusionSmoothing": 1,
+      "fusionType": "RRF",
+      "graphHops": 0,
+      "importanceWeight": 0.0,
+      "lexicalEnabled": true,
+      "narrateExpansion": true,
+      "overFetch": 4,
+      "profileCadence": 0,
+      "profileCapTokens": 0,
+      "recencyEnabled": true,
+      "semanticEnabled": false,
+      "semanticWeight": 0.8,
+      "similarityFloor": 0.0,
+      "sourceChannel": false,
+      "temporalWindow": false,
+      "trustQuota": 1.0
+    },
+    "semantic": {
+      "difficultyGateThreshold": 0.0,
+      "diversityEnabled": false,
+      "diversityLambda": 0.7,
+      "entityBoost": false,
+      "fusionSmoothing": 1,
+      "fusionType": "RRF",
+      "graphHops": 0,
+      "importanceWeight": 0.0,
+      "lexicalEnabled": false,
+      "narrateExpansion": true,
+      "overFetch": 4,
+      "profileCadence": 0,
+      "profileCapTokens": 0,
+      "recencyEnabled": true,
+      "semanticEnabled": true,
+      "semanticWeight": 0.8,
+      "similarityFloor": 0.0,
+      "sourceChannel": false,
+      "temporalWindow": false,
+      "trustQuota": 1.0
+    }
+  },
+  "sharedAcrossSources": 1,
+  "sourceCommit": "9412c930503e30c514be7812d33909dc5ff92fa0"
+}
