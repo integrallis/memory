@@ -22,18 +22,18 @@ def digest(path):
 
 def idle(out, name):
     sample = subprocess.check_output(['top', '-l', '4', '-s', '2', '-n', '0'], text=True)
-    inventory = subprocess.check_output(['ps', '-eo', 'pid=,ppid=,pcpu=,args='], text=True)
+    inventory = subprocess.check_output(['ps', '-eo', 'pid=,ppid=,pcpu=,comm='], text=True)
     (out / (name + '.log')).write_text(sample + '\n' + inventory)
     values = [float(value) for value in re.findall(r'([0-9.]+)% idle', sample)]
-    # Inspect actual workload processes, not this runner's command text or an idle Gradle daemon.
+    # Record executable names only: unrelated process arguments may contain private data.
     active = []
     for line in inventory.splitlines():
         parts = line.split(None, 3)
         if len(parts) != 4 or float(parts[2]) < 1:
             continue
         command = parts[3]
-        if ('/java ' in command and ('GradleWorkerMain' in command or 'memory-bench' in command
-                                    or 'jmh.runner.ForkedMain' in command)):
+        if int(parts[0]) != os.getpid() and Path(command).name.lower() in {
+            'java', 'python', 'python3', 'jbang', 'llama-server', 'llama-cli'}:
             active.append(int(parts[0]))
     report = {'idle_percent': values, 'active_workload_pids': active,
               'free_bytes': shutil.disk_usage(out).free}
