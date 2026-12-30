@@ -34,6 +34,15 @@ class CappedIndexParityTest {
   private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
 
   @Test
+  void nativeAnswerAnnotationIsNotExposedAsStorageIdentity() {
+    var id = CappedIndexParity.recordId("q1", "answer_session#0");
+    assertThat(id).matches("[0-9a-f]{32}").doesNotContain("answer");
+    assertThat(id).isEqualTo(CappedIndexParity.recordId("q1", "answer_session#0"));
+    assertThat(id).isNotEqualTo(CappedIndexParity.recordId("q2", "answer_session#0"));
+    assertThat(id).isNotEqualTo(CappedIndexParity.recordId("q1", "other_session#0"));
+  }
+
+  @Test
   void readsActualRenderedLinksAndKeepsOverflowOutOfTheSelectedSet() {
     var records = List.of(record("a#1", NOW.minusSeconds(60)), record("z#2", NOW));
     var oldFirst =

@@ -5,7 +5,7 @@ import report
 
 class ReportTest(unittest.TestCase):
     def fixture(self):
-        native = {'docs': {'a': 'old', 'b': 'new', 'c': 'noise'}, 'gold': {'b', 'c'}, 'dates': {'a': 1, 'b': 2, 'c': 0}}
+        native = {'docs': {'a': 'old', 'b': 'new', 'c': 'noise'}, 'gold': {'b', 'c'}, 'dates': {'a': 1, 'b': 2, 'c': 0}, 'nativeGold': {'answer_1#0', 'answer_2#0'}}
         arms = []
         for selector, cap in sorted(report.ARMS):
             selected = ['a'] if selector == 'BY_ID' else ['b']
@@ -14,7 +14,7 @@ class ReportTest(unittest.TestCase):
                          'selected': selected, 'recalled': ['b'], 'unlimitedPrefix': ['a'],
                          'selectionScore': report.score(selected, native['gold']), 'recallScore': report.score(['b'], native['gold']),
                          'prefixScore': report.score(['a'], native['gold'])})
-        return {'records': 3, 'gold': ['b', 'c'], 'unlimitedIds': ['a', 'b', 'c'], 'arms': arms}, native
+        return {'records': 3, 'gold': ['b', 'c'], 'nativeGold': ['answer_1#0', 'answer_2#0'], 'unlimitedIds': ['a', 'b', 'c'], 'arms': arms}, native
 
     def test_valid_control_and_metric_distinction(self):
         row, native = self.fixture()

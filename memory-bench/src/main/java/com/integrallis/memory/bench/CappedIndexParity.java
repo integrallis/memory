@@ -75,6 +75,7 @@ public final class CappedIndexParity {
     metadata.put("startedAt", Instant.now().toString());
     metadata.put("datasetSha256", DATA_SHA);
     metadata.put("cacheSha256", CACHE_SHA);
+    metadata.put("idScheme", "sha256(questionId+NUL+nativeTurnId)[:32]");
     metadata.put("cacheModel", DatasetSweep.shortNames().get("gemma-300m"));
     metadata.put("tokenizer", TOKENIZER);
     metadata.put("settings", settings.describe());
@@ -89,6 +90,8 @@ public final class CappedIndexParity {
     for (var query : queries) {
       vector(vectors, query.text());
       query.documents().values().forEach(text -> vector(vectors, text));
+      if (query.documents().keySet().stream().map(id -> recordId(query.id(), id)).distinct().count()
+          != query.documents().size()) throw new IllegalStateException("opaque ID collision");
       if (query.documentTimes().size() != query.documents().size())
         throw new IllegalStateException("incomplete native timestamps");
     }
@@ -96,6 +99,10 @@ public final class CappedIndexParity {
     int completed = 0;
     for (var query : queries) {
       var scope = MemoryScope.of("bench", query.id());
+      var gold =
+          query.relevant().stream()
+              .map(id -> recordId(query.id(), id))
+              .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
       try (var store =
           new MemoryStore(
               new InMemoryDocumentStore(),
@@ -108,7 +115,7 @@ public final class CappedIndexParity {
                 (id, text) ->
                     store.remember(
                         MemoryRecord.create(
-                            id,
+                            recordId(query.id(), id),
                             scope,
                             MemoryType.EPISODIC,
                             text,
@@ -176,9 +183,9 @@ public final class CappedIndexParity {
             row.put("selected", selected);
             row.put("recalled", recalled);
             row.put("unlimitedPrefix", prefix);
-            row.put("selectionScore", score(selected, query.relevant()));
-            row.put("recallScore", score(recalled, query.relevant()));
-            row.put("prefixScore", score(prefix, query.relevant()));
+            row.put("selectionScore", score(selected, gold));
+            row.put("recallScore", score(recalled, gold));
+            row.put("prefixScore", score(prefix, gold));
             rows.add(row);
           }
         }
@@ -186,7 +193,8 @@ public final class CappedIndexParity {
         result.put("queryId", query.id());
         result.put("askedAt", query.askedAt().toString());
         result.put("records", records.size());
-        result.put("gold", query.relevant());
+        result.put("gold", gold);
+        result.put("nativeGold", query.relevant());
         result.put("unlimitedIds", baseline);
         result.put("arms", rows);
         Files.writeString(
@@ -204,6 +212,10 @@ public final class CappedIndexParity {
   }
 
   record Score(double recall, boolean any, boolean all) {}
+
+  static String recordId(String queryId, String nativeId) {
+    return EmbeddingCache.digest(queryId + "\0" + nativeId);
+  }
 
   static Score score(List<String> ids, Set<String> gold) {
     if (gold.isEmpty() || new HashSet<>(ids).size() != ids.size())
