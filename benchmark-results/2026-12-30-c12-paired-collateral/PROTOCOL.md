@@ -23,7 +23,8 @@ the published LongMemEval-S data. No new question or answer is authored. Report 
 
 - LongMemEval-S: existing pinned cache `longmemeval-s.json`, SHA-256
   `d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442`.
-- LoCoMo-10: the existing pinned cache and loader; record and verify its SHA before execution.
+- LoCoMo-10: existing `locomo10.json` cache and loader, SHA-256
+  `79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4`.
 - Preserve the existing eligibility rule: normalized answer at least three characters and
   present literally in at least one annotated gold turn. This excludes nonliteral/implicit
   answers; report eligible and excluded counts.

@@ -237,6 +237,9 @@ public final class DerivedLeakSweep {
   /** LongMemEval-S: one question per segment. */
   static final String LONGMEMEVAL_S = "longmemeval-s";
 
+  /** Artificial shared partitions of published LongMemEval-S histories; not its native score. */
+  static final String PAIRED_LONGMEMEVAL_S = "longmemeval-s-paired";
+
   /** LoCoMo-10: one segment per conversation. */
   static final String LOCOMO10 = "locomo10";
 
@@ -247,7 +250,8 @@ public final class DerivedLeakSweep {
    */
   static final String MAB_AR_LME = "mab-ar-lme";
 
-  static final List<String> KNOWN_DATASETS = List.of(LONGMEMEVAL_S, LOCOMO10, MAB_AR_LME);
+  static final List<String> KNOWN_DATASETS =
+      List.of(LONGMEMEVAL_S, LOCOMO10, MAB_AR_LME, PAIRED_LONGMEMEVAL_S);
 
   /** When the run's time budget ends ({@code leak.budgetSeconds}); unset, never. */
   private static volatile long deadline = Long.MAX_VALUE;
@@ -357,6 +361,7 @@ public final class DerivedLeakSweep {
   private static Dataset load(String name, String[] args, Sampling sampling) {
     return switch (name) {
       case LONGMEMEVAL_S -> longMemEval(Path.of(args[1]), sampling);
+      case PAIRED_LONGMEMEVAL_S -> longMemEval(Path.of(args[1]), sampling, true);
       case LOCOMO10 -> locomo(Path.of(args[2]), sampling);
       case MAB_AR_LME -> {
         var file = System.getProperty("leak.mabFile");
@@ -1825,6 +1830,12 @@ public final class DerivedLeakSweep {
   }
 
   static Dataset longMemEval(Path file, Sampling sampling) {
+    return longMemEval(file, sampling, false);
+  }
+
+  private static Dataset longMemEval(Path file, Sampling sampling, boolean paired) {
+    if (paired && sampling.excludeSeed() != null)
+      throw new IllegalArgumentException("paired histories do not support an excluded sample");
     var mapper = new ObjectMapper();
     var segments = new ArrayList<Segment>();
     var questions = 0;
@@ -1886,8 +1897,102 @@ public final class DerivedLeakSweep {
     notes.put("sha256", sha256(file));
     notes.put("questions", questions);
     notes.put("questionsWithoutGold", noGold);
-    var sampled = sample(segments, notes, sampling);
-    return new Dataset("longmemeval-s", sampled, notes);
+    var sampled =
+        paired
+            ? pairedHistories(segments, notes, sampling.seed())
+            : sample(segments, notes, sampling);
+    return new Dataset(paired ? PAIRED_LONGMEMEVAL_S : LONGMEMEVAL_S, sampled, notes);
+  }
+
+  /** Frozen C12 pairing: shuffled eligible histories, one target and one control per pair. */
+  static List<Segment> pairedHistories(
+      List<Segment> histories, Map<String, Object> notes, long seed) {
+    var eligible = new ArrayList<Segment>();
+    var identities = new HashSet<String>();
+    for (var history : histories) {
+      if (!identities.add(history.id())) throw new IllegalArgumentException("duplicate history");
+      if (history.questions().isEmpty()) continue;
+      if (history.questions().size() != 1 || !history.others().isEmpty())
+        throw new IllegalArgumentException("pairing requires one unsampled question per history");
+      eligible.add(history);
+    }
+    int count = (int) Math.ceil(eligible.size() * SAMPLE);
+    if (count == 0 || 2 * count > eligible.size())
+      throw new IllegalArgumentException(
+          "insufficient eligible histories for independent controls");
+    Collections.shuffle(eligible, new Random(seed));
+    var pairs = new ArrayList<Segment>();
+    var mapping = new ArrayList<List<String>>();
+    for (int i = 0; i < count; i++) {
+      var target = eligible.get(2 * i);
+      var control = eligible.get(2 * i + 1);
+      var texts = new LinkedHashMap<String, String>();
+      var times = new LinkedHashMap<String, Instant>();
+      for (var history : List.of(target, control)) {
+        history.texts().forEach((id, text) -> texts.put(history.id() + "/" + id, text));
+        history.times().forEach((id, time) -> times.put(history.id() + "/" + id, time));
+      }
+      if (!texts.keySet().equals(times.keySet()))
+        throw new IllegalArgumentException("a paired source has no timestamp");
+      var asked =
+          target.askedAt().isAfter(control.askedAt()) ? target.askedAt() : control.askedAt();
+      for (var time : times.values()) if (time.isAfter(asked)) asked = time;
+      var pairId = "pair-" + i;
+      pairs.add(
+          new Segment(
+              pairId,
+              texts,
+              times,
+              List.of(prefixedQuestion(target)),
+              List.of(prefixedQuestion(control)),
+              asked));
+      mapping.add(List.of(pairId, target.id(), control.id()));
+    }
+    notes.put("mapping", "artificial paired histories; full published source text and gold labels");
+    notes.put("eligible", eligible.size());
+    notes.put("sampled", count);
+    notes.put("pairs", mapping);
+    notes.put("sampledQuestionIds", mapping.stream().map(pair -> pair.get(1)).toList());
+    notes.put("collateralQuestionIds", mapping.stream().map(pair -> pair.get(2)).toList());
+    notes.put("pairingSha256", pairingDigest(pairs));
+    return List.copyOf(pairs);
+  }
+
+  private static Question prefixedQuestion(Segment history) {
+    var question = history.questions().getFirst();
+    if (question.gold().stream().anyMatch(id -> !history.texts().containsKey(id)))
+      throw new IllegalArgumentException("gold turn absent from its source history");
+    return new Question(
+        question.id(),
+        question.text(),
+        question.answer(),
+        question.gold().stream().map(id -> history.id() + "/" + id).toList());
+  }
+
+  private static String pairingDigest(List<Segment> pairs) {
+    var mapping = new ArrayList<Object>();
+    for (var pair : pairs) {
+      var times = new LinkedHashMap<String, String>();
+      pair.times().forEach((id, at) -> times.put(id, at.toString()));
+      mapping.add(
+          List.of(
+              pair.id(),
+              pair.questions(),
+              pair.others(),
+              pair.texts(),
+              times,
+              pair.askedAt().toString()));
+    }
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(
+              java.security.MessageDigest.getInstance("SHA-256")
+                  .digest(new ObjectMapper().writeValueAsBytes(mapping)));
+    } catch (java.security.NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    } catch (IOException invalid) {
+      throw new UncheckedIOException(invalid);
+    }
   }
 
   static Dataset locomo(Path file) {
