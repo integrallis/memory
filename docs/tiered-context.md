@@ -65,12 +65,12 @@ when their authenticated principal and requested scope are identical.
 REST expansion is `POST /api/v1/memories/context/expand` with `userId`, optional `namespace` and
 `agentId`, `windowId` and `memoryId`. MCP `memory_expand` takes `userId`, optional `agentId`,
 `windowId` and `memoryId`. It returns full content only if that ID was issued in the caller's
-current window, its content version is unchanged and it remains readable. Unknown, unissued,
+current window, its content and lifecycle state are unchanged and it remains readable. Unknown, unissued,
 expired, revoked, erased or unreadable records share REST 404 / MCP `No such memory.` behavior.
 A changed credential/principal cannot reuse the previous principal's window.
 
 A new context replaces the caller's previous window in the same scope, including an empty context.
-Windows are bounded, expire, contain only IDs/version hashes, and are lost on restart. Configure
+Windows are bounded, expire, contain only IDs, content hashes and lifecycle state, and are lost on restart. Configure
 `MEMORY_CONTEXT_MAX_WINDOWS` (default 1000, maximum 10000) and `MEMORY_CONTEXT_WINDOW_LIFETIME`
 (default PT5M, maximum PT1H). They are process-local: a deployment with multiple server processes
 must route a window's later calls to the issuing process. A window grants no new access rights;

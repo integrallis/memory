@@ -15,21 +15,32 @@
  */
 package com.integrallis.memory.facade;
 
+import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.temporal.TemporalValidity;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/** Bounded ephemeral grants contain IDs and version hashes, never source or summary text. */
+/**
+ * Bounded ephemeral grants contain IDs, content hashes and lifecycle state, never source or summary
+ * text.
+ */
 final class ContextWindows {
   private record Caller(Principal principal, MemoryScope scope) {}
 
-  record Window(String id, Instant expiresAt, Map<String, String> hashes) {
+  record Version(String contentHash, TemporalValidity validity, boolean validAtIssue) {
+    static Version of(MemoryRecord record, Instant now) {
+      return new Version(record.contentHash(), record.validity(), record.validity().isValidAt(now));
+    }
+  }
+
+  record Window(String id, Instant expiresAt, Map<String, Version> versions) {
     Window {
-      hashes = Map.copyOf(hashes);
+      versions = Map.copyOf(versions);
     }
   }
 
@@ -56,25 +67,25 @@ final class ContextWindows {
       Principal principal,
       MemoryScope scope,
       String token,
-      Map<String, String> hashes,
+      Map<String, Version> versions,
       Instant now) {
-    if (hashes.isEmpty() || hashes.size() > 1000)
+    if (versions.isEmpty() || versions.size() > 1000)
       throw new IllegalArgumentException("a context window needs 1..1000 records");
     prune(now);
     var caller = new Caller(principal, scope);
     windows.remove(caller);
     while (windows.size() >= maximum) windows.pollFirstEntry();
-    var window = new Window(token, now.plus(lifetime), hashes);
+    var window = new Window(token, now.plus(lifetime), versions);
     windows.put(caller, window);
     return window;
   }
 
-  synchronized Optional<String> expectedHash(
+  synchronized Optional<Version> expectedVersion(
       Principal principal, MemoryScope scope, String token, String id, Instant now) {
     prune(now);
     var window = windows.get(new Caller(principal, scope));
     if (window == null || !window.id().equals(token)) return Optional.empty();
-    return Optional.ofNullable(window.hashes().get(id));
+    return Optional.ofNullable(window.versions().get(id));
   }
 
   synchronized void clear(Principal principal, MemoryScope scope) {

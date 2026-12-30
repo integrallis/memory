@@ -153,6 +153,7 @@ class TieredContextFacadeTest {
           .contains("historical; current version: current")
           .doesNotContain("forged-current");
       assertThat(memory.expandContext(WHO, SCOPE, context.windowId(), "current")).isPresent();
+      assertThat(memory.expandContext(WHO, SCOPE, context.windowId(), "old")).isPresent();
     }
   }
 }

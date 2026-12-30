@@ -4408,10 +4408,11 @@ public final class Memory implements AutoCloseable {
     contextWindows.clear(who, scope);
     if (!contextTiers.expand() || packed.entries().isEmpty())
       return new IssuedContext(null, null, packed);
-    var hashes = new java.util.LinkedHashMap<String, String>();
+    var issuedAt = clock.instant();
+    var hashes = new java.util.LinkedHashMap<String, ContextWindows.Version>();
     for (var entry : packed.entries())
-      hashes.put(entry.id(), readable.get(entry.id()).contentHash());
-    var window = contextWindows.issue(who, scope, token, hashes, clock.instant());
+      hashes.put(entry.id(), ContextWindows.Version.of(readable.get(entry.id()), issuedAt));
+    var window = contextWindows.issue(who, scope, token, hashes, issuedAt);
     return new IssuedContext(window.id(), window.expiresAt(), packed);
   }
 
@@ -4450,10 +4451,12 @@ public final class Memory implements AutoCloseable {
   public Optional<MemoryRecord> expandContext(
       Principal who, MemoryScope scope, String windowId, String id) {
     if (!contextTiers.enabled() || !contextTiers.expand()) return Optional.empty();
-    var expected = contextWindows.expectedHash(who, scope, windowId, id, clock.instant());
+    var now = clock.instant();
+    var expected = contextWindows.expectedVersion(who, scope, windowId, id, now);
     if (expected.isEmpty()) return Optional.empty();
     try {
-      return get(who, scope, id).filter(record -> record.contentHash().equals(expected.get()));
+      return get(who, scope, id)
+          .filter(record -> ContextWindows.Version.of(record, now).equals(expected.get()));
     } catch (SecuredMemoryStore.AccessDeniedException denied) {
       return Optional.empty();
     }
