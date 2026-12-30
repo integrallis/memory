@@ -32,6 +32,9 @@ dependencies {
     // Tracks modelsVersion rather than pinning: a hardcoded copy drifts from the runtime it is
     // meant to match, and the two coming from one property is the point of having the property.
     implementation("com.integrallis:models-spring-ai:${providers.gradleProperty("modelsVersion").get()}")
+    // The chat adapter brings models-router's vector database transitively. Align this runnable
+    // application's database with Memory's tested pin, including inference-only store setups.
+    runtimeOnly("com.integrallis:vectors-db:${providers.gradleProperty("vectorsVersion").get()}")
     implementation("org.springframework.ai:spring-ai-client-chat:${providers.gradleProperty("springAiVersion").get()}")
     implementation("org.springframework.ai:spring-ai-model:${providers.gradleProperty("springAiVersion").get()}")
     implementation("org.springframework.ai:spring-ai-openai:${providers.gradleProperty("springAiVersion").get()}")
