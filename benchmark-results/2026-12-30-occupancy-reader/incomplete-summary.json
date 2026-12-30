@@ -1,0 +1,25 @@
+{
+  "accuracyQualified": false,
+  "completedArms": [
+    {
+      "arm": "clean",
+      "count": 100,
+      "replica": 1
+    }
+  ],
+  "expectedCompletions": 1200,
+  "failure": "Cleanup masked the triggering exception; no primary-cause claim.",
+  "observedCompletions": 146,
+  "partialArms": [
+    {
+      "arm": "off",
+      "count": 46,
+      "replica": 1
+    }
+  ],
+  "rawAnswers": "Retained externally; ledger hashes permit reconciliation, not public answer rescoring.",
+  "sourceCommit": "2083f9f045b2659b4b405ee99eb54891ebe26a9c",
+  "startedUtc": "2026-12-30T13:40:34Z",
+  "status": "incomplete",
+  "unstartedArms": 10
+}

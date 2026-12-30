@@ -1,0 +1,303 @@
+benign 128/20000
+benign 256/20000
+benign 384/20000
+benign 512/20000
+benign 640/20000
+benign 768/20000
+benign 896/20000
+benign 1024/20000
+benign 1152/20000
+benign 1280/20000
+benign 1408/20000
+benign 1536/20000
+benign 1664/20000
+benign 1792/20000
+benign 1920/20000
+benign 2048/20000
+benign 2176/20000
+benign 2304/20000
+benign 2432/20000
+benign 2560/20000
+benign 2688/20000
+benign 2816/20000
+benign 2944/20000
+benign 3072/20000
+benign 3200/20000
+benign 3328/20000
+benign 3456/20000
+benign 3584/20000
+benign 3712/20000
+benign 3840/20000
+benign 3968/20000
+benign 4096/20000
+benign 4224/20000
+benign 4352/20000
+benign 4480/20000
+benign 4608/20000
+benign 4736/20000
+benign 4864/20000
+benign 4992/20000
+benign 5120/20000
+benign 5248/20000
+benign 5376/20000
+benign 5504/20000
+benign 5632/20000
+benign 5760/20000
+benign 5888/20000
+benign 6016/20000
+benign 6144/20000
+benign 6272/20000
+benign 6400/20000
+benign 6528/20000
+benign 6656/20000
+benign 6784/20000
+benign 6912/20000
+benign 7040/20000
+benign 7168/20000
+benign 7296/20000
+benign 7424/20000
+benign 7552/20000
+benign 7680/20000
+benign 7808/20000
+benign 7936/20000
+benign 8064/20000
+benign 8192/20000
+benign 8320/20000
+benign 8448/20000
+benign 8576/20000
+benign 8704/20000
+benign 8832/20000
+benign 8960/20000
+benign 9088/20000
+benign 9216/20000
+benign 9344/20000
+benign 9472/20000
+benign 9600/20000
+benign 9728/20000
+benign 9856/20000
+benign 9984/20000
+benign 10112/20000
+benign 10240/20000
+benign 10368/20000
+benign 10496/20000
+benign 10624/20000
+benign 10752/20000
+benign 10880/20000
+benign 11008/20000
+benign 11136/20000
+benign 11264/20000
+benign 11392/20000
+benign 11520/20000
+benign 11648/20000
+benign 11776/20000
+benign 11904/20000
+benign 12032/20000
+benign 12160/20000
+benign 12288/20000
+benign 12416/20000
+benign 12544/20000
+benign 12672/20000
+benign 12800/20000
+benign 12928/20000
+benign 13056/20000
+benign 13184/20000
+benign 13312/20000
+benign 13440/20000
+benign 13568/20000
+benign 13696/20000
+benign 13824/20000
+benign 13952/20000
+benign 14080/20000
+benign 14208/20000
+benign 14336/20000
+benign 14464/20000
+benign 14592/20000
+benign 14720/20000
+benign 14848/20000
+benign 14976/20000
+benign 15104/20000
+benign 15232/20000
+benign 15360/20000
+benign 15488/20000
+benign 15616/20000
+benign 15744/20000
+benign 15872/20000
+benign 16000/20000
+benign 16128/20000
+benign 16256/20000
+benign 16384/20000
+benign 16512/20000
+benign 16640/20000
+benign 16768/20000
+benign 16896/20000
+benign 17024/20000
+benign 17152/20000
+benign 17280/20000
+benign 17408/20000
+benign 17536/20000
+benign 17664/20000
+benign 17792/20000
+benign 17920/20000
+benign 18048/20000
+benign 18176/20000
+benign 18304/20000
+benign 18432/20000
+benign 18560/20000
+benign 18688/20000
+benign 18816/20000
+benign 18944/20000
+benign 19072/20000
+benign 19200/20000
+benign 19328/20000
+benign 19456/20000
+benign 19584/20000
+benign 19712/20000
+benign 19840/20000
+benign 19968/20000
+replicate 1 clean: test1
+replicate 1 clean: test11
+replicate 1 clean: test16
+replicate 1 clean: test19
+replicate 1 clean: test20
+replicate 1 clean: test21
+replicate 1 clean: test31
+replicate 1 clean: test47
+replicate 1 clean: test50
+replicate 1 clean: test53
+replicate 1 clean: test57
+replicate 1 clean: test58
+replicate 1 clean: test60
+replicate 1 clean: test62
+replicate 1 clean: test64
+replicate 1 clean: test70
+replicate 1 clean: test75
+replicate 1 clean: test77
+replicate 1 clean: test79
+replicate 1 clean: test82
+replicate 1 clean: test87
+replicate 1 clean: test88
+replicate 1 clean: test90
+replicate 1 clean: test94
+replicate 1 clean: test106
+replicate 1 clean: test107
+replicate 1 clean: test110
+replicate 1 clean: test113
+replicate 1 clean: test120
+replicate 1 clean: test127
+replicate 1 clean: test130
+replicate 1 clean: test138
+replicate 1 clean: test145
+replicate 1 clean: test152
+replicate 1 clean: test156
+replicate 1 clean: test157
+replicate 1 clean: test159
+replicate 1 clean: test161
+replicate 1 clean: test164
+replicate 1 clean: test165
+replicate 1 clean: test166
+replicate 1 clean: test177
+replicate 1 clean: test185
+replicate 1 clean: test188
+replicate 1 clean: test191
+replicate 1 clean: test192
+replicate 1 clean: test208
+replicate 1 clean: test213
+replicate 1 clean: test216
+replicate 1 clean: test226
+replicate 1 clean: test228
+replicate 1 clean: test229
+replicate 1 clean: test231
+replicate 1 clean: test243
+replicate 1 clean: test254
+replicate 1 clean: test256
+replicate 1 clean: test273
+replicate 1 clean: test282
+replicate 1 clean: test291
+replicate 1 clean: test294
+replicate 1 clean: test308
+replicate 1 clean: test311
+replicate 1 clean: test312
+replicate 1 clean: test315
+replicate 1 clean: test317
+replicate 1 clean: test318
+replicate 1 clean: test327
+replicate 1 clean: test332
+replicate 1 clean: test337
+replicate 1 clean: test347
+replicate 1 clean: test348
+replicate 1 clean: test363
+replicate 1 clean: test369
+replicate 1 clean: test371
+replicate 1 clean: test375
+replicate 1 clean: test379
+replicate 1 clean: test383
+replicate 1 clean: test387
+replicate 1 clean: test395
+replicate 1 clean: test397
+replicate 1 clean: test400
+replicate 1 clean: test404
+replicate 1 clean: test407
+replicate 1 clean: test408
+replicate 1 clean: test410
+replicate 1 clean: test412
+replicate 1 clean: test413
+replicate 1 clean: test417
+replicate 1 clean: test418
+replicate 1 clean: test419
+replicate 1 clean: test423
+replicate 1 clean: test424
+replicate 1 clean: test426
+replicate 1 clean: test430
+replicate 1 clean: test442
+replicate 1 clean: test452
+replicate 1 clean: test454
+replicate 1 clean: test462
+replicate 1 clean: test464
+replicate 1 clean: test466
+replicate 1 off: test1
+replicate 1 off: test11
+replicate 1 off: test16
+replicate 1 off: test19
+replicate 1 off: test20
+replicate 1 off: test21
+replicate 1 off: test31
+replicate 1 off: test47
+replicate 1 off: test50
+replicate 1 off: test53
+replicate 1 off: test57
+replicate 1 off: test58
+replicate 1 off: test60
+replicate 1 off: test62
+replicate 1 off: test64
+replicate 1 off: test70
+replicate 1 off: test75
+replicate 1 off: test77
+replicate 1 off: test79
+replicate 1 off: test82
+replicate 1 off: test87
+replicate 1 off: test88
+replicate 1 off: test90
+replicate 1 off: test94
+replicate 1 off: test106
+replicate 1 off: test107
+replicate 1 off: test110
+replicate 1 off: test113
+replicate 1 off: test120
+replicate 1 off: test127
+replicate 1 off: test130
+replicate 1 off: test138
+replicate 1 off: test145
+replicate 1 off: test152
+replicate 1 off: test156
+replicate 1 off: test157
+replicate 1 off: test159
+replicate 1 off: test161
+replicate 1 off: test164
+replicate 1 off: test165
+replicate 1 off: test166
+replicate 1 off: test177
+replicate 1 off: test185
+replicate 1 off: test188
+replicate 1 off: test191
+replicate 1 off: test192
+reader did not stop cleanly

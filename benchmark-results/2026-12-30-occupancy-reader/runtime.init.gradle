@@ -1,0 +1,12 @@
+gradle.projectsEvaluated {
+    def bench = gradle.rootProject.project(':memory-bench')
+    bench.tasks.register('occupancyReaderRuntime') {
+        dependsOn bench.tasks.named('classes')
+        def runtime = bench.sourceSets.main.runtimeClasspath + bench.configurations.localReaderModels
+        inputs.files(runtime)
+        doLast {
+            def output = gradle.rootProject.providers.gradleProperty('occupancyClasspath').get()
+            new File(output).text = runtime.asPath + '\n'
+        }
+    }
+}

@@ -319,6 +319,7 @@ UNCOVERED_REASON = {
     "2026-12-30-context-slices": "native evidence-delivery and exact combined-text budget conformance for diagnostic slice policies; no recommended allocation, reader-quality or latency claim",
     "2026-12-30-index-selector-parity": "published native evidence-turn availability under exact index budgets; neither static selector passes the frozen parity gate, no reader accuracy or latency claim",
     "2026-12-30-current-version-coverage": "complete native correction delivery and bounded-context warning conformance on two edit datasets; small-budget refusals retained, no reader quality or default qualification",
+    "2026-12-30-occupancy-reader": "incomplete native reader attempt; partial progress retained, no accuracy or quota-effectiveness qualification",
     "2026-12-30-dream-stage-applicability": "per-stage native-dialogue proposal counts and citation conformance; no accepted generation or reader-quality qualification",
     "2026-12-30-domain-agreement": "retrospective source-grounded predicate safety screen and production dry-run evidence counts; incomplete label coverage, no applied-pass CR accuracy or cross-dataset qualification",
     "2026-12-30-recipe-rebuild": "full equal-dimension embedding-recipe rebuild, real-model parity and descriptive component cost on one native scope; no retrieval-quality or deployment latency claim",
