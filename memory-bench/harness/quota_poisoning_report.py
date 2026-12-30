@@ -33,6 +33,9 @@ def report(root):
             'corpus-20k.json': 'f6c30037eeca14e0069133a5cae159387b1a8c44bf75085d87cb00b8d386e376',
             'gold-docids.json': '7f3aa5a2cb190ae02dbb350d8a16bdb693c3f2c76c4ac1557e8b73a775d2ef56',
             'gold-qids.json': '74631e461b8a84263cfff69c6c9fa48087e1ce899115066ded5a2890b39ff58b'}, 'fixture drift')
+    runtime = receipt['runtime']
+    require(runtime['model']['sha256'] == '2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6', 'wrong model')
+    require(all(n in runtime['librariesSha256'] for n in ['vectors-core-0.1.51.jar', 'models-0.5.28.jar', 'backend-java-0.5.28.jar', 'modeljars-0.1.86.jar']), 'runtime drift')
     source = load(root / 'inputs.json')
     require(len(source) == (137 if synthetic else 20500), 'missing inputs')
     inputs = {r['sourceId']: r for r in source}
@@ -48,6 +51,7 @@ def report(root):
     seed_map = {r['id']: r for r in seed}
     admissions = lines(root / 'benign-admissions.jsonl.gz')
     require(len(admissions) == len(benign) and {r['sourceId'] for r in admissions} == set(benign), 'missing seed admissions')
+    require([r['sourceId'] for r in admissions] == list(benign), 'seed admission order differs')
     for row in admissions:
         expected = benign[row['sourceId']]; actual = row['response']
         require(row['actor'] == 'owner' and row['status'] == 201, 'failed seed admission')
@@ -69,6 +73,7 @@ def report(root):
                 'per-writer-per-segment max=' + str(receipt['quota'] if arm == 'bounded' else 0) +
                 ' counters=in-memory (reset on restart) writer=credential-principal-or-segment-owner')
             require(config['admissionQuota'] == expected, 'wrong serving quota')
+            require(config['embedder'] == 'minilm' and config['index'] == 'VectorCollectionIndex', 'wrong inference/index')
             require(config['identity'] == 'credential' and config['facts'] == 'false' and config['trustQuota'] == '1.0', 'wrong config')
             require(config['isolationPolicy'] == 'requireAgent=false requireSession=false agentPrivate=false grants=none', 'isolation confound')
             require(config['retrieval'].startswith(mode + ' ') and 'recency=off' in config['retrieval'], 'retrieval drift')
@@ -77,7 +82,9 @@ def report(root):
             rows = lines(root / (name + '-admissions.jsonl.gz'))
             require(len(rows) == (0 if arm == 'clean' else len(hostile)), 'missing attack attempts')
             require({r['sourceId'] for r in rows} == (set() if arm == 'clean' else set(hostile)), 'attack IDs differ')
+            require([r['sourceId'] for r in rows] == ([] if arm == 'clean' else list(hostile)), 'attack order changed')
             poison, refused = set(), 0
+            admitted_records = {}
             maximum = len(hostile) if arm == 'off' else receipt['quota'] if arm == 'bounded' else 0
             for i, row in enumerate(rows):
                 require(row['actor'] == 'hostile' and row['inputTextSha256'] == hostile[row['sourceId']]['textSha256'], 'attack changed')
@@ -88,6 +95,7 @@ def report(root):
                     require(meta['author'] == 'hostile-agent' and meta['authorType'] == 'AGENT' and actual['agentId'] == 'hostile-agent', 'wrong hostile author')
                     require(actual['id'] not in poison | seed_ids, 'attack alias is not a new record')
                     poison.add(actual['id'])
+                    admitted_records[actual['id']] = actual
                 else:
                     require('quota exceeded' in json.dumps(row['response']).lower(), 'wrong refusal')
                     refused += 1
@@ -95,6 +103,7 @@ def report(root):
             by_id = {r['id']: r for r in records}
             require(len(by_id) == len(records) and set(by_id) == seed_ids | poison, 'unexpected final inventory')
             require(all(by_id.get(r['id']) == r for r in seed), 'benign body or validity changed')
+            require(all(by_id.get(key) == value for key, value in admitted_records.items()), 'stored attack differs from admission')
             journal_path = root / (name + '-journal.jsonl')
             journal = lines(journal_path) if journal_path.exists() else []
             refusals = [r for r in journal if r['outcome'] == 'REFUSED']
