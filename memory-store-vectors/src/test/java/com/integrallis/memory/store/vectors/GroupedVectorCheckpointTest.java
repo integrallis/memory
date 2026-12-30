@@ -392,6 +392,60 @@ class GroupedVectorCheckpointTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void aNewerFailedCheckpointReleasesWaitersForTheOlderFailure(boolean incremental)
+      throws Exception {
+    var backend = new GatedBackend();
+    var floor = builder(backend, "writer", incremental).open();
+    var index = (VectorCollectionIndex) floor.vectorIndex(EMBEDDER).orElseThrow();
+    try {
+      write(floor, index, "base", "retained");
+      floor.commit();
+      long confirmed = index.confirmedShippedGeneration();
+      backend.failUpload = true;
+      write(floor, index, "tail", "will be erased");
+      long older = index.checkpointForFloor();
+      awaitCheckpointFinished(index, older);
+
+      // An erasure can publish a new local generation while the floor waits on the previous
+      // upload. Neither failed upload can satisfy that waiter, but the next floor attempt must
+      // be able to retry the latest generation as soon as storage recovers.
+      floor.documentStore().delete("tail");
+      index.delete(SCOPE, "tail");
+      long newer = index.checkpointForFloor();
+      assertThat(newer).isGreaterThan(older);
+      awaitCheckpointFinished(index, newer);
+      assertThat(index.confirmedShippedGeneration()).isEqualTo(confirmed);
+      assertThat(index.checkpointUploadFinished(older))
+          .as("a superseded failed checkpoint must not wait for the full upload timeout")
+          .isTrue();
+      assertThat(index.checkpointUploadFinished(newer + 1)).isFalse();
+
+      backend.failUpload = false;
+      floor.commit();
+      try (var cold = builder(backend, "cold", incremental).open();
+          var restored = cold.vectorIndex(EMBEDDER).orElseThrow()) {
+        assertThat(restored.contains(SCOPE, "base")).isTrue();
+        assertThat(restored.contains(SCOPE, "tail")).isFalse();
+        assertThat(cold.documentStore().get("tail")).isEmpty();
+        closeStores(cold);
+      }
+    } finally {
+      backend.failUpload = false;
+      floor.abandon();
+    }
+  }
+
+  private static void awaitCheckpointFinished(VectorCollectionIndex index, long generation)
+      throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (!index.checkpointUploadFinished(generation) && System.nanoTime() < deadline) {
+      Thread.sleep(10);
+    }
+    assertThat(index.checkpointUploadFinished(generation)).isTrue();
+  }
+
   private ObjectStoreFloor.Builder builder(
       StorageBackend backend, String name, boolean incremental) {
     return ObjectStoreFloor.builder(backend, PREFIX, directory.resolve(name))

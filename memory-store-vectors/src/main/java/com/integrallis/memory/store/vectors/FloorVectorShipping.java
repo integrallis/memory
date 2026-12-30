@@ -63,7 +63,11 @@ final class FloorVectorShipping implements GenerationSubscriber, AutoCloseable {
   }
 
   synchronized boolean finished(long generation) {
-    return latest != null && latest.event.generationNumber() == generation && !latest.inFlight;
+    // Uploads run in order. Once a newer upload finishes, no earlier upload is still pending.
+    // The floor may have captured an older target before an erasure published the newer one;
+    // if both failed, that waiter must release so the next floor attempt can retry the latest.
+    // Completion is never proof of durability: the caller separately checks confirmed shipping.
+    return latest != null && latest.event.generationNumber() >= generation && !latest.inFlight;
   }
 
   @Override

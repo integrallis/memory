@@ -531,9 +531,10 @@ writes through a connector with `actingFor`, and their roles come from their bin
   pass, certificates and restore guard apply without advancing the whole partition's epoch.
   Other authors, unselected types and membership survive. The departing person's own `PERSON`
   partition can still be erased whole.
-- Selective coverage of sessions, tiers, deployment receipts and dependencies outside the selected
-  author/type remains outstanding. Such requests refuse before mutation, as do journals/reviews
-  whose provenance is unknown. See [the REST contract](../rest-api.md) for the precise supported
+- Transitive derived copies and live consolidation tiers are covered, with copy identities frozen
+  separately from the selected originals. Exact plain-transcript source turns are also covered.
+  Opaque session summaries, attachments/task state, staging and unsupported deployment receipts
+  still refuse before mutation, as do journals/reviews whose provenance is unknown. See [the REST contract](../rest-api.md) for the precise supported
   scope and refusal behavior. S9 is not a claim that every auxiliary store supports record erasure.
 
 ## 8. Events across segments (#461)

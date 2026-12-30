@@ -142,11 +142,12 @@ public final class Consolidation {
     List<MemoryRecord> records();
 
     /**
-     * Whether any record in the tier's segment holds {@code id}, whoever owns it. Checked before a
-     * new summary takes an id, under the system's own view of the segment, never as a principal a
-     * read can be refused to: another agent's summary holding the id is a reason to pick another
-     * id, not a failure (review of #477). The default reads through {@link #get}, which is right
-     * for a backend over the unsecured engine.
+     * Whether any record or permanent erasure tombstone in the tier's segment holds {@code id},
+     * whoever owns it. Checked before a new summary takes an id, under the system's own view of the
+     * segment, never as a principal a read can be refused to: another agent's summary holding the
+     * id is a reason to pick another id, not a failure (review of #477). A backend supporting
+     * selected erasure must also check its permanently reserved IDs. The default checks only live
+     * and historical records through {@link #get}.
      */
     default boolean idTaken(String id) {
       return get(id).isPresent();
@@ -272,7 +273,8 @@ public final class Consolidation {
         reset();
       }
       return body.get();
-    } catch (com.integrallis.memory.core.MemoryStore.StaleErasureEpochException erased) {
+    } catch (com.integrallis.memory.core.MemoryStore.StaleErasureEpochException
+        | com.integrallis.memory.core.MemoryStore.SelectedSourceErasedException erased) {
       // Whatever the derivation changed in the tier's state is no longer true of the store.
       resetPending = true;
       throw erased;
@@ -296,7 +298,8 @@ public final class Consolidation {
         () -> {
           try {
             return body.get();
-          } catch (com.integrallis.memory.core.MemoryStore.StaleErasureEpochException erased) {
+          } catch (com.integrallis.memory.core.MemoryStore.StaleErasureEpochException
+              | com.integrallis.memory.core.MemoryStore.SelectedSourceErasedException erased) {
             resetPending = true;
             droppedByErasure.incrementAndGet();
             LOG.log(
@@ -1563,16 +1566,17 @@ public final class Consolidation {
   }
 
   /**
-   * Runs a segment erasure, then drops everything the tier held (#309): its pending sources and
-   * sections, its arcs, its global and its indexes, and resets its counters, so it stands as a tier
-   * built over the empty segment would. {@code storeErasure} removes the summaries themselves,
-   * every version, with the rest of the segment; nothing of the tier is journalled, since an
-   * erasure leaves only its own content-free line.
+   * Runs an erasure, then drops everything the tier held (#309): its pending sources and sections,
+   * its arcs, its global and its indexes, and resets its counters, so it stands as a tier rebuilt
+   * over the surviving segment would. For whole-segment erasure, {@code storeErasure} removes the
+   * summaries themselves, every version, with the rest of the segment; nothing of the tier is
+   * journalled, since an erasure leaves only its own content-free line.
    *
    * <p>Takes no tier lock (#317), so it never waits for a summarizer call in flight: a derivation
    * that read before the erasure is refused at its write by its read epoch, and the tier's state is
    * rebuilt from the store now, or, when a derivation holds the tier, as soon as it lets go and
-   * before any other derivation runs. Returns what {@code storeErasure} returns.
+   * before any other derivation runs. Selected erasure uses the permanent source-ID barrier instead
+   * of advancing the segment epoch. Returns what {@code storeErasure} returns.
    */
   public <T> T erase(java.util.function.Supplier<T> storeErasure) {
     Objects.requireNonNull(storeErasure, "storeErasure");

@@ -322,15 +322,17 @@ finishes before it or starts after it and finds no session (`EraseVersusPromoteT
 ```
 
 Send `X-Erasure-Credential` as for segment erasure. `issuedBy` remains an unauthenticated claim;
-the certificate records the authority's approver. `dryRun:true` reports `wouldEraseRecords` and
-`wouldEraseSourceTurns` without writing anything. Repeat with `dryRun:false` to select the records
+the certificate records the authority's approver. `dryRun:true` reports `wouldEraseRecords`,
+`wouldEraseDerivedCopies` and `wouldEraseSourceTurns` without writing anything. Repeat with `dryRun:false` to select the records
 present at execution time.
-Selection includes history, not just currently valid records. It preserves other authors, other
-types, other partitions and the partition ACL. Omit `type` to select all types by this author.
+Selection includes history, not just currently valid records. The author/type filter selects the
+original records; their transitive derived copies are also erased, even when those copies have a
+different author or type. Other original records, other partitions and the partition ACL survive. Omit `type` to select all types by this author.
 Each partition requires its own authorized request; this endpoint does not accept a wildcard.
 
-Before deletion, the durable ledger freezes exact record IDs and source-turn identities
-(session, incarnation and turn ID), then records `BEGUN`. The response's `selection.sourceTurns`
+Before deletion, the durable ledger freezes exact record IDs, derived-copy IDs and source-turn
+identities (session, incarnation and turn ID), then records `BEGUN`. The original selection and
+copy identities remain separate; `recordsErased` counts the selected originals. The response's `selection.sourceTurns`
 reports their count. This is a
 separate erasure kind (`selection` on the certificate, `segmentEpoch:0` internally); it does not
 advance the partition's storage epoch. Selected records and their indexed data, known review
@@ -342,10 +344,13 @@ arrive. Reusing the request ID for another segment or selector is 409.
 Supported cases include direct records with attributable journal/review provenance and records
 with exact source references into plain transcripts. The latter removes those raw turns, including
 failed turns, and their author/trust entries; unrelated turns and later session incarnations stay.
-A request refuses before mutation when an unselected record depends on a selected record or turn,
-source identity or authorship is missing or ambiguous, the partition has opaque summaries, custom
-session data, staging, task/upload state or live consolidation tiers, or a deployment restore guard
-has not implemented selected-record coverage. A selection without exact source turns still refuses
+Consolidation tiers discard their cached state and rebuild from surviving records. A summary
+already in flight cannot write back erased content, and later summaries cannot reuse erased IDs.
+An unrelated original sharing a selected source turn still prevents erasure: deleting that raw
+turn would remove its evidence. A request also refuses before mutation when source identity or
+authorship is missing or ambiguous, the partition has opaque session summaries, custom session
+data, staging or task/upload state, or a deployment restore guard has not implemented
+selected-record coverage. A selection without exact source turns still refuses
 a partition with session state. Guarded or
 structured deployments and CANTOR receipts currently fall in that last category. It also refuses
 journals that cannot redact, or relevant legacy journal/review entries with unknown provenance.
