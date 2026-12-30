@@ -686,6 +686,33 @@ public class MemoryServerConfig {
     return gate;
   }
 
+  /** Read a local, explicitly selected allocation document; blank means off. */
+  static com.integrallis.memory.api.packing.BudgetSlices contextSlices(String location) {
+    if (location.isBlank()) return null;
+    // Configuration is local data, never an arbitrary URL fetched at startup.
+    var windowsDrive = location.matches("[A-Za-z]:[\\\\/].*");
+    if (location.contains(":")
+        && !windowsDrive
+        && !location.startsWith("classpath:")
+        && !location.startsWith("file:")) {
+      throw new IllegalArgumentException(
+          "context slices must use a local file or classpath resource");
+    }
+    var path =
+        location.contains(":") && !windowsDrive
+            ? location
+            : java.nio.file.Path.of(location).toUri().toString();
+    var resource = new org.springframework.core.io.DefaultResourceLoader().getResource(path);
+    try (var input = resource.getInputStream()) {
+      var bytes = input.readNBytes(65537);
+      if (bytes.length > 65536) throw new IllegalArgumentException("context slices exceed 64 KiB");
+      return com.integrallis.memory.api.packing.BudgetSlices.read(
+          new java.io.StringReader(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)));
+    } catch (java.io.IOException e) {
+      throw new IllegalArgumentException("cannot read context slice configuration", e);
+    }
+  }
+
   /**
    * {@code memory.server.retrieval.intent-gate} (#391): {@code off} (none) or {@code heuristic}.
    * {@code model} is the issue's third value, and is refused: no model-backed intent classifier
@@ -922,6 +949,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.secrets.redact:true}") boolean secretsRedact,
       @Value("${memory.server.context.packing:greedy}") String contextPacking,
       @Value("${memory.server.context.budget-tokens:0}") int contextBudgetTokens,
+      @Value("${memory.server.context.slices:}") String contextSlices,
       @Value("${memory.server.erasure.purge-window:PT24H}") String purgeWindow,
       @Value("${memory.server.erasure.purge-margin:PT1H}") String purgeMargin,
       @Value("${memory.server.erasure.purge-batch:100}") int purgeBatch,
@@ -987,6 +1015,7 @@ public class MemoryServerConfig {
             // Packed recall context (#73), POST /api/v1/memories/context: greedy with no ceiling
             // unless set; /config reports contextPacking and contextBudgetTokens.
             .contextPacking(contextStrategy(contextPacking), contextBudget(contextBudgetTokens))
+            .contextSlices(contextSlices(contextSlices))
             // The capped MEMORY.md (#135): off (0) unless set; the served projection and the
             // directory a sync writes cap alike. /config reports projection.indexMaxEntries.
             .projectionPolicy(projectionPolicy(indexMaxEntries, indexMaxTokens, indexTokenizer))

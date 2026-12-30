@@ -768,3 +768,7 @@ Off by default; each authenticates with its own deployment credentials when swit
   resource binding ([structured-temporal-guards.md](structured-temporal-guards.md)).
 - `/api/v1/cantor/{tenant}/{subject}`: document ingestion, answering and impact preview over the
   structured core.
+
+Optional [context-budget slices](context-slices.md) select intent-dependent allocations from a
+versioned local data file. The context response includes allocation diagnostics when enabled;
+`/config` reports the active version, mappings, reservations and overflow order.

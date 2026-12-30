@@ -39,7 +39,8 @@ public record ContextResponse(
     int tokensUsed,
     boolean truncated,
     List<String> included,
-    List<String> dropped) {
+    List<String> dropped,
+    com.integrallis.memory.api.packing.SliceAllocation allocation) {
 
   /** The response for one packed context. */
   public static ContextResponse of(PackedContext packed) {
@@ -50,6 +51,7 @@ public record ContextResponse(
         packed.tokensUsed(),
         packed.truncated(),
         packed.included().stream().map(MemoryRecord::id).toList(),
-        packed.dropped().stream().map(MemoryRecord::id).toList());
+        packed.dropped().stream().map(MemoryRecord::id).toList(),
+        packed.allocation().orElse(null));
   }
 }

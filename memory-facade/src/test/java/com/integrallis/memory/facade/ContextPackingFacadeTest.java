@@ -74,6 +74,46 @@ class ContextPackingFacadeTest {
   }
 
   @Test
+  void sliceDiagnosticsCountOnlyReadableCandidates() {
+    var policy =
+        com.integrallis.memory.api.packing.BudgetSlices.read(
+            new java.io.StringReader(
+                "version=privacy-v1\nfallback=facts\nshares.GENERAL=facts:1000\noverflow=facts,evidence,history,recent-turns\n"));
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .contextPacking(PackingStrategy.GREEDY, 1000)
+            .contextSlices(policy)
+            .build()) {
+      var mine = seed(memory);
+      var other = MemoryScope.of("globex", "sam");
+      var stranger = Principal.user("sam", "globex");
+      memory.remember(
+          stranger,
+          MemoryRecord.create(
+              "hidden",
+              other,
+              "semantic",
+              "Private foreign note",
+              Map.of("authority", "HUMAN"),
+              T0));
+      var hidden = memory.get(stranger, other, "hidden").orElseThrow();
+      var candidates = new java.util.ArrayList<MemoryRecord>();
+      candidates.add(hidden);
+      candidates.addAll(mine);
+      var packed = memory.packContext(WHO, candidates, "What should I remember?");
+      assertThat(packed.included()).containsExactlyElementsOf(mine);
+      assertThat(packed.dropped()).isEmpty();
+      assertThat(packed.text()).doesNotContain("Private foreign note", "hidden");
+      var counted =
+          packed.allocation().orElseThrow().slices().values().stream()
+              .mapToInt(com.integrallis.memory.api.packing.SliceAllocation.Slice::candidateCount)
+              .sum();
+      assertThat(counted).isEqualTo(mine.size());
+    }
+  }
+
+  @Test
   void unsetIsGreedyWithNoCeiling() {
     try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
       var packed = memory.packContext(WHO, seed(memory));

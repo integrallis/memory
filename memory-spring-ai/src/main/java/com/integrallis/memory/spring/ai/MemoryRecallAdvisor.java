@@ -81,6 +81,8 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
   private final Clock clock;
   private final ProfileLayer profileLayer;
   private final com.integrallis.memory.core.packing.ContextAssembler assembler;
+  private final TokenEstimator tokenEstimator;
+  private final int contextCeiling;
   private final RecallListener listener;
 
   /**
@@ -122,10 +124,13 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
             .budgetTokens(builder.budgetTokens)
             .estimator(builder.estimator)
             .packer(builder.packer)
+            .slices(builder.slices)
             .header(builder.header)
             .profileHeader(builder.profileHeader)
             .build();
     this.listener = builder.listener;
+    this.tokenEstimator = builder.estimator;
+    this.contextCeiling = builder.budgetTokens;
   }
 
   public static Builder builder() {
@@ -168,12 +173,26 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     // #73: the library packs and enforces the budget (ContextAssembler): the header and profile
     // are paid for first, then memories in ranked order until the next does not fit, and a
     // budgeted context ends with a footer saying what it used. Nothing fit, nothing is injected.
-    var packed = assembler.assemble(recalled, profile.orElse(""));
+    var packed =
+        assembler.slices().isPresent()
+            ? assembler.assemble(
+                recalled,
+                profile.orElse(""),
+                new com.integrallis.memory.core.inference.HeuristicIntentClassifier()
+                    .classify(query),
+                promptText(request.prompt().getInstructions()))
+            : assembler.assemble(recalled, profile.orElse(""));
     if (packed.included().isEmpty()) {
       return request;
     }
     var messages = new java.util.ArrayList<>(request.prompt().getInstructions());
     appendRecalledContext(messages, packed.text());
+    // Tokenization is not additive, and the system injection may sit between other messages.
+    // Check the complete text in its actual order; a refusal leaves every original message intact.
+    if (assembler.slices().isPresent()
+        && tokenEstimator.estimateTokens(promptText(messages)) > contextCeiling) {
+      return request;
+    }
     var advised = request.mutate().prompt(new Prompt(messages, request.prompt().getOptions()));
     if (listener != null) {
       advised.context(
@@ -225,6 +244,12 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     return order;
   }
 
+  private static String promptText(List<org.springframework.ai.chat.messages.Message> messages) {
+    return messages.stream()
+        .map(message -> Objects.toString(message.getText(), ""))
+        .collect(java.util.stream.Collectors.joining("\n\n"));
+  }
+
   /** Keep recalled context in the system message Spring carries across tool rounds. */
   private static void appendRecalledContext(
       List<org.springframework.ai.chat.messages.Message> messages, String memories) {
@@ -262,6 +287,14 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
 
     // #73: budgeted packing
     private int budgetTokens = 0;
+    private com.integrallis.memory.api.packing.BudgetSlices slices;
+
+    /** Explicit allocation; its budget includes existing prompt text, which is never truncated. */
+    public Builder slices(com.integrallis.memory.api.packing.BudgetSlices policy) {
+      this.slices = policy;
+      return this;
+    }
+
     private ProfileLayer profileLayer;
     private String profileHeader = "Profile:";
     private ContextPacker packer;

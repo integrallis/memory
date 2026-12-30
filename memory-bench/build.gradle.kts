@@ -724,3 +724,12 @@ tasks.register<JavaExec>("dreamStageApplicability") {
     mainClass.set("com.integrallis.memory.bench.DreamStageApplicability")
     classpath = sourceSets["main"].runtimeClasspath
 }
+
+// #522: isolated native-corpus packing comparison, with the published tokenizer marker.
+tasks.register<JavaExec>("contextSliceCoverage") {
+    group = "application"
+    description = "Compares optional intent budget slices on native published corpora."
+    mainClass.set("com.integrallis.memory.bench.ContextSliceCoverage")
+    classpath = sourceSets["main"].runtimeClasspath + localReaderModels
+    maxHeapSize = "4g"
+}
