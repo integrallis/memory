@@ -81,6 +81,13 @@ def prior_tasks(rows, query):
                   key=lambda r: r['position'])
 
 
+def report_label(report, identity):
+    value = report.get(identity, report).get('resolved')
+    if type(value) is not bool:
+        raise ValueError('malformed evaluation report label: ' + identity)
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--directory', type=Path, required=True)
@@ -160,7 +167,7 @@ def main():
         report = artifact(population, identity + '/report.json', required=False)
         if report is None:
             missing_reports.append(identity)
-        elif report[identity]['resolved'] is not label:
+        elif report_label(report, identity) is not label:
             raise ValueError('published labels disagree: ' + identity)
         row.update(resolved=label, files=files)
     result = dict(input_sha256=INPUTS, artifact_manifest_sha256=sha(manifest_path.read_bytes()),
