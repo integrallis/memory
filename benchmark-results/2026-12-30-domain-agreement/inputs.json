@@ -1,0 +1,12 @@
+{
+  "artifacts": {
+    "benchmark-results/2026-11-03-local-extraction-s1/raw/s1-ccx33/modeljars_org.modeljars.huggingface_bartowski.google-gemma-3-4b-it-gguf.q4_k_m_3.0.0-q4_k_m.2.jsonl": "05fb5680f52b3d3869fed6c4f812581bd33a7b930a7fb49d455b1cb6f0dc976d",
+    "benchmark-results/2026-11-03-local-extraction-s1/raw/s1-ccx33/modeljars_org.modeljars.huggingface_ggml-org.smollm3-3b-gguf.q4_k_m_3.0.0-q4_k_m.2.jsonl": "f09ca8cdb68dae2497cc7a25b8bff077195a17309131278dbd0f5993c51a0f77",
+    "benchmark-results/2026-11-03-local-extraction-s1/raw/s1-ccx33/modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2.jsonl": "3072d5d1697defb7b6eb0d76b2920b3664b0c5b923420dc131d7061c974585bc",
+    "benchmark-results/2026-11-03-local-extraction-s1/raw/s1-ccx33/modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2.jsonl": "92c31bef326e6e9c9d6bbdefbc56af543bf7f539eae48a19bda39d1e81bbd066",
+    "benchmark-results/2026-11-03-local-extraction-s1/raw/s1b-ccx33/modeljars_org.modeljars.huggingface_unsloth.qwen3.5-2b-gguf.q4_k_m_3.5.0-q4_k_m.2.jsonl": "81435f23e9503193f6cb03c7f786c3925f587b84431a835e4c341f425366439f",
+    "benchmark-results/2026-11-03-local-extraction-s1/raw/s1b-ccx33/modeljars_org.modeljars.huggingface_unsloth.qwen3.5-4b-gguf.q4_k_m_3.5.0-q4_k_m.2.jsonl": "64a168f340aa245bc4b96d816b87487b7ce6de016b6830b5394ed86790b60547"
+  },
+  "chunkSha256": "3acf2400b1545709b8ae8bca9a805d2781110f007605524972cd91277a3e574e",
+  "parserSha256": "200fcefaee461e7ac399f97872dd72cf59ec5b67be21be58b73b7669fcc84820"
+}
