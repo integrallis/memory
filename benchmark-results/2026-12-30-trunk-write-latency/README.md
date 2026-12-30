@@ -7,6 +7,8 @@ required three pairs. There is no qualifying p99 comparison or null-effect verdi
 Every downloaded artifact from run `52749657833` is retained losslessly in
 `attempt-1-github/`; `publication.json` records original and compressed hashes. These partial
 observations inform capacity planning only. They are never combined with another attempt.
+`python3 verify_archive.py` checks the complete file set against those hashes, the original
+manifest, the timeout receipt and the retained command counts. CI runs this archive check.
 
 The original [protocol](PROTOCOL.md) and [PUT-contract correction](AMENDMENT-put-contract.md)
 remain. The [capacity amendment](AMENDMENT-vps-capacity.md) defines a bounded same-host pilot
