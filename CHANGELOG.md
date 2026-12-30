@@ -12,6 +12,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - Packed contexts explicitly name missing current versions when a historical record or a derived
   record survives the budget but its correction does not (#520). The notice participates in the
   exact token ceiling, and another partition's equal record ID cannot suppress it.
+- Dreaming no longer proposes cross-session pattern notes for blank source records (#28).
+  Empty text matching unrelated transcripts is not evidence of a recurring statement.
 
 - Use released Vectors 0.1.52 throughout the resolved runtime. Finite zero-norm cosine inputs
   have the same defined score across vector operations, avoiding NaN in raw-cosine HNSW builds.

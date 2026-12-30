@@ -1,0 +1,191 @@
+{
+  "arms": [
+    {
+      "arm": "duplicate-merge",
+      "counts": {
+        "changes": 0,
+        "records": 5882,
+        "transcripts": 272,
+        "units": 10,
+        "unitsWithChanges": 0
+      },
+      "dataset": "locomo"
+    },
+    {
+      "arm": "duplicate-merge,stale-invalidation,verification-backfill,pattern-notes",
+      "counts": {
+        "changes": 29,
+        "operation:ADD": 29,
+        "records": 5882,
+        "replacementCharacters": 5657,
+        "stage:pattern-notes": 29,
+        "transcripts": 272,
+        "units": 10,
+        "unitsWithChanges": 6
+      },
+      "dataset": "locomo"
+    },
+    {
+      "arm": "off",
+      "counts": {
+        "changes": 0,
+        "records": 5882,
+        "transcripts": 272,
+        "units": 10,
+        "unitsWithChanges": 0
+      },
+      "dataset": "locomo"
+    },
+    {
+      "arm": "pattern-notes",
+      "counts": {
+        "changes": 29,
+        "operation:ADD": 29,
+        "records": 5882,
+        "replacementCharacters": 5657,
+        "stage:pattern-notes": 29,
+        "transcripts": 272,
+        "units": 10,
+        "unitsWithChanges": 6
+      },
+      "dataset": "locomo"
+    },
+    {
+      "arm": "stale-invalidation",
+      "counts": {
+        "changes": 0,
+        "records": 5882,
+        "transcripts": 272,
+        "units": 10,
+        "unitsWithChanges": 0
+      },
+      "dataset": "locomo"
+    },
+    {
+      "arm": "verification-backfill",
+      "counts": {
+        "changes": 0,
+        "records": 5882,
+        "transcripts": 272,
+        "units": 10,
+        "unitsWithChanges": 0
+      },
+      "dataset": "locomo"
+    },
+    {
+      "arm": "duplicate-merge",
+      "counts": {
+        "changes": 216,
+        "operation:SUPERSEDE": 216,
+        "records": 61975,
+        "replacementCharacters": 0,
+        "stage:duplicate-merge": 216,
+        "transcripts": 6001,
+        "units": 125,
+        "unitsWithChanges": 73
+      },
+      "dataset": "longmemeval"
+    },
+    {
+      "arm": "duplicate-merge,stale-invalidation,verification-backfill,pattern-notes",
+      "counts": {
+        "changes": 427,
+        "operation:ADD": 210,
+        "operation:INVALIDATE": 1,
+        "operation:SUPERSEDE": 216,
+        "records": 61975,
+        "replacementCharacters": 181501,
+        "stage:duplicate-merge": 216,
+        "stage:pattern-notes": 210,
+        "stage:stale-invalidation": 1,
+        "transcripts": 6001,
+        "units": 125,
+        "unitsWithChanges": 101
+      },
+      "dataset": "longmemeval"
+    },
+    {
+      "arm": "off",
+      "counts": {
+        "changes": 0,
+        "records": 61975,
+        "transcripts": 6001,
+        "units": 125,
+        "unitsWithChanges": 0
+      },
+      "dataset": "longmemeval"
+    },
+    {
+      "arm": "pattern-notes",
+      "counts": {
+        "changes": 286,
+        "operation:ADD": 286,
+        "records": 61975,
+        "replacementCharacters": 235672,
+        "stage:pattern-notes": 286,
+        "transcripts": 6001,
+        "units": 125,
+        "unitsWithChanges": 79
+      },
+      "dataset": "longmemeval"
+    },
+    {
+      "arm": "stale-invalidation",
+      "counts": {
+        "changes": 1,
+        "operation:INVALIDATE": 1,
+        "records": 61975,
+        "replacementCharacters": 0,
+        "stage:stale-invalidation": 1,
+        "transcripts": 6001,
+        "units": 125,
+        "unitsWithChanges": 1
+      },
+      "dataset": "longmemeval"
+    },
+    {
+      "arm": "verification-backfill",
+      "counts": {
+        "changes": 0,
+        "records": 61975,
+        "transcripts": 6001,
+        "units": 125,
+        "unitsWithChanges": 0
+      },
+      "dataset": "longmemeval"
+    }
+  ],
+  "defaultChanged": false,
+  "metric": "proposed operations on raw transcript-shaped snapshots; no application or reader",
+  "receipts": [
+    {
+      "completedUnits": 135,
+      "finishedAt": "2026-12-30T15:38:02.436782Z",
+      "java": "25.0.3+9-LTS",
+      "maxHeapBytes": 4294967296,
+      "preparedSha256": "8159471e18c9fd989f9b081662b6c7172276e7bdb3d331faf84be4b86c7c5442",
+      "startedAt": "2026-12-30T15:37:25.951689Z",
+      "unitsSha256": "526d2fda9a8b80a7b2d14f03194fcf6a2936fced3f6cefc7868c3e94a4edb7b7"
+    },
+    {
+      "completedUnits": 135,
+      "finishedAt": "2026-12-30T15:38:43.269239Z",
+      "java": "25.0.3+9-LTS",
+      "maxHeapBytes": 4294967296,
+      "preparedSha256": "8159471e18c9fd989f9b081662b6c7172276e7bdb3d331faf84be4b86c7c5442",
+      "startedAt": "2026-12-30T15:38:03.117820Z",
+      "unitsSha256": "1b8fefaee693249f4345ffe0b5a257a6915f7d820f7ddd50837d0cade9cd2c43"
+    },
+    {
+      "completedUnits": 135,
+      "finishedAt": "2026-12-30T15:39:32.138537Z",
+      "java": "25.0.3+9-LTS",
+      "maxHeapBytes": 4294967296,
+      "preparedSha256": "8159471e18c9fd989f9b081662b6c7172276e7bdb3d331faf84be4b86c7c5442",
+      "startedAt": "2026-12-30T15:38:44.267496Z",
+      "unitsSha256": "4ea1ddba51c9e56c7c18a2ce4bb83154c2a6fab30f83acfa3eb01f87d5d8c57c"
+    }
+  ],
+  "replicates": 3,
+  "source": "92d64ca839ce8679b871fd8e6886df30409abdfa"
+}

@@ -76,6 +76,14 @@ class TranscriptReadersTest {
   private static final Map<String, Reviewed> REVIEWED =
       Map.ofEntries(
           Map.entry(
+              "memory-bench/src/main/java/com/integrallis/memory/bench/DreamStageApplicability.java",
+              new Reviewed(
+                  1,
+                  Kind.DREAMING_TRANSCRIPT,
+                  "counts native published-data turns in an immutable dreaming Transcript;"
+                      + " no working-memory session, failed/hidden turn, or conversation reader",
+                  "t.messages().size()")),
+          Map.entry(
               "memory-server/src/main/java/com/integrallis/memory/server/api/SessionController.java",
               new Reviewed(
                   1,

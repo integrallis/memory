@@ -13,7 +13,7 @@ server:
     dreaming.stage.stale-invalidation: "false"
     dreaming.stage.verification-backfill: "false"
     dreaming.stage.pattern-notes: "false"
-    dreaming.stagesEvidence: unmeasured
+    dreaming.stagesEvidence: "proposal applicability measured; reader quality unmeasured"
 steps:
   - note: duplicate-merge fixture, two records of one type with the same text
     remember: {userId: hana, authority: HUMAN, text: "Hana prefers window seats.", topics: [travel]}

@@ -1,0 +1,15 @@
+gradle.projectsEvaluated {
+    def bench = rootProject.project(':memory-bench')
+    def runner = bench.tasks.named('dreamStageApplicability')
+    bench.tasks.register('writeDreamStageRuntime') {
+        dependsOn(runner.get().classpath)
+        doLast {
+            if (bench.findProperty('releasedArtifactsOnly') != 'true') {
+                throw new GradleException('Published artifacts required')
+            }
+            def files = runner.get().classpath.files
+            def target = new File(bench.property('stageRuntime').toString())
+            target.text = files.collect { it.absolutePath }.join(File.pathSeparator)
+        }
+    }
+}
