@@ -1,0 +1,51 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+[memory-server] local context bound: -Dmodels.purejava.maxContextLength=8192 (server-default (models#357))
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-30T00:22:40.971-07:00  INFO 46796 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Starting MemoryServerApplication v0.0.1-SNAPSHOT using Java 25.0.3 with PID 46796 ($WORKSPACE/projects/memory-79-cost-qualification/memory-server/build/libs/memory-server-0.0.1-SNAPSHOT.jar started by <user> in $WORKSPACE/projects/memory-79-cost-qualification)
+2026-12-30T00:22:40.979-07:00  INFO 46796 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-30T00:22:44.135-07:00  INFO 46796 --- [memory-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 65256 (http)
+2026-12-30T00:22:44.172-07:00  INFO 46796 --- [memory-server] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-30T00:22:44.173-07:00  INFO 46796 --- [memory-server] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-30T00:22:44.244-07:00  INFO 46796 --- [memory-server] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 3135 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+2026-12-30T00:22:44.513-07:00  INFO 46796 --- [memory-server] [           main] c.i.m.s.access.ApiAccessConfiguration    : API token: memory.server.token (send it as 'Authorization: Bearer <token>')
+[memory-server] embedder tier: minilm (org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2)
+2026-12-30T00:22:44.886-07:00  INFO 46796 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at $HOME/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+2026-12-30T00:22:45.019-07:00  INFO 46796 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
+2026-12-30T00:22:45.113-07:00  INFO 46796 --- [memory-server] [           main] c.i.v.c.PanamaVectorUtilSupportProvider  : vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+2026-12-30T00:22:45.137-07:00  INFO 46796 --- [memory-server] [           main] c.i.vectors.core.VectorizationProvider   : vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=2 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=2]
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+[memory-server] persistence: $WORKSPACE/audit-artifacts/issues-2026-12-30/memory-79-live-attempt-4/locomo-r3/store
+[memory-server] index: vectors dim=384 storage=mmap recipe=org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m 2.0.0-q4_k_m.2 02a06fa9b99f986dd7d0f501799b138aaa3511506fa071afb1fa8d3ec7b996a7
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=$WORKSPACE/audit-artifacts/issues-2026-12-30/memory-79-live-attempt-4/locomo-r3/store index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=disabled, authority=none (deny)
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] surfaces: tools=on projection=on
+[memory-server] construction f6871e547e47 extractor=none index=VectorCollectionIndex commit=5011705e5bb1a153b394250518400e83a1ab87ea
+2026-12-30T00:22:47.957-07:00  INFO 46796 --- [memory-server] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT24H restored-and-re-erased=0 purged-late=0 pending=0 guard-failures=0
+2026-12-30T00:22:48.104-07:00  INFO 46796 --- [memory-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 65256 (http) with context path '/'
+2026-12-30T00:22:48.120-07:00  INFO 46796 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Started MemoryServerApplication in 8.585 seconds (process running for 10.119)
+2026-12-30T00:22:48.720-07:00  INFO 46796 --- [memory-server] [.1-65256-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-30T00:22:48.720-07:00  INFO 46796 --- [memory-server] [.1-65256-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-30T00:22:48.723-07:00  INFO 46796 --- [memory-server] [.1-65256-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-30T00:23:33.330-07:00  WARN 46796 --- [memory-server] [.1-65256-exec-3] c.i.m.server.api.MemoryApiController     : [ignored-field] textWeight/vectorWeight ignored — this engine fuses channels by reciprocal rank, not weighted sum (fusion smoothing is the analogous knob, fixed per server run)
+2026-12-30T00:23:54.381-07:00  INFO 46796 --- [memory-server] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-30T00:23:54.389-07:00  INFO 46796 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete

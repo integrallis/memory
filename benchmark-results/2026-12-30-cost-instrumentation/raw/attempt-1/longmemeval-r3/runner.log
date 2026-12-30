@@ -1,0 +1,7 @@
+[models] model=local:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1 (local)  judge_model=local:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1 (local)
+!!! PROTOCOL DEVIATION: the judge is local:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1, not the benchmark's pinned openai:gpt-4o-2024-08-06. This number is not comparable to published-protocol scores.
+LongMemEval-S judged arm — reader org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1, judge org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1, k=2, reading=direct, history=json, index-roles=user, tag cost-lme-r3
+questions: 3 of 500
+[probe] reader org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1 served under that name
+[probe] judge org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1 served under that name
+memory-server auth: token from MEMORY_TOKEN

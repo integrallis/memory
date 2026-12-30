@@ -1,0 +1,42 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 29, 2026 11:53:01 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model qwen3_0_6b_q4_0 (409.1 MiB) at $HOME/.modeljars/cache/sha256/da/da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4/model.gguf
+Dec 29, 2026 11:53:02 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: qwen3_0_6b_q4_0
+Dec 29, 2026 11:53:02 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 29, 2026 11:53:02 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=2 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=2]
+[local-reader] serving org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1 (modeljars/pure-java template=chatml-no-think)
+[local-reader] for the harness:
+  export MEMORY_BENCH_LOCAL_BASE_URL=http://127.0.0.1:57601/v1
+  export MEMORY_BENCH_LOCAL_MODEL=local:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1
+[local-reader] completion 1: 15 prompt + 1 completion tokens, length, 1425 ms
+[local-reader] completion 2: 15 prompt + 1 completion tokens, length, 254 ms
+[local-reader] completion 3: 840 prompt + 10 completion tokens, stop, 22666 ms
+[local-reader] completion 4: 132 prompt + 1 completion tokens, stop, 2291 ms
+[local-reader] completion 5: 1024 prompt + 74 completion tokens, stop, 42545 ms
+[local-reader] completion 6: 202 prompt + 1 completion tokens, stop, 3655 ms
+[local-reader] completion 7: 587 prompt + 11 completion tokens, stop, 16535 ms
+[local-reader] completion 8: 138 prompt + 1 completion tokens, stop, 3406 ms
+[local-reader] completion 9: 15 prompt + 1 completion tokens, length, 321 ms
+[local-reader] completion 10: 15 prompt + 1 completion tokens, length, 323 ms
+[local-reader] completion 11: 840 prompt + 10 completion tokens, stop, 28103 ms
+[local-reader] completion 12: 132 prompt + 1 completion tokens, stop, 3006 ms
+[local-reader] completion 13: 1028 prompt + 29 completion tokens, stop, 35114 ms
+[local-reader] completion 14: 157 prompt + 1 completion tokens, stop, 2942 ms
+[local-reader] completion 15: 1051 prompt + 17 completion tokens, stop, 32636 ms
+[local-reader] completion 16: 144 prompt + 1 completion tokens, stop, 2485 ms
+[local-reader] completion 17: 15 prompt + 1 completion tokens, length, 289 ms
+[local-reader] completion 18: 15 prompt + 1 completion tokens, length, 454 ms
+[local-reader] completion 19: 840 prompt + 10 completion tokens, stop, 22878 ms
+[local-reader] completion 20: 132 prompt + 1 completion tokens, stop, 2426 ms
+[local-reader] completion 21: 1024 prompt + 74 completion tokens, stop, 38173 ms
+[local-reader] completion 22: 202 prompt + 1 completion tokens, stop, 3712 ms
+[local-reader] completion 23: 1051 prompt + 17 completion tokens, stop, 31548 ms
+[local-reader] completion 24: 144 prompt + 1 completion tokens, stop, 2434 ms
+[local-reader] completion 25: 15 prompt + 1 completion tokens, length, 222 ms
+[local-reader] completion 26: 15 prompt + 1 completion tokens, length, 229 ms
+[local-reader] completion 27: 186 prompt + 10 completion tokens, stop, 4016 ms
+[local-reader] completion 28: 156 prompt + 23 completion tokens, stop, 3957 ms
+[local-reader] completion 29: 142 prompt + 2 completion tokens, stop, 2522 ms

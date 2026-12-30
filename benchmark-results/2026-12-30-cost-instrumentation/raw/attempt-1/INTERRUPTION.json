@@ -1,0 +1,5 @@
+{
+  "recorded_utc": "2026-12-30T06:53:42.079281+00:00",
+  "reason": "Code audit found model-ID preflight probes absent from call/token accounting. Original question-only gates passed in LME r1/r2; r3 interrupted before total-run qualification.",
+  "termination": "SIGINT to the qualification runner; it recorded KeyboardInterrupt, cleaned up its children and exited130. No SIGTERM was sent."
+}

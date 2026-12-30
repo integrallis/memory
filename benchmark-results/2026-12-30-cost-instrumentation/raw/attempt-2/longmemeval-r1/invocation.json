@@ -1,0 +1,26 @@
+{
+  "options": [
+    "--base-url",
+    "http://127.0.0.1:57610",
+    "--model",
+    "local:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+    "--retrieve-num",
+    "2",
+    "--max-questions",
+    "3",
+    "--store-workers",
+    "1",
+    "--output-dir",
+    "$WORKSPACE/audit-artifacts/issues-2026-12-30/memory-79-live-attempt-2/longmemeval-r1/results",
+    "--dataset",
+    "$WORKSPACE/projects/memory-datasets/cache/longmemeval-s.json",
+    "--reading",
+    "direct",
+    "--run-tag",
+    "cost-lme-r1",
+    "--judge-model",
+    "local:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1"
+  ],
+  "runner": "run_longmemeval.py",
+  "started_utc": "2026-12-30T06:53:05.283868+00:00"
+}

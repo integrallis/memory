@@ -1,0 +1,16 @@
+{
+  "finished_utc": "2026-12-30T08:36:05.114896+00:00",
+  "metrics": {
+    "hosted_calls_total": 0,
+    "ingest_wall_s": 836.667,
+    "local_calls_total": 3,
+    "reader_tokens_in_mean": 2161.7,
+    "search_ms_p50": 59.3,
+    "search_ms_p95": 192.0,
+    "store_rejections": 0
+  },
+  "original_result_sha256": "ab20f735d5720ce612f939a706ecb4c233948cc16bb09a91bcc84246939cd853",
+  "result_sha256": "e636d5fab9b28fe0806bfe84722d2ae3407196af5ed8db0e114e47b95bc8285f",
+  "started_utc": "2026-12-30T08:09:35.947845+00:00",
+  "status": "pass"
+}

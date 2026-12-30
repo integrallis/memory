@@ -89,21 +89,28 @@ def cost_fields(cost, result=None):
         cost["ingest_wall_s"] = (result.get("ingest") or {}).get("seconds")
     search = cost.get("search_ms") or {}
     calls = cost.get("hosted_calls") or {}
-    return {
+    measured_calls = cost.get("execution_version") in (2, 3)
+    out = {
         "reader_tokens_in_mean": cost.get("reader_tokens_in_mean", "n/a") if cost.get("reader_tokens_in_mean") is not None else "n/a",
         "search_ms_p50": search.get("p50") if search.get("p50") is not None else "n/a",
         "search_ms_p95": search.get("p95") if search.get("p95") is not None else "n/a",
-        "hosted_calls_total": sum(calls.values()) if calls else "n/a",
+        "hosted_calls_total": sum(calls.values()) if calls or (measured_calls and isinstance(cost.get("hosted_calls"), dict)) else "n/a",
         "ingest_wall_s": cost.get("ingest_wall_s") if cost.get("ingest_wall_s") is not None else "n/a",
         "store_rejections": cost.get("store_rejections") if cost.get("store_rejections") is not None else "n/a",
     }
+
+    if measured_calls:
+        local = cost.get("local_calls")
+        out["local_calls_total"] = sum(local.values()) if isinstance(local, dict) else "n/a"
+    return out
 
 
 def cost_aggregate(replicates):
     """Means of the numeric cost columns over the ok replicates; "n/a" where any replicate lacks one."""
     ok = [r for r in replicates if r.get("status") == "ok"]
     out = {}
-    for key in COST_KEYS:
+    keys = COST_KEYS + (("local_calls_total",) if any("local_calls_total" in r.get("cost", {}) for r in ok) else ())
+    for key in keys:
         values = [r.get("cost", {}).get(key) for r in ok]
         if ok and all(isinstance(v, (int, float)) for v in values):
             out[key] = round(statistics.mean(values), 1)
@@ -478,6 +485,8 @@ def markdown(manifest, replicates, agg, mismatches):
                   f"{c.get('reader_tokens_in_mean', 'n/a')}, search ms p50 {c.get('search_ms_p50', 'n/a')} / p95 "
                   f"{c.get('search_ms_p95', 'n/a')}, hosted calls {c.get('hosted_calls_total', 'n/a')}, ingest wall s "
                   f"{c.get('ingest_wall_s', 'n/a')}, store rejections {c.get('store_rejections', 'n/a')}"]
+        if "local_calls_total" in c:
+            lines[-1] += f", local calls {c['local_calls_total']}"
         lines += ["", f"{metric} mean {agg['score_mean']:.2f}{sd}{ci}; {secondary} mean {agg['secondary_mean']:.2f}"
                   + (f" ± {agg['secondary_sd']:.2f}" if agg["secondary_sd"] is not None else "") + "."]
     if agg["missing"]:

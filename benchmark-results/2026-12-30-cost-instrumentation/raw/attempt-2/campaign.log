@@ -1,0 +1,15 @@
+longmemeval-r1 passed
+longmemeval-r2 passed
+longmemeval-r3 passed
+Traceback (most recent call last):
+  File "$WORKSPACE/projects/memory-79-cost-qualification/benchmark-results/2026-12-30-cost-instrumentation/run.py", line 200, in <module>
+    main()
+    ~~~~^^
+  File "$WORKSPACE/projects/memory-79-cost-qualification/benchmark-results/2026-12-30-cost-instrumentation/run.py", line 185, in main
+    metrics = validate_result(json.loads(finals[0].read_text()))
+  File "$WORKSPACE/projects/memory-79-cost-qualification/benchmark-results/2026-12-30-cost-instrumentation/summarize.py", line 27, in validate_result
+    require(result.get("question_failures") == 0, "failed or unreported questions")
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$WORKSPACE/projects/memory-79-cost-qualification/benchmark-results/2026-12-30-cost-instrumentation/summarize.py", line 17, in require
+    raise ValueError(message)
+ValueError: failed or unreported questions

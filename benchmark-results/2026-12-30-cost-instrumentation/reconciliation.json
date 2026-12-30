@@ -1,0 +1,80 @@
+{
+  "cells": [
+    {
+      "calls": 8,
+      "cell": "longmemeval-r1",
+      "completion_tokens": 100,
+      "first_completion": 1,
+      "last_completion": 8,
+      "prompt_tokens": 2953
+    },
+    {
+      "calls": 8,
+      "cell": "longmemeval-r2",
+      "completion_tokens": 106,
+      "first_completion": 9,
+      "last_completion": 16,
+      "prompt_tokens": 3423
+    },
+    {
+      "calls": 8,
+      "cell": "longmemeval-r3",
+      "completion_tokens": 55,
+      "first_completion": 17,
+      "last_completion": 24,
+      "prompt_tokens": 2912
+    },
+    {
+      "calls": 4,
+      "cell": "locomo-r1",
+      "completion_tokens": 36,
+      "first_completion": 25,
+      "last_completion": 28,
+      "prompt_tokens": 499
+    },
+    {
+      "calls": 4,
+      "cell": "locomo-r2",
+      "completion_tokens": 36,
+      "first_completion": 29,
+      "last_completion": 32,
+      "prompt_tokens": 499
+    },
+    {
+      "calls": 4,
+      "cell": "locomo-r3",
+      "completion_tokens": 36,
+      "first_completion": 33,
+      "last_completion": 36,
+      "prompt_tokens": 499
+    },
+    {
+      "calls": 3,
+      "cell": "memoryagentbench-r1",
+      "completion_tokens": 55,
+      "first_completion": 37,
+      "last_completion": 39,
+      "prompt_tokens": 6484
+    },
+    {
+      "calls": 3,
+      "cell": "memoryagentbench-r2",
+      "completion_tokens": 55,
+      "first_completion": 40,
+      "last_completion": 42,
+      "prompt_tokens": 6493
+    },
+    {
+      "calls": 3,
+      "cell": "memoryagentbench-r3",
+      "completion_tokens": 71,
+      "first_completion": 43,
+      "last_completion": 45,
+      "prompt_tokens": 6485
+    }
+  ],
+  "decision": "PASS",
+  "reader_log_sha256": "be37e81e5ba03127be87d611f11ed3fe6e0bf815e7beb2aa4095c4b1697b6dbd",
+  "scope": "successful local completion calls and API token usage, including preflights",
+  "total_calls": 45
+}
