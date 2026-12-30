@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test;
  * #388: Team memory — shared knowledge graph across agents, roles, and tenants.
  *
  * <p>A team is another scope. An agent recalls from their personal scope and optionally backfills
- * from a team scope. Records deduplicate by id; personal results lead.
+ * from a team scope. Record identity includes its segment; personal results lead.
  */
 class TeamMemoryIT {
 
@@ -94,14 +94,12 @@ class TeamMemoryIT {
   }
 
   @Test
-  void unionRecallDeduplicatesById() {
+  void unionRecallKeepsDistinctPersonalAndTeamRecords() {
     var personal = MemoryScope.of("acme", "jordan");
     var team = MemoryScope.of("acme", "team-alpha");
     var store = createStore();
 
-    // Distinct ids per scope. Dedup by id only applies when the same content
-    // carries the same identifier in both scopes, which the vector index
-    // does not support for BruteForceVectorIndex (#388 note).
+    // Each source retains its own record identity.
     admit(store, personal, "shared-1", "project alpha status");
     admit(store, team, "shared-2", "project alpha status (team copy)");
 
@@ -155,6 +153,43 @@ class TeamMemoryIT {
                 store.recall(List.of(), "anything", EMBEDDING_4D, 5, MemoryFilter.any(), T0, false))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("at least one scope");
+  }
+
+  @Test
+  void graphWalkCrossesOnlySelectedSegmentsEvenWhenThePrimaryFillsK() {
+    var personal = MemoryScope.of("acme", "personal");
+    var team = MemoryScope.of("acme", "team");
+    var excluded = MemoryScope.of("acme", "excluded");
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(4),
+            new Bm25TextIndex(),
+            RetrievalSettings.defaults().withGraphHops(2).withNarratedExpansion(false))) {
+      admitClaim(store, personal, "same", "alpha", "connects", "bravo", "Alpha connects to Bravo.");
+      admitClaim(store, team, "same", "bravo", "connects", "charlie", "Bravo connects to Charlie.");
+      admitClaim(
+          store,
+          excluded,
+          "hidden",
+          "charlie",
+          "connects",
+          "secret",
+          "Charlie connects to Secret.");
+
+      var result =
+          store.recall(
+              List.of(personal, team), "alpha", EMBEDDING_4D, 1, MemoryFilter.any(), T0, false);
+
+      assertThat(result)
+          .extracting(record -> record.scope().scopeId() + ":" + record.id())
+          .containsExactly("personal:same", "team:same");
+      assertThat(
+              store.recall(
+                  List.of(personal), "alpha", EMBEDDING_4D, 1, MemoryFilter.any(), T0, false))
+          .extracting(MemoryRecord::scope)
+          .containsOnly(personal);
+    }
   }
 
   // ------------------------------------------------------------------- helpers

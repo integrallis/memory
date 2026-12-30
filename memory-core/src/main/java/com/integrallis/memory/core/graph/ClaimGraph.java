@@ -147,7 +147,7 @@ public final class ClaimGraph {
     return assemble(store, store.records(scope), believedAt, readable);
   }
 
-  private static ClaimGraph assemble(
+  static ClaimGraph assemble(
       MemoryStore store,
       Iterable<MemoryRecord> records,
       Instant believedAt,
@@ -201,29 +201,61 @@ public final class ClaimGraph {
       Instant believedAt,
       int cap,
       java.util.function.Predicate<MemoryRecord> readable) {
+    return neighbourhood(store, index, List.of(scope), query, recalled, believedAt, cap, readable);
+  }
+
+  /** A single derived graph over explicitly selected segments; identity includes the segment. */
+  public static QueryView neighbourhood(
+      MemoryStore store,
+      com.integrallis.memory.api.store.ClaimIndex index,
+      List<MemoryScope> scopes,
+      String query,
+      List<MemoryRecord> recalled,
+      Instant believedAt,
+      int cap,
+      java.util.function.Predicate<MemoryRecord> readable) {
     Objects.requireNonNull(readable, "readable");
     if (cap < 1) throw new IllegalArgumentException("positive hop cap required");
-    var loaded = new java.util.HashMap<String, java.util.Optional<MemoryRecord>>();
-    java.util.function.Function<String, java.util.Optional<MemoryRecord>> get =
+    var selectedScopes = new LinkedHashMap<String, MemoryScope>();
+    scopes.forEach(scope -> selectedScopes.putIfAbsent(scope.segmentKey(), scope.segment()));
+    if (selectedScopes.isEmpty())
+      throw new IllegalArgumentException("at least one segment required");
+    var order = new java.util.HashMap<String, Integer>();
+    selectedScopes.keySet().forEach(segment -> order.put(segment, order.size()));
+    var identityOrder =
+        Comparator.comparingInt((ScopedId id) -> order.get(id.segment()))
+            .thenComparing(ScopedId::id);
+    var loaded = new java.util.HashMap<ScopedId, java.util.Optional<MemoryRecord>>();
+    java.util.function.Function<ScopedId, java.util.Optional<MemoryRecord>> get =
         id ->
             loaded.computeIfAbsent(
                 id,
                 key ->
                     store
-                        .get(scope, key)
+                        .get(selectedScopes.get(key.segment()), key.id())
                         .filter(readable)
                         .filter(r -> r.validity().isValidAt(believedAt))
                         .filter(r -> !store.staleAtRead(r, believedAt)));
     var named =
-        index.matching(scope, query).stream().map(get).flatMap(java.util.Optional::stream).toList();
+        selectedScopes.values().stream()
+            .flatMap(
+                scope ->
+                    index.matching(scope, query).stream()
+                        .map(id -> new ScopedId(scope.segmentKey(), id)))
+            .sorted(identityOrder)
+            .map(get)
+            .flatMap(java.util.Optional::stream)
+            .toList();
     var seedGraph = assemble(store, named, believedAt, readable);
     var seeds = new LinkedHashSet<>(seedGraph.seedsIn(query, 4));
     for (var record : recalled) {
+      if (!selectedScopes.containsKey(record.scope().segmentKey()) || !readable.test(record))
+        continue;
       String subject = record.metadata().get(SUBJECT_KEY);
       if (subject != null && !subject.isBlank()) seeds.add(subject);
     }
     int depth = seedGraph.depthFor(query, cap);
-    var selected = new java.util.TreeMap<String, MemoryRecord>();
+    var selected = new java.util.TreeMap<ScopedId, MemoryRecord>(identityOrder);
     Set<String> frontier = new LinkedHashSet<>();
     for (String seed : seeds) frontier.add(key(seed));
     var visited = new java.util.HashSet<String>();
@@ -232,18 +264,23 @@ public final class ClaimGraph {
       for (String entity : frontier) {
         if (!visited.add(entity)) continue;
         var adjacent =
-            index.incident(scope, entity).stream()
+            selectedScopes.values().stream()
+                .flatMap(
+                    scope ->
+                        index.incident(scope, entity).stream()
+                            .map(id -> new ScopedId(scope.segmentKey(), id)))
+                .sorted(identityOrder)
                 .map(get)
                 .flatMap(java.util.Optional::stream)
                 .toList();
         var local = assemble(store, adjacent, believedAt, readable);
-        // Exactly the full graph's sorted degree-limited neighbours, including inverse edges.
+        // Apply one degree bound across the union, in the full union oracle's edge order.
         for (var edge : local.neighbours(entity)) {
-          selected.put(edge.source().id(), edge.source());
+          selected.put(identity(edge.source()), edge.source());
           next.add(key(edge.object()));
         }
         for (var edge : local.incoming(entity)) {
-          selected.put(edge.source().id(), edge.source());
+          selected.put(identity(edge.source()), edge.source());
           next.add(edge.subject());
         }
       }
@@ -251,6 +288,12 @@ public final class ClaimGraph {
     }
     return new QueryView(
         assemble(store, selected.values(), believedAt, readable), List.copyOf(seeds), depth);
+  }
+
+  private record ScopedId(String segment, String id) {}
+
+  private static ScopedId identity(MemoryRecord record) {
+    return new ScopedId(record.scope().segmentKey(), record.id());
   }
 
   /** Edges asserted about an entity, capped so one hub cannot dominate a walk. */

@@ -83,6 +83,55 @@ class IndexedClaimGraphTest {
   }
 
   @Test
+  void aScopedUnionMatchesFullAssemblyForWalkOrderAndFilteredBridges() {
+    var team = MemoryScope.of("acme", "other-team");
+    try (var store = store()) {
+      var index = new InMemoryClaimIndex();
+      add(store, index, claim("same", "alpha", "spouse", "bravo"));
+      add(
+          store,
+          index,
+          MemoryRecord.create(
+              "same",
+              team,
+              MemoryType.SEMANTIC,
+              "team claim",
+              Map.of("subject", "bravo", "predicate", "lives-in", "object", "delta"),
+              THEN));
+      add(
+          store,
+          index,
+          MemoryRecord.create(
+              "loop",
+              team,
+              MemoryType.SEMANTIC,
+              "cycle",
+              Map.of("subject", "delta", "predicate", "knows", "object", "alpha"),
+              THEN));
+      for (var scopes : List.of(List.of(SCOPE, team), List.of(team, SCOPE))) {
+        var all = scopes.stream().flatMap(scope -> store.records(scope).stream()).toList();
+        for (boolean hideBridge : List.of(false, true)) {
+          Predicate<MemoryRecord> readable =
+              r -> !(hideBridge && r.scope().equals(team) && r.id().equals("same"));
+          var full = ClaimGraph.assemble(store, all, NOW, readable);
+          for (String query : List.of("alpha", "delta spouse lives-in knows", "unknown")) {
+            for (int cap : List.of(1, 2, 3, 4)) {
+              var actual =
+                  ClaimGraph.neighbourhood(
+                      store, index, scopes, query, List.of(), NOW, cap, readable);
+              assertThat(actual.seeds()).containsExactlyElementsOf(full.seedsIn(query, 4));
+              assertThat(actual.depth()).isEqualTo(full.depthFor(query, cap));
+              for (String seed : actual.seeds())
+                assertThat(actual.graph().walk(seed, actual.depth()))
+                    .containsExactlyElementsOf(full.walk(seed, actual.depth()));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
   void preservesCyclesInverseEdgesSeedTiesAndDisconnectedPredicateDepth() {
     try (var store = store()) {
       var index = new InMemoryClaimIndex();

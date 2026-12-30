@@ -1,0 +1,52 @@
+name: team-claim-walk-crosses-selected-partitions
+source: "#388; one access-filtered claim graph across explicitly authorized partitions"
+story: >-
+  A project note names a partner whose location is stored in the team's knowledge partition.
+  One recall follows that connection, preserving the team's source scope. An unselected private
+  partition cannot contribute a competing location, and revoking team membership refuses the
+  whole multi-partition request.
+# Synthetic functional coverage. Structured claims bypass no admission rule and require no
+# generative model. The previous server returns only the primary note at the first recall.
+principals:
+  writer: {id: graph-writer, type: service, tenants: [acme], partitions: [team-project, team-knowledge, private-notes], capabilities: ["membership:admin"], authorities: [HUMAN]}
+  reader: {id: graph-reader, type: agent, tenants: [acme], partitions: [team-project, team-knowledge, private-notes], authorities: [AGENT]}
+server:
+  env:
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+    MEMORY_GRAPH_HOPS: "2"
+    MEMORY_NARRATE_EXPANSION: "true"
+  config:
+    embedder: gemma
+    facts: "false"
+    graphHops: "2"
+    identity: credential
+steps:
+  - as: writer
+    request: {method: PUT, path: /api/v1/partitions/team-project/members, body: {namespace: acme, kind: SHARED, entries: {graph-writer: MEMBER, graph-reader: READER}}}
+    expect: {status: 200}
+  - request: {method: PUT, path: /api/v1/partitions/team-knowledge/members, body: {namespace: acme, kind: SHARED, entries: {graph-writer: MEMBER, graph-reader: READER}}}
+    expect: {status: 200}
+  - request: {method: PUT, path: /api/v1/partitions/private-notes/members, body: {namespace: acme, kind: SHARED, entries: {graph-writer: MEMBER}}}
+    expect: {status: 200}
+  - remember: {scope: team-project, namespace: acme, authority: HUMAN, text: "Aster partners with Bell.", subject: Aster, predicate: partner, object: Bell}
+    expect: {status: 201}
+  - remember: {scope: team-knowledge, namespace: acme, authority: HUMAN, text: "Bell is based in Cove.", subject: Bell, predicate: based-in, object: Cove}
+    expect: {status: 201}
+    save: {teamClaim: data.id}
+  - remember: {scope: private-notes, namespace: acme, authority: HUMAN, text: "Bell is based in SecretHarbor.", subject: Bell, predicate: based-in, object: SecretHarbor}
+    expect: {status: 201}
+  - as: reader
+    request: {method: POST, path: /api/v1/memories/search, body: {scope: team-project, scopes: [team-project, team-knowledge], namespace: acme, query: "Aster", limit: 1, touch: false}}
+    expect: {status: 200, contains: ["Cove", "${teamClaim}", "team-knowledge"], excludes: ["SecretHarbor"]}
+  - restart:
+      env: {MEMORY_NARRATE_EXPANSION: "false"}
+  - as: reader
+    request: {method: POST, path: /api/v1/memories/search, body: {scope: team-project, scopes: [team-project, team-knowledge], namespace: acme, query: "Aster", limit: 1, touch: false}}
+    expect: {status: 200, contains: ["Aster partners with Bell."], excludes: ["Cove", "${teamClaim}", "SecretHarbor"]}
+  - as: writer
+    request: {method: DELETE, path: "/api/v1/partitions/team-knowledge/members/graph-reader?namespace=acme"}
+    expect: {status: 200}
+  - as: reader
+    request: {method: POST, path: /api/v1/memories/search, body: {scope: team-project, scopes: [team-project, team-knowledge], namespace: acme, query: "Aster", limit: 1}}
+    expect: {status: 403, excludes: ["Cove", "${teamClaim}", "SecretHarbor"]}

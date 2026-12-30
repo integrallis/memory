@@ -37,6 +37,20 @@ slot, and pagination keeps that relationship within its own partition. Overflow 
 narration is retained for the REST page's last slot, within the requested limit, as in
 single-partition search.
 
+With `graph-hops` enabled, one claim walk spans the explicitly selected partitions after ranked
+backfill. A full primary result set does not prevent following a connected claim in a team
+partition. Every candidate edge passes that partition's bound caller, clearance and agent-isolation
+checks before it can seed or bridge a walk. Grant caps include ranked and walked records together.
+The graph has one degree/path budget across the selected partitions; it does not multiply that
+budget by the number of partitions. Unselected partitions contribute no vertices or edges.
+
+Walk evidence retains its original partition. A narration combines newly walked claims only when
+they all belong to one partition, so its `derivedFrom` IDs resolve in that partition. Evidence from
+several partitions remains separate records with their original scopes; ordinary pagination then
+applies, as for non-narrated expansion. No synthetic primary-partition record relabels another
+partition's claims. Graph expansion adds a separate evidence budget to the library result; the
+REST page still obeys its requested limit.
+
 Omitting `scopes` retains single-partition behavior. Supplying it with `explain: true`,
 `/search/explain`, `/search/replay`, or `/context` returns 400: manifests, replay and packed context
 currently describe one partition.
@@ -56,13 +70,16 @@ The read and the epoch map are not an atomic snapshot across partitions.
 `Memory.recall(SequencedMap<MemoryScope, Principal>, query, k, filter, touch)` embeds the query
 once and preserves the supplied partition order. The host must authorize and bind every principal
 to its partition first; the secured layer checks that all pairs belong to one tenant before any
-read. This API does not discover memberships or authorize an arbitrary caller-supplied map.
+read. Repeated bindings for the same storage partition are refused even if their agent/session
+attributes differ. This API does not discover memberships or authorize an arbitrary caller-supplied map.
 
 `MultiScopeRecallHttpTest` exercises real credential membership, revocation, refusal before access
 write-back, bounds, scoped pagination and erasure races. `MultiScopeRecallTest` covers the secured
 library path, including clearance and same-ID records. Enterprise scenario `61-ent-02` exercises
 the packaged server's one-request project recall. These are functional fixtures, not quality or
-performance benchmarks; team-memory ranking measurement remains #388.
+performance benchmarks. `272-team-claim-walk-crosses-selected-partitions` covers the packaged
+server's cross-partition evidence and membership revocation. No ranking-quality improvement is
+claimed by these functional checks.
 
 ## Team lifecycle
 

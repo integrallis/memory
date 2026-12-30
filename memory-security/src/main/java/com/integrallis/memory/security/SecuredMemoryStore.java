@@ -1456,13 +1456,15 @@ public final class SecuredMemoryStore {
   /**
    * Primary-first backfill over host-authorized partitions in encounter order. The host binds a
    * caller for every named partition; tenant checks run for the whole selection before any read.
-   * Each queried partition uses ordinary secured recall, including candidate filtering, clearance,
-   * validation and agent isolation. Only the primary partition writes access times back.
+   * Each queried partition applies candidate filtering, clearance, validation and agent isolation
+   * before deciding whether supplementary results are needed. A single graph walk then joins
+   * accessible claims across the selection, retaining each source partition. Only the primary
+   * partition writes access times back.
    *
    * <p>Scores are not compared across partitions. Current versions appended to historical results
-   * remain attached without consuming ranked slots. Overflow graph narration remains available for
-   * the REST page to reserve its last slot, as for a single partition. Record identity includes its
-   * segment.
+   * remain attached without consuming ranked slots. Additional graph evidence is narrated only when
+   * it belongs to one source segment; otherwise its individually scoped records follow the ranked
+   * results. Record identity includes its segment.
    */
   public List<MemoryRecord> recall(
       java.util.SequencedMap<MemoryScope, Principal> callers,
@@ -1485,51 +1487,72 @@ public final class SecuredMemoryStore {
         });
     if (selected.size() == 1)
       return recall(selected.get(primary), primary, queryText, query, k, filter, now, touch);
+    var runs = new java.util.LinkedHashMap<String, RecallRun>();
+    var access = new java.util.LinkedHashMap<MemoryScope, MemoryStore.RecallAccess>();
+    selected.forEach(
+        (scope, who) -> {
+          if (runs.containsKey(scope.segmentKey()))
+            throw new IllegalArgumentException(
+                "each partition must have exactly one caller binding");
+          var run = beginRecall(who, scope, null);
+          runs.put(scope.segmentKey(), run);
+          access.put(scope, run.access());
+        });
     var ranked = new java.util.ArrayList<MemoryRecord>();
     var appended = new java.util.ArrayList<MemoryRecord>();
     var seen = new java.util.HashSet<RecalledId>();
-    MemoryRecord overflowNarration = null;
     for (var entry : selected.entrySet()) {
       if (ranked.size() >= k) break;
-      var partial =
-          recall(
-              entry.getValue(),
+      var run = runs.get(entry.getKey().segmentKey());
+      var candidates =
+          store.recallRanked(
               entry.getKey(),
               queryText,
               query,
               k,
               filter,
               now,
-              touch && entry.getKey().equals(primary));
+              touch && entry.getKey().equals(primary),
+              run.access());
+      var partial = finishRecall(run, candidates, filter, now, now, true);
       for (var record : partial) {
         if (store.appendCurrentVersion()
-            && com.integrallis.memory.core.packing.ContextAssembler.appendedCurrentVersion(
-                record)) {
+            && com.integrallis.memory.core.packing.ContextAssembler.appendedCurrentVersion(record))
           appended.add(record);
-        } else if (ranked.size() < k && seen.add(recalledId(record))) {
-          ranked.add(record);
-        } else if (record.id().startsWith("walk:")
-            && record
-                .metadata()
-                .containsKey(com.integrallis.memory.core.graph.ClaimTrunk.ANCHOR_KEY)
-            && record.metadata().containsKey("derivedFrom")) {
-          // Ordinary recall appends this evidence beyond k; the REST page reserves its last
-          // slot for it. Backfill must not lose that narration when ranked slots are full.
-          overflowNarration = record;
-        }
+        else if (ranked.size() < k && seen.add(recalledId(record))) ranked.add(record);
       }
+      // These decisions have already been journalled. Keep the access object's grant counters,
+      // but do not report the same withheld records a second time after graph expansion.
+      run.withheld().clear();
+      run.withheldByClearance().clear();
+      run.walked().clear();
     }
-    var rankedIds = java.util.Set.copyOf(seen);
-    if (overflowNarration != null && seen.add(recalledId(overflowNarration))) {
-      ranked.add(overflowNarration);
+    var expanded = store.expandClaims(access, queryText, ranked, k, filter, now);
+    var finished = new java.util.LinkedHashMap<RecalledId, MemoryRecord>();
+    ranked.forEach(record -> finished.put(recalledId(record), record));
+    for (var entry : runs.entrySet()) {
+      var fresh =
+          expanded.stream()
+              .filter(record -> !seen.contains(recalledId(record)))
+              .filter(record -> record.scope().segmentKey().equals(entry.getKey()))
+              .toList();
+      for (var record : finishRecall(entry.getValue(), fresh, filter, now, now, true))
+        finished.putIfAbsent(recalledId(record), record);
     }
+    var result = new java.util.ArrayList<MemoryRecord>();
+    var returned = new java.util.HashSet<RecalledId>();
+    for (var record : expanded) {
+      var shown = finished.remove(recalledId(record));
+      if (shown != null && returned.add(recalledId(shown))) result.add(shown);
+    }
+    for (var record : finished.values()) if (returned.add(recalledId(record))) result.add(record);
     for (var record : appended) {
       var keptSource =
           com.integrallis.memory.core.packing.ContextAssembler.appendedFor(record).stream()
-              .anyMatch(id -> rankedIds.contains(new RecalledId(record.scope().segmentKey(), id)));
-      if (keptSource && seen.add(recalledId(record))) ranked.add(record);
+              .anyMatch(id -> seen.contains(new RecalledId(record.scope().segmentKey(), id)));
+      if (keptSource && returned.add(recalledId(record))) result.add(record);
     }
-    return List.copyOf(ranked);
+    return List.copyOf(result);
   }
 
   private record RecalledId(String segment, String id) {}
@@ -1614,6 +1637,27 @@ public final class SecuredMemoryStore {
       Instant journalAt,
       boolean recordVerifications) {
     Objects.requireNonNull(journalAt, "journalAt");
+    var run = beginRecall(principal, scope, trace);
+    return finishRecall(
+        run,
+        store.recall(scope, queryText, query, k, filter, now, touch, run.access()),
+        filter,
+        now,
+        journalAt,
+        recordVerifications);
+  }
+
+  private record RecallRun(
+      Principal principal,
+      MemoryScope scope,
+      MemoryStore.RecallAccess access,
+      java.util.LinkedHashMap<String, MemoryRecord> withheld,
+      java.util.LinkedHashMap<String, MemoryRecord> withheldByClearance,
+      java.util.LinkedHashMap<String, MemoryRecord> walked,
+      com.integrallis.memory.core.RecallTrace trace) {}
+
+  private RecallRun beginRecall(
+      Principal principal, MemoryScope scope, com.integrallis.memory.core.RecallTrace trace) {
     requireTenant(principal, scope);
     // What the caller may be served, enforced inside recall (PR #451 reviews): a record it may not
     // read takes no part in ranking, the reranker, the gate or the claim walk, and a granted
@@ -1682,9 +1726,23 @@ public final class SecuredMemoryStore {
             return trace;
           }
         };
-    var recalled =
-        new java.util.ArrayList<>(
-            store.recall(scope, queryText, query, k, filter, now, touch, access));
+    return new RecallRun(principal, scope, access, withheld, withheldByClearance, walked, trace);
+  }
+
+  private List<MemoryRecord> finishRecall(
+      RecallRun run,
+      List<MemoryRecord> results,
+      MemoryFilter filter,
+      Instant now,
+      Instant journalAt,
+      boolean recordVerifications) {
+    var principal = run.principal();
+    var scope = run.scope();
+    var withheld = run.withheld();
+    var withheldByClearance = run.withheldByClearance();
+    var walked = run.walked();
+    var trace = run.trace();
+    var recalled = new java.util.ArrayList<>(results);
     recalled.addAll(withheldByClearance.values());
     var found = new java.util.ArrayList<>(readable(principal, scope, recalled, journalAt));
     // #520: computed from what the caller may read, before the withheld records join for the

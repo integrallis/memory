@@ -24,10 +24,13 @@ import static com.integrallis.memory.server.ScopeAndActingForHttpTest.data;
 import static com.integrallis.memory.server.ScopeAndActingForHttpTest.send;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.server.CredentialIdentityHttpTest.Entry;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +76,7 @@ class MultiScopeRecallHttpTest {
             "--memory.server.auth=principals",
             "--memory.server.token=",
             "--memory.server.principals.file=" + file,
+            "--memory.server.retrieval.graph-hops=2",
             "--memory.server.data-dir=" + dir.resolve("data"));
   }
 
@@ -132,6 +136,80 @@ class MultiScopeRecallHttpTest {
         limit,
         "touch",
         false);
+  }
+
+  @Test
+  void aWalkReachesASelectedPartitionsClaimWithItsOwnScopeAndCitation() throws Exception {
+    var a = "ch-walk-personal";
+    var b = "ch-walk-team";
+    var excluded = "ch-walk-unselected";
+    for (String scope : List.of(a, b, excluded)) members(scope, true);
+    var memory = app.getBean(Memory.class);
+    var embedder = app.getBean(Embedder.class);
+    var now = Instant.parse("2026-01-01T00:00:00Z");
+    for (var row :
+        List.of(
+            List.of(a, "alpha", "bravo"),
+            List.of(b, "bravo", "charlie"),
+            List.of(excluded, "bravo", "secret"))) {
+      var text = row.get(1) + " connects " + row.get(2);
+      memory
+          .engine()
+          .remember(
+              MemoryRecord.create(
+                  "same",
+                  MemoryScope.of("acme", row.get(0)),
+                  "semantic",
+                  text,
+                  Map.of("subject", row.get(1), "predicate", "connects", "object", row.get(2)),
+                  now),
+              embedder.embed(text));
+    }
+    var response =
+        send(
+            app,
+            "POST",
+            "/api/v1/memories/search",
+            body(
+                "scope",
+                a,
+                "namespace",
+                "acme",
+                "scopes",
+                List.of(a, b),
+                "query",
+                "alpha",
+                "limit",
+                1,
+                "touch",
+                false),
+            READER.token());
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    assertThat(data(response)).hasSize(1);
+    assertThat(data(response).get(0).path("scope").asString()).isEqualTo(b);
+    assertThat(data(response).get(0).path("id").asString()).startsWith("walk:");
+    assertThat(response.body()).contains("charlie").doesNotContain("secret");
+
+    members(b, false);
+    var refused =
+        send(
+            app,
+            "POST",
+            "/api/v1/memories/search",
+            body(
+                "scope",
+                a,
+                "namespace",
+                "acme",
+                "scopes",
+                List.of(a, b),
+                "query",
+                "alpha",
+                "limit",
+                1),
+            READER.token());
+    assertThat(refused.statusCode()).isEqualTo(403);
+    assertThat(refused.body()).doesNotContain("charlie", "secret");
   }
 
   @Test
