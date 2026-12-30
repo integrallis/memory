@@ -156,7 +156,7 @@ def main():
                     elif dataset == "locomo":
                         runner = "run_locomo.py"
                         options = ["--dataset", str(inputs["locomo10.json"]), "--conversations", conversation,
-                                   "--run-tag", f"cost-locomo-r{replicate}", "--judge-model", "local:" + MODEL]
+                                   "--run-tag", f"cost-locomo-r{replicate}", "--judge-mode", "f1"]
                     else:
                         runner = "run_memory_bench.py"
                         options = ["--competency", "Accurate_Retrieval", "--max-samples", "1",

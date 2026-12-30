@@ -375,9 +375,14 @@ def judged_cost(results, client, judge, sufficiency, ingest, prior=None, excused
     resumed run's latencies survive in its kept rows); the rows' reader tokens; the meter's
     ingestion; the server's counters once `server_config_after` is recorded; and the checkpoint's
     block when the run was resumed."""
-    roles = {"reader": client.usage, "judge": judge.usage}
-    models = {"reader": client.response_models, "judge": judge.response_models}
-    providers = {"reader": client.model.provider, "judge": judge.model.provider}
+    roles = {"reader": client.usage}
+    models = {"reader": client.response_models}
+    providers = {"reader": client.model.provider}
+    preflight = {"reader": getattr(client, "preflight_calls", 0)}
+    if judge is not None:
+        roles["judge"], models["judge"] = judge.usage, judge.response_models
+        providers["judge"] = judge.model.provider
+        preflight["judge"] = getattr(judge, "preflight_calls", 0)
     if sufficiency is not None:
         roles["sufficiency"], models["sufficiency"] = sufficiency.usage, sufficiency.response_models
         providers["sufficiency"] = sufficiency.model.provider
@@ -385,8 +390,7 @@ def judged_cost(results, client, judge, sufficiency, ingest, prior=None, excused
     return cost_block(roles, models, [r["search_ms"] for r in rows if r.get("search_ms") is not None], rows,
                       ingest=ingest.as_dict(), server_after=results.get("server_config_after"),
                       prior=prior, excused=excused, providers=providers,
-                      preflight={"reader": getattr(client, "preflight_calls", 0),
-                                 "judge": getattr(judge, "preflight_calls", 0)})
+                      preflight=preflight)
 
 
 def runner_excused(no_server, no_reader, no_server_reason="the arm never uses the memory server (a floor arm, "

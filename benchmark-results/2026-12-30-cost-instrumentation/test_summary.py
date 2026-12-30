@@ -15,6 +15,17 @@ def fixture():
 
 
 class SummaryTest(unittest.TestCase):
+    def test_native_f1_counts_reader_probe_without_inventing_judge(self):
+        result = fixture()
+        result['config'] = {'judge_mode': 'f1'}
+        with self.assertRaisesRegex(ValueError, 'preflight'):
+            validate_result(result)
+        result['cost']['preflight_calls_by_role']['reader'] = 1
+        result['cost']['local_calls']['model'] = 4
+        result['cost']['local_calls_by_role']['reader'] = 4
+        result['cost']['tokens_by_role']['reader']['calls'] = 4
+        self.assertEqual(4, validate_result(result)['local_calls_total'])
+
     def test_completed_local_observations_include_zero_hosted_cost(self):
         self.assertEqual(0, validate_result(fixture())["hosted_calls_total"])
         self.assertEqual(3, validate_result(fixture())["local_calls_total"])
