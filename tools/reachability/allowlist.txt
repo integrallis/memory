@@ -42,8 +42,6 @@ com.integrallis.memory.store.vectors.ObjectStoreFloor$Builder#ledgerCommitWait  
 com.integrallis.memory.store.vectors.ObjectStoreFloor#open  library entry point: the one-call form of builder(...).open() that Memory.Builder.persistentIn(DurableStorage) documents for applications; the server and CLI use builder() or the static readers
 com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException#requested  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException#stored  debt-2026-12-02 #448
-com.integrallis.memory.store.vectors.VectorCollectionIndex#clear  debt-2026-12-02 #448
-com.integrallis.memory.store.vectors.VectorCollectionIndex#dimension  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.VectorCollectionIndex#over  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.VectorCollectionIndex#pruneWait  debt-2026-12-02 #448
 
@@ -75,15 +73,10 @@ com.integrallis.memory.api.store.DocumentStore#clear  debt-2026-12-02 #448
 com.integrallis.memory.api.store.TextIndex#clear  debt-2026-12-02 #448
 com.integrallis.memory.api.store.TextIndex#search  debt-2026-12-02 #448
 com.integrallis.memory.api.store.TextIndex#size  debt-2026-12-02 #448
-com.integrallis.memory.api.store.VectorIndex#clear  debt-2026-12-02 #448
-com.integrallis.memory.api.store.VectorIndex#dimension  debt-2026-12-02 #448
 com.integrallis.memory.api.store.VectorIndex#search  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#size  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.Bm25TextIndex#clear  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.Bm25TextIndex#size  debt-2026-12-02 #448
-com.integrallis.memory.store.embedded.BruteForceVectorIndex#clear  debt-2026-12-02 #448
-com.integrallis.memory.store.embedded.BruteForceVectorIndex#dimension  debt-2026-12-02 #448
-com.integrallis.memory.store.embedded.BruteForceVectorIndex#size  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.FileDocumentStore#clear  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.FileDocumentStore#compactionHooks  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.FileDocumentStore#compactions  debt-2026-12-02 #448
@@ -119,10 +112,9 @@ com.integrallis.memory.facade.TaskScope#child  debt-2026-12-02 #448
 com.integrallis.memory.facade.TaskScope#note  debt-2026-12-02 #448
 com.integrallis.memory.facade.TaskScope#status  debt-2026-12-02 #448
 com.integrallis.memory.facade.TaskScope#succeed  debt-2026-12-02 #448
-com.integrallis.memory.facade.coding.CodingContextFormatter#<init>  debt-2026-12-02 #448
-com.integrallis.memory.facade.coding.CodingContextFormatter#format  debt-2026-12-02 #448
+com.integrallis.memory.facade.coding.CodingContextFormatter#<init>  library-only: no-argument convenience constructor supplies the 2000-character default; CLI recall --context-chars reaches the explicit-cap constructor
+com.integrallis.memory.facade.coding.CodingContextFormatter#format  library-only: MemoryRecord convenience wrapper delegates to the same formatContent used by CLI recall in embedded and remote modes
 com.integrallis.memory.facade.coding.CredentialRedactor#mightContainCredential  debt-2026-12-02 #448
-com.integrallis.memory.facade.coding.CredentialRedactor#redact  debt-2026-12-02 #448
 com.integrallis.memory.facade.coding.GitLogSeeder#seed  debt-2026-12-02 #448
 
 # WP8 agent types, type policies, lifecycle, graph

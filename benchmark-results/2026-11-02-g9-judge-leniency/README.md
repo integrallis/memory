@@ -1,6 +1,6 @@
 # G9 (#75) — How much of a vendor's LongMemEval table is its judge
 
-Status: complete. Both arms re-judged in full (1,500 verdicts each); the gpt-5 arm was stopped by a 2-hour session limit at 1,289 and resumed from its output files (`--resume`), one verdict per answer. Every number here is
+Status: LongMemEval re-judging complete; #75 remains open for LoCoMo and its remaining qualification requirements. Both LongMemEval arms re-judged in full (1,500 verdicts each); the gpt-5 arm was stopped by a 2-hour session limit at 1,289 and resumed from its output files (`--resume`), one verdict per answer. Every number here is
 re-derived by `regenerate.sh` from `raw/`.
 
 **Why.** mem0's published LongMemEval numbers (93.4 committed, 94.4 in its README) are judged by one
@@ -9,9 +9,9 @@ quickly" and to "lean toward yes" when in doubt, under gpt-5 (`competitor-refres
 mem0-memory-benchmarks.md`). The benchmark's own protocol (E112) judges per question type under
 `gpt-4o-2024-08-06`. A number under one judge says nothing about a number under the other until the
 same answers have been judged by both. We have 3 × 500 committed answers (E112, three replicates)
-and the vendor's prompt at a pinned commit; the gap between the two verdicts on identical answers is
-the leniency the vendor's table carries, and it is the number every quotation of such a table must
-carry beside it.
+and the vendor's prompt at a pinned commit. The difference measures judge disagreement on these
+Memory-generated answers. It does not establish the effect on the vendor's own answers or provide
+a correction to the vendor's table.
 
 **Question.** On E112's committed hypotheses, what is Δ = (accuracy under the vendor prompt) −
 (accuracy under the benchmark's judge), (a) with the same model `gpt-4o-2024-08-06` (prompt effect
@@ -29,8 +29,8 @@ model may add or subtract; unknown.
   thinking block) is applied as their code does.
 - Reported: per replicate and per type, official accuracy, vendor accuracy, Δ, flips each way; the
   mean Δ over the three replicates with its spread, for each model.
-- Nothing is adopted: our headline stays the benchmark's judge (E112). Δ is recorded in EVIDENCE and
-  quoted beside any self-reported vendor table in #62/#63.
+- Nothing is adopted: our headline stays the benchmark's judge (E112). The original plan proposed
+  quoting Δ beside vendor tables in #62/#63; the audit below limits Δ to these retained answers.
 - Kill criterion: a `vendor_judge_prompts.json` that does not match the clone, or a model id that is
   not a dated snapshot, stops the run.
 
@@ -100,24 +100,27 @@ mean Δ over 3 replicates: +0.47 points (sd 0.95, min -0.60, max +1.20)
 | temporal-reasoning | 64.6 | 65.1 | +0.5 |
 | temporal-reasoning_abs | 50.0 | 33.3 | -16.7 |
 
-**Reading, as measured.** The leniency the vendor's prompt adds depends on the judge model. With
-the benchmark's own model (gpt-4o-2024-08-06) the prompt alone adds **+3.40 points** (sd 0.53) to
-identical answers; with the vendor's model (gpt-5-2025-08-07) it adds **+0.47** (sd 0.95, one
-replicate negative). Where the prompt moves verdicts is the same under both: single-session-
-preference up (+37.7 under gpt-4o, +14.5 under gpt-5: recommendations accepted under the
-personalisation and superset rules) and the abstention subsets of knowledge-update and
-temporal-reasoning down (−5 under gpt-4o, −17 under gpt-5: "lean toward yes" counts a confident
-wrong answer as correct where the per-type abstention template asks whether the model saw that
-there was nothing to find). Everything else moves within two points.
+**Reading, as measured.** With the benchmark's model (`gpt-4o-2024-08-06`), changing
+only the prompt adds **+3.40 points** (replicate sd 0.53) on these retained answers. The
+`gpt-5-2025-08-07` comparison adds **+0.47 points** (sd 0.95, one replicate negative), but changes
+both the model and the prompt relative to the official GPT-4o baseline. It cannot isolate a
+prompt effect. Neither official nor vendor verdicts are human ground truth.
 
-What this settles. The judge is not where the vendor's 93–94 comes from: on our answers its judge
-model with its prompt is within a point of the benchmark's judge overall. Whatever separates the
-vendor's table from E112 is in the retrieval, the reader (gpt-5 answering, with the heuristics
-its reader prompt carries) and the budget (200 memories), none of which this record measures.
-Δ_prompt = +3.40 (gpt-4o-2024-08-06) and +0.47 (gpt-5-2025-08-07) are the numbers quoted beside any
-self-reported LongMemEval table (#62, #63); the type-level flips are the caveat beside the
-preference and abstention slices.
+The largest positive difference is in single-session preference. Some abstention slices move
+in the opposite direction. The temporal-reasoning non-abstention slice also exceeds two points
+under GPT-4o. These observations do not identify why an individual judge changed its answer.
 
-**What it does not say.** Nothing about the vendor's retrieval or reader: these are our answers
-under four judge configurations. The preference slice is 30 questions (eleven answers under
-gpt-4o, four under gpt-5); the abstention subsets are 9 to 18 questions each.
+**Scope.** These are Memory's answers under three judge configurations: official GPT-4o and
+two vendor-prompt configurations. Their differences cannot explain or rule out explanations for
+the vendor's 93–94 figures on different answers. Retrieval, reader, budget and vendor-answer
+judge effects have not been isolated here. Each replicate reuses the same 500 questions; the
+1,500 labels are not independent samples of new questions.
+
+**Retrospective audit (2026-12-30).** The [agreement supplement](../2026-12-30-judge-agreement/README.md)
+verifies all retained row joins and raw verdict parsing, and supplies full 2×2 matrices by
+replicate, six question types and overlapping abstention slice. It computes from raw verdict
+counts; the historical per-type tables above preserve rounded summary values and split
+abstention into separate subtypes, so their slice labels and rounding differ. The GPT-5 summary
+records resolved model counts only for the 211 resumed responses. Requested dated model names
+do not prove the served model for the other 1,289 responses; individual verdict rows do not
+retain that receipt. No LoCoMo re-judging or new model calls were performed by the audit.

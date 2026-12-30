@@ -82,7 +82,7 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-09-06-runtime-composition`: pass/fail composition check, not a scored arm
 - `benchmark-results/2026-09-07-selective-forgetting-sota`: single runs with no replicate manifest or derivation script
 - `benchmark-results/2026-10-31-w0.1-embedder-requal`: retrieval recall/MRR re-qualification; not a reader-scored arm
-- `benchmark-results/2026-11-02-g9-judge-leniency`: judge-leniency deltas over E112's labels, not an arm
+- `benchmark-results/2026-11-02-g9-judge-leniency`: judge deltas on E112 answers; GPT-5 changes model and prompt, not a new reader arm
 - `benchmark-results/2026-11-02-projection-render`: render timings, not an accuracy arm
 - `benchmark-results/2026-11-02-w1.10-mem0-oss`: stopped incomplete; the record reports no accuracy
 - `benchmark-results/2026-11-02-w1.11-beam`: not run; no raw results committed
@@ -127,7 +127,7 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-18-authority-poisoning`: authority admission and actual-recall conformance on the published poisoning fixture; not reader accuracy or a performance claim
 - `benchmark-results/2026-12-18-capped-reader-budget`: fixed capped-index token-budget qualification with an independent tokenizer oracle; no reader-accuracy or latency claim
 - `benchmark-results/2026-12-19-projection-poisoning`: projection FILE_EDIT admission, version history, refused-file preservation and actual-recall conformance on the published poisoning fixture; not reader accuracy or performance
-- `benchmark-results/2026-12-19-shell-startup`: unmeasured shell startup protocol: busy-host preflights collected no observations; the two-second acceptance remains open
+- `benchmark-results/2026-12-19-shell-startup`: warm-JVM shell readiness passes on the recorded dev desktop; all observations and the corrected eager-model failure are retained; no native cold-start claim
 - `benchmark-results/2026-12-22-validator-citations`: literal positional citation validation on pinned published source changes and unavailable-source controls; not a reader-scored arm or semantic-truth claim
 - `benchmark-results/2026-12-23-live-floor`: durable-floor conformance on SeaweedFS and live R2, with restore observations and verified cleanup; not reader accuracy or a performance comparison
 - `benchmark-results/2026-12-24-principal-poisoning`: credential-bound retrieval conformance on the pinned poisoning fixture, with actual hits, complete restore inventories and grant journals; not reader accuracy or evaluator-overhead evidence
@@ -144,6 +144,7 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-30-dream-stage-applicability`: per-stage native-dialogue proposal counts and citation conformance; no accepted generation or reader-quality qualification
 - `benchmark-results/2026-12-30-exact-index-budget`: exact configured index token budgets with independent tokenizer and navigation checks; no retrieval-quality or performance claim
 - `benchmark-results/2026-12-30-index-selector-parity`: published native evidence-turn availability under exact index budgets; neither static selector passes the frozen parity gate, no reader accuracy or latency claim
+- `benchmark-results/2026-12-30-judge-agreement`: retrospective complete paired-verdict agreement on E112 answers; GPT-5 changes model and prompt, no vendor-score correction or LoCoMo qualification
 - `benchmark-results/2026-12-30-mixed-retrieval`: mixed-paragraph retrieval oracle improves two sources under the frozen gate; real router recovery remains unmeasured, with no reader-quality or performance claim
 - `benchmark-results/2026-12-30-occupancy-reader`: incomplete native reader attempt; partial progress retained, no accuracy or quota-effectiveness qualification
 - `benchmark-results/2026-12-30-recipe-rebuild`: full equal-dimension embedding-recipe rebuild, real-model parity and descriptive component cost on one native scope; no retrieval-quality or deployment latency claim

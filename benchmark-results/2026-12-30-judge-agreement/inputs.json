@@ -1,0 +1,13 @@
+{
+  "benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r1-cpx62/results_LongMemEval-S_20261101_104913.json": "402ad2dd0c5555b0792ec95f8985458b4de699c3590366cb1d18924dc67d332f",
+  "benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r2-cpx62/results_LongMemEval-S_20261101_140852.json": "ee38d3b501580ca3f795158fb06e72ce068210beaf0238acf5506de7da5ecc8a",
+  "benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r3-cpx62/results_LongMemEval-S_20261101_173336.json": "3949573f2b901e0ec6d6422941b1e912855d606540b90bccd2d6c51ed7b6c3bd",
+  "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-4o-2024-08-06_judged_lme-s-judged-r1.jsonl": "49dd6c16d645adcc2a77487c2371a4f8063dfa270a1c78fdf8f3ed40340d1584",
+  "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-4o-2024-08-06_judged_lme-s-judged-r2.jsonl": "f8d33b0b8704dc895e739db0d8ddfea0d52bc59241f3239509e13b991683a9b5",
+  "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-4o-2024-08-06_judged_lme-s-judged-r3.jsonl": "c285eef2e716942950fb9005236ca427ddcbd87ae6a236fb0ad2cb1043b61830",
+  "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-5-2025-08-07_judged_lme-s-judged-r1.jsonl": "f3273aa2da2f2a43c19bd8930f3ef565fb03ad0a5dc5fe0b9a05683290ae2643",
+  "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-5-2025-08-07_judged_lme-s-judged-r2.jsonl": "6bf2db0dda9f4468d9f36e012e52e512929298268267dc8786ec98043178f31b",
+  "benchmark-results/2026-11-02-g9-judge-leniency/raw/rejudged_gpt-5-2025-08-07_judged_lme-s-judged-r3.jsonl": "ee4bc61719d70c9e0db1a7a095e19df539308a20080a51469c67a4bb1b9e05dc",
+  "memory-bench/harness/vendor_judge.py": "c132ac63038642d0d6c966d2ee45b4e35ba496cba2f644b9fe471cde02bbd565",
+  "memory-bench/harness/vendor_judge_prompts.json": "d5f0da8296fef9b9ed93f864d2b9100705426e8b14821d7fe1bac1b355fd600e"
+}

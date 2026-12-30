@@ -147,6 +147,42 @@ class PersistentIndexTest {
     return "note " + i + " about topic" + (i % 37) + " and item" + i;
   }
 
+  @Test
+  void deferredNewIndexStillPurgesItsBytesAfterTheFirstWrite() throws IOException {
+    var embedder = new Counting("test:deferred:1");
+    var opens = new AtomicInteger();
+    var scope = com.integrallis.memory.api.model.MemoryScope.of("default", "jordan");
+    try (var backend = backend(source(embedder, opens), sink(new ByteArrayOutputStream()))) {
+      var memory = backend.openForServing();
+      assertThat(opens).hasValue(0);
+      assertThat(store().resolve(EmbeddedBackend.VECTORS_DIR)).doesNotExist();
+      var record = backend.remember(remember("Copperbirch74 private erasure marker")).record();
+      assertThat(opens).hasValue(1);
+      assertThat(memory.engine().get(scope, record.id())).isPresent();
+      memory.erase(
+          com.integrallis.memory.api.security.Principal.user("jordan", "default"),
+          scope,
+          "deferred-index-erasure");
+      memory.purgePending();
+      assertThat(
+              memory.erasureStatus("default", "deferred-index-erasure").orElseThrow().purgeStatus())
+          .isEqualTo(com.integrallis.memory.api.erasure.PurgeStatus.PURGED);
+    }
+    if (Files.exists(store().resolve(EmbeddedBackend.VECTORS_DIR))) {
+      try (var files = Files.walk(store().resolve(EmbeddedBackend.VECTORS_DIR))) {
+        for (var file : files.filter(Files::isRegularFile).toList())
+          assertThat(new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1))
+              .doesNotContain("Copperbirch74");
+      }
+    }
+    var reopened = new Counting("test:deferred:1");
+    try (var backend =
+        backend(source(reopened, new AtomicInteger()), sink(new ByteArrayOutputStream()))) {
+      assertThat(backend.openForServing().engine().records(scope)).isEmpty();
+      assertThat(reopened.embeds).hasValue(0);
+    }
+  }
+
   /** Seeds {@code n} memories through one backend, so one store open serves every write. */
   private List<String> seed(int n, Counting embedder) {
     var ids = new ArrayList<String>(n);

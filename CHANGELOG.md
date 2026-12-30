@@ -4,9 +4,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Optional Spring AI Session compaction uses a lazy local ModelJars runtime, respects an
+  application's summarizer override, and retains model/route metadata on its compaction boundary.
+  An explicit model is required pending dialogue-quality qualification (#447); no hosted fallback.
+
+- Preserve input positions in local batch fact extraction, validate model response cardinality before
+  attributing facts, and count failed model attempts consistently (#32, #394).
 - Author-scoped erasure covers engine-extracted staged candidates with exact session sources
   (#460). Restored unproven staging cannot be exposed or certified purged; unrelated candidates
   and original decisions remain. Manual or moved staging still refuses before mutation.
+
+- `recall --context-chars N` exposes labelled, bounded context in embedded and remote CLI modes
+  (#448, #74). Framing counts toward the cap, and full text is redacted before truncation so a
+  cut credential cannot evade a complete-pattern match. This is not a token-budget or injection-safety claim.
+- Git-history seeding drains subprocess output while Git runs, accepts linked worktrees, and
+  preserves pipes in commit subjects. Imports are bounded, credential-redacted and admitted under
+  an explicit caller; returned decisions distinguish stored records, duplicates and refusals (#74).
 
 - Optional context-budget slices allocate already-recalled records by query intent (#522). A
   versioned local data file defines type mappings, reservations, disabled slices and overflow order.
@@ -17,6 +30,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - Add opt-in tiered context on REST and MCP: full text, source-bound stored summaries and pointers,
   with bounded caller/scope-bound expansion windows. Expansion rechecks readability and the issued
   content version. Configuration exposes every switch; ordinary recall packing is unchanged (#521).
+- Starting a shell over a new empty store no longer opens an embedding model merely to create its
+  vector index (#402). The first vector operation creates it; existing collections retain their
+  startup identity, restore and purge checks.
 
 - Restored opaque task statuses from before a selected erasure cannot expose their reason text
   or retain a `PURGED` certificate (#460). Status reads and restore/purge checks refuse the

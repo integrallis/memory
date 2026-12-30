@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "~/Code/java-ai/projects/memory-402-startup-qualification/benchmark-results/2026-12-19-shell-startup/measure.py", line 98, in <module>
+    subprocess.run([str(java_home / "bin/java"), *JVM_ARGS, "-cp", str(classes) + os.pathsep + str(lib / "*"),
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                    "com.integrallis.memory.cli.ShellStartupProbe", str(workspace / f"fork-{fork}"),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                    str(fork), metadata["source"]], stdout=output, stderr=err, check=True)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.8/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['~/.sdkman/candidates/java/25.0.3-tem/bin/java', '-Xms256m', '-Xmx512m', '--enable-native-access=ALL-UNNAMED', '--add-modules=jdk.incubator.vector', '-cp', '/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/memory-shell-startup-hcd2_abv/classes:~/Code/java-ai/projects/memory-402-startup-qualification/memory-cli/build/install/memory/lib/*', 'com.integrallis.memory.cli.ShellStartupProbe', '/var/folders/xp/36j_rw6x2yl53x7gpdgrzpdw0000gn/T/memory-shell-startup-hcd2_abv/fork-1', '1', '91880be8a7d229c9f876f00e5d801fd5d80b15c3']' returned non-zero exit status 1.

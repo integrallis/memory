@@ -915,8 +915,9 @@ final class EmbeddedBackend implements Backend {
   /**
    * Opens the store for {@code memory shell} (#402), which runs any command on this one backend:
    * persisted (the store directory is created if missing), holding the store lock until {@link
-   * #close()}, with the vector index open and the segment indexed. A single-shot command opens only
-   * what it needs; a session cannot know its later commands, so it opens all of it once.
+   * #close()}, with the segment indexed. A new empty store defers creation of its vector index
+   * until an actual vector operation needs the dimension, so reaching the prompt loads no model.
+   * Existing indexes are checked and missing vectors repaired before the session serves commands.
    */
   void openForSession() {
     open(true, true);
@@ -1065,7 +1066,11 @@ final class EmbeddedBackend implements Backend {
           : new UnopenedVectorIndex(OptionalInt.empty());
     }
     if (index || (write && VectorCollectionIndex.holdsCollection(root))) {
-      return persistedIndex(root);
+      // Only a demonstrably absent collection can be deferred. An existing or damaged directory
+      // must keep its recipe verification and erasure/restore behavior before serving anything.
+      return index && Files.notExists(root)
+          ? new DeferredVectorIndex(() -> persistedIndex(root))
+          : persistedIndex(root);
     }
     var recorded = VectorCollectionIndex.recordedRecipe(root);
     return new UnopenedVectorIndex(
@@ -1125,7 +1130,8 @@ final class EmbeddedBackend implements Backend {
         engine.records(segment()).stream()
             .filter(record -> !vectors.contains(record.scope(), record.id()))
             .count();
-    if (missing > 0 && vectors instanceof VectorCollectionIndex) {
+    if (missing > 0
+        && (vectors instanceof VectorCollectionIndex || vectors instanceof DeferredVectorIndex)) {
       env.err()
           .println(
               "memory: embedding "

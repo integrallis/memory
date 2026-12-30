@@ -25,7 +25,7 @@ import java.util.Objects;
  * <p>The format follows the pattern described in the catch-up plan: a fixed label that tells the
  * model the block is stored data (not instructions), then a bullet list of memory contents, each
  * redacted and truncated so the total length stays within a budget. If the budget is exceeded,
- * oldest memories are dropped first.
+ * later memories are dropped first.
  *
  * <p>This is deliberately a text formatter, not a structured type: the output is handed directly to
  * a model or tool as an opaque string.
@@ -57,8 +57,9 @@ public final class CodingContextFormatter {
    */
   public CodingContextFormatter(String label, int cap) {
     this.label = Objects.requireNonNull(label, "label");
-    if (cap < OVERHEAD) {
-      throw new IllegalArgumentException("cap must be at least " + OVERHEAD + ": " + cap);
+    if (label.isBlank()) throw new IllegalArgumentException("label must not be blank");
+    if (cap < label.length() + OVERHEAD) {
+      throw new IllegalArgumentException("cap must include the complete data label and framing");
     }
     this.cap = cap;
   }
@@ -66,34 +67,47 @@ public final class CodingContextFormatter {
   /**
    * Formats memories into a labelled context block.
    *
-   * <p>Each memory's content is redacted, then truncated to fit the cap. Memories are ordered
-   * newest-first and older ones are dropped when the cap is reached.
+   * <p>Each memory's content is redacted, then truncated to fit the cap. Input order is preserved;
+   * later memories are dropped when the cap is reached.
    *
    * @param memories the memories to format; newest first
    * @return the formatted block, or an empty string when there are no memories
    */
   public String format(List<MemoryRecord> memories) {
-    if (memories == null || memories.isEmpty()) {
-      return "";
-    }
-    var budget = cap - OVERHEAD;
-    var sb = new StringBuilder(cap);
+    return formatContent(
+        memories == null ? List.of() : memories.stream().map(MemoryRecord::content).toList());
+  }
+
+  /**
+   * Formats already-authorized text from a client without rebuilding library records. Input order
+   * is preserved, the whole text is redacted before truncation, and the cap includes the complete
+   * label, bullets and separators. This label is not a prompt-injection defense.
+   *
+   * @param contents readable memory content in the caller's chosen order
+   * @return the capped block, or an empty string when no item fits
+   */
+  public String formatContent(Iterable<String> contents) {
+    Objects.requireNonNull(contents, "contents");
+    var sb = new StringBuilder();
     sb.append(label).append(":\n");
-    for (var memory : memories) {
-      var item = "- " + CredentialRedactor.redact(truncate(memory.content(), 200)) + "\n";
-      if (item.length() > budget) {
-        break;
-      }
+    var headerLength = sb.length();
+    for (var content : contents) {
+      var item =
+          "- "
+              + truncate(CredentialRedactor.redact(Objects.requireNonNull(content, "content")), 200)
+              + "\n";
+      if (item.length() > cap - sb.length()) break;
       sb.append(item);
-      budget -= item.length();
     }
-    return sb.toString().trim();
+    return sb.length() == headerLength ? "" : sb.toString().stripTrailing();
   }
 
   private static String truncate(String text, int maxLen) {
     if (text.length() <= maxLen) {
       return text;
     }
-    return text.substring(0, maxLen - 3) + "...";
+    var end = maxLen - 3;
+    if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
+    return text.substring(0, end) + "...";
   }
 }
