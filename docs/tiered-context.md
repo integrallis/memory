@@ -80,6 +80,14 @@ When current-version coupling is enabled, the facade recomputes its marks from r
 records. If a correction is reduced to a pointer or summary, the historical record still says its
 full correction was not included. All such notices participate in the initial budget.
 
+The PII policy also inspects the stored summary text and its displayed producer labels. Rejection
+refuses the write before embedding; annotation raises the entire source record's sensitivity.
+Redaction removes all summary fields when PII is found in the source or derivative, rather than
+silently claiming an edited derivative still matches an edited source. Existing secret redaction
+also applies to these metadata values. Producer provenance remains an assertion, not verification.
+
 The shipping switches have functional REST, MCP, isolation, stale-summary, expiry and budget
 coverage. Published-data qualification is separate; this mechanism does not establish that a
 summary is faithful, that pointers help an agent choose expansions, or that reader answers improve.
+
+The [native-session qualification](../benchmark-results/2026-12-30-tiered-context/README.md) reports all six arms on LongMemEval and LoCoMo. Actual-token overruns and additional expansion costs are substantial; the default character estimate is not a hard model-token ceiling.

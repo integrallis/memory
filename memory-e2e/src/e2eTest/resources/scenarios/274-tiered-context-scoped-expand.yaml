@@ -343,6 +343,141 @@ steps:
       windowId: ${window}
   expect:
     status: 404
+- remember:
+    userId: tier-pii
+    authority: HUMAN
+    text: 'Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide.
+      Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public
+      museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. Public museum
+      guide. Public museum guide. Public museum guide. Public museum guide. Public museum guide. '
+    metadata:
+      contextSummary.text: Contact person@example.com
+      contextSummary.sourceHash: 8fc4badd9fb4484f1eb14fdea78abd629aa2fd2af166265f9d1268c202dcbcfb
+      contextSummary.model: synthetic-fixture
+      contextSummary.promptVersion: v1
+  expect:
+    status: 201
+    fields:
+      data.metadata.pii: EMAIL
+      data.metadata.piiSensitivity: INTERNAL->CONFIDENTIAL (EMAIL)
+  save:
+    piiId: data.id
+- request:
+    method: POST
+    path: /api/v1/memories/context/tiered
+    body:
+      userId: tier-pii
+      query: Public museum guide
+  expect:
+    status: 200
+    contains:
+    - derived summary
+    - person@example.com
+- request:
+    method: POST
+    path: /api/v1/memories/context/tiered
+    body:
+      userId: tier-pii
+      agentId: museum-assistant
+      query: Public museum guide
+  expect:
+    status: 200
+    count:
+      data.context.entries: 0
+    excludes:
+    - person@example.com
+    - ${piiId}
+    - CONFIDENTIAL
 - restart:
     env:
       MEMORY_CONTEXT_TIERS: 'false'

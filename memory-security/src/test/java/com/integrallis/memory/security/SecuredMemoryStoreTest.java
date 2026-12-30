@@ -355,6 +355,94 @@ class SecuredMemoryStoreTest {
     assertThat(engine.get(JORDAN, "p1")).isEmpty();
   }
 
+  @Test
+  void summaryTextAndProducerLabelsAreSubjectToPiiRejection() {
+    var rejecting =
+        new SecuredMemoryStore(
+            engine, new PolicyAccessEvaluator(), new RegexPiiProtector(), PiiHandling.REJECT);
+    for (var field :
+        java.util.List.of(
+            "contextSummary.text", "contextSummary.model", "contextSummary.promptVersion")) {
+      var record = summaryWithEmail(field);
+      assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
+          .isThrownBy(
+              () ->
+                  rejecting.admit(
+                      JORDAN_SELF,
+                      record,
+                      text -> {
+                        throw new AssertionError("must reject before embedding");
+                      },
+                      AdmissionSettings.defaults(),
+                      MemoryGovernor.none(),
+                      T1));
+      assertThat(engine.get(JORDAN, record.id())).isEmpty();
+    }
+  }
+
+  @Test
+  void summaryPiiRaisesTheWholeRecordBeforeAReaderCanSeeIt() {
+    for (var field :
+        java.util.List.of(
+            "contextSummary.text", "contextSummary.model", "contextSummary.promptVersion")) {
+      var record = summaryWithEmail(field);
+      store.admit(
+          JORDAN_SELF,
+          record,
+          text -> new float[] {1, 0, 0},
+          AdmissionSettings.defaults(),
+          MemoryGovernor.none(),
+          T1);
+      var written = engine.get(JORDAN, record.id()).orElseThrow();
+      assertThat(written.access().sensitivity()).isEqualTo(Sensitivity.CONFIDENTIAL);
+      assertThat(written.metadata().get("pii")).contains("EMAIL");
+      assertThat(store.get(ACME_ASSISTANT, JORDAN, record.id())).isEmpty();
+    }
+  }
+
+  @Test
+  void redactionDiscardsTheEntireSummaryWithoutRebindingAnAlteredSource() {
+    var redacting =
+        new SecuredMemoryStore(
+            engine, new PolicyAccessEvaluator(), new RegexPiiProtector(), PiiHandling.REDACT);
+    for (var field :
+        java.util.List.of(
+            "contextSummary.text",
+            "contextSummary.model",
+            "contextSummary.promptVersion",
+            "source")) {
+      var record = summaryWithEmail(field);
+      redacting.admit(
+          JORDAN_SELF,
+          record,
+          text -> new float[] {1, 0, 0},
+          AdmissionSettings.defaults(),
+          MemoryGovernor.none(),
+          T1);
+      var written = engine.get(JORDAN, record.id()).orElseThrow();
+      assertThat(written.content()).doesNotContain("person@example.com");
+      assertThat(written.metadata())
+          .doesNotContainKeys(
+              com.integrallis.memory.api.packing.StoredContextSummary.KEYS.toArray(String[]::new));
+      assertThat(written.access().sensitivity()).isEqualTo(Sensitivity.CONFIDENTIAL);
+    }
+  }
+
+  private MemoryRecord summaryWithEmail(String field) {
+    String source =
+        field.equals("source") ? "Contact person@example.com" : "Public guide for " + field;
+    var summary =
+        new com.integrallis.memory.api.packing.StoredContextSummary(
+            "Short guide",
+            com.integrallis.memory.api.packing.StoredContextSummary.sourceHash(source),
+            "fixture",
+            "v1");
+    var metadata = new java.util.HashMap<>(summary.metadata());
+    if (!field.equals("source")) metadata.put(field, "person@example.com");
+    metadata.put("authority", "HUMAN");
+    return MemoryRecord.create(field, JORDAN, MemoryType.SEMANTIC, source, metadata, T0);
+  }
+
   // --- write authority (#22) -------------------------------------------------
 
   @Test
