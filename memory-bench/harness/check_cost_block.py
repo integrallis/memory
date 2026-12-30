@@ -254,9 +254,10 @@ def check_longmemeval():
     assert cost["ingest_turns"] == LME_TURNS, cost
     assert cost["store_rejections"] == 1 == server.rejected, cost
     assert cost["search_ms"]["n"] == 3 == server.searches, cost
-    assert cost["hosted_calls_by_role"] == {"reader": 3, "judge": 3}, cost
-    assert cost["tokens_by_role"]["reader"] == {"calls": 3, "prompt_tokens": 3 * PROMPT_TOKENS,
-                                                "completion_tokens": 3 * COMPLETION_TOKENS}, cost
+    assert cost["hosted_calls_by_role"] == {"reader": 4, "judge": 4}, cost
+    assert cost["preflight_calls_by_role"] == {"reader": 1, "judge": 1}, cost
+    assert cost["tokens_by_role"]["reader"] == {"calls": 4, "prompt_tokens": 4 * PROMPT_TOKENS,
+                                                "completion_tokens": 4 * COMPLETION_TOKENS}, cost
     assert cost["reader_tokens_in_mean"] == PROMPT_TOKENS, cost
     assert cost["server_hosted_calls"] == SERVER_COUNTERS, cost
     ingest = result["ingest"]
@@ -287,9 +288,10 @@ def check_longmemeval():
     assert len(result["rows"]) == 3, len(result["rows"])
     assert cost["ingest_turns"] == LME_TURNS, f"resumed ingest must count both halves: {cost}"
     assert cost["store_rejections"] == 1, cost
-    assert cost["hosted_calls_by_role"] == {"reader": 3, "judge": 3}, f"resumed calls must count both halves: {cost}"
-    assert sum(cost["hosted_calls"].values()) == 6, cost
-    assert cost["tokens_by_role"]["judge"]["prompt_tokens"] == 3 * PROMPT_TOKENS, cost
+    assert cost["hosted_calls_by_role"] == {"reader": 5, "judge": 5}, f"resumed calls must count both halves: {cost}"
+    assert cost["preflight_calls_by_role"] == {"reader": 2, "judge": 2}, cost
+    assert sum(cost["hosted_calls"].values()) == 10, cost
+    assert cost["tokens_by_role"]["judge"]["prompt_tokens"] == 5 * PROMPT_TOKENS, cost
     assert cost["search_ms"]["n"] == 3, f"one search per kept question across both halves: {cost}"
     # a floor arm never touches the server: its server fields are excused by name, the rest filled
     server = FakeServer()
@@ -301,7 +303,7 @@ def check_longmemeval():
     assert server.stores == 0 and server.searches == 0
     assert cost["unfilled"] == [] and set(cost["excused"]) == set(instruments.SERVER_COST_FIELDS), cost
     assert all(isinstance(r, str) and r for r in cost["excused"].values()), f"every excused field carries its reason: {cost}"
-    assert cost["hosted_calls_by_role"] == {"reader": 3, "judge": 3} and cost["reader_tokens_in_mean"] == PROMPT_TOKENS, cost
+    assert cost["hosted_calls_by_role"] == {"reader": 4, "judge": 4} and cost["reader_tokens_in_mean"] == PROMPT_TOKENS, cost
     print("  LongMemEval: whole, resumed and floor runs fill every cost field they can")
 
 
@@ -337,7 +339,8 @@ def check_locomo():
     assert cost["store_rejections"] == 1 == server.rejected, \
         f"LoCoMo rows carry no store_failures; the rejection must still be counted: {cost}"
     assert cost["search_ms"]["n"] == 4 == server.searches, cost
-    assert cost["hosted_calls_by_role"] == {"reader": 4, "judge": 4}, cost
+    assert cost["hosted_calls_by_role"] == {"reader": 5, "judge": 5}, cost
+    assert cost["preflight_calls_by_role"] == {"reader": 1, "judge": 1}, cost
     assert cost["server_hosted_calls"] == SERVER_COUNTERS, cost
     print("  LoCoMo: every cost field filled")
 

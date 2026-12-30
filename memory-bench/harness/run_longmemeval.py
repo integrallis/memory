@@ -193,6 +193,7 @@ def probe(client_openai, model, label):
     if not model_ids.served_as_asked(model, served):
         raise SystemExit(f"FATAL: {label} {model} was served as {served!r}; refusing to measure under a different snapshot")
     print(f"[probe] {label} {model} served under that name", flush=True)
+    return response
 
 
 def store_turn(client, text, user_id, session_id, occurred_at):
@@ -478,6 +479,10 @@ def main():
                          "skipped, the jsonl outputs appended; the run tag must be the checkpoint's. A run stopped by a "
                          "time limit is resumed, never re-judged, so the record keeps one verdict per question")
     args = ap.parse_args()
+    if args.resume:
+        checkpoint = json.load(open(args.resume, encoding="utf-8"))
+        if (checkpoint.get("cost") or {}).get("execution_version") != 3:
+            raise SystemExit("--resume: legacy checkpoint lacks complete preflight execution accounting")
     model_ids.resolve_args(args, model="--model", judge_model="--judge-model")
     judge_protocol = model_ids.protocol_pin(args.judge_model, PROTOCOL["judge"]["model"], "the judge")
 
@@ -520,8 +525,8 @@ def main():
                                       max_answer_tokens=gen_length)
     judge = Judge(args.judge_model)
     sufficiency = SufficiencyJudge(args.judge_model) if args.judge_mode in ("sufficiency", "both") else None
-    probe(client.openai, args.model, "reader")
-    probe(judge.client, args.judge_model, "judge")
+    instruments.record_probe(client, probe(client.openai, args.model, "reader"))
+    instruments.record_probe(judge, probe(judge.client, args.judge_model, "judge"))
 
     server_config = {}
     if not args.floor and not args.retrieval_from:

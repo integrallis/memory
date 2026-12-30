@@ -225,11 +225,11 @@ def unfilled_cost_fields(cost, excused=()):
         value = (cost or {}).get(key)
         if key == "search_ms":
             value = (value or {}).get("p50") if isinstance(value, dict) else None
-        empty_measured_calls = (cost or {}).get("execution_version") == 2 and key in (
+        empty_measured_calls = (cost or {}).get("execution_version") in (2, 3) and key in (
             "hosted_calls", "hosted_calls_by_role")
         if value is None or (value == {} and not empty_measured_calls):
             missing.append(key)
-    if (cost or {}).get("execution_version") == 2 and "server_hosted_calls" not in excused:
+    if (cost or {}).get("execution_version") in (2, 3) and "server_hosted_calls" not in excused:
         if (any(value is None for value in cost.get("server_calls", {}).values())
                 or cost.get("server_execution_unknown")):
             missing.append("server_calls")
@@ -275,15 +275,26 @@ def server_execution_calls(config):
     return out
 
 
-def execution_calls(roles, response_models, providers, prior=None):
+def record_probe(owner, response):
+    """Count preflight responses exactly once, including their reported token usage."""
+    owner.usage.add(response)
+    owner.response_models[getattr(response, "model", None) or "(unreported)"] += 1
+    owner.preflight_calls = getattr(owner, "preflight_calls", 0) + 1
+
+
+def execution_calls(roles, response_models, providers, prior=None, preflight=None):
     """Classify by the configured endpoint, never by a response model's display name."""
     if set(providers) != set(roles) or set(response_models) != set(roles):
         raise ValueError("every measured role needs its execution provider")
     if any(provider not in ("local", "openai") for provider in providers.values()):
         raise ValueError("unknown execution provider")
-    if prior and prior.get("execution_version") != 2:
+    if prior and prior.get("execution_version") != 3:
         raise ValueError("cannot resume legacy cost accounting without execution provenance")
-    out = {"execution_version": 2, "providers_by_role": dict(providers)}
+    out = {"execution_version": 3, "providers_by_role": dict(providers)}
+    preflight = preflight or {}
+    out["preflight_calls_by_role"] = {
+        role: preflight.get(role, 0) + ((prior or {}).get("preflight_calls_by_role", {}).get(role, 0))
+        for role in roles}
     for location in ("hosted", "local"):
         counts = collections.Counter()
         by_role = {}
@@ -306,7 +317,7 @@ def execution_calls(roles, response_models, providers, prior=None):
 
 
 def cost_block(roles, response_models, search_ms, rows, ingest=None, store_rejections=None, server_after=None,
-               prior=None, excused=None, providers=None):
+               prior=None, excused=None, providers=None, preflight=None):
     """The cost and latency columns that stand beside every accuracy row (W1.8, #79), one shape for
     every runner: hosted calls by resolved model id and by role, tokens by role, the reader's mean
     prompt tokens per question (the budget), search latency p50/p95 over the run's queries, ingest
@@ -351,7 +362,7 @@ def cost_block(roles, response_models, search_ms, rows, ingest=None, store_rejec
         "server_hosted_calls": server_calls,
     }
     if providers is not None:
-        block.update(execution_calls(roles, response_models, providers, prior))
+        block.update(execution_calls(roles, response_models, providers, prior, preflight))
         block.update(server_execution_calls(server_after))
     block["excused"] = excused
     block["unfilled"] = unfilled_cost_fields(block, excused)
@@ -373,7 +384,9 @@ def judged_cost(results, client, judge, sufficiency, ingest, prior=None, excused
     rows = results["rows"]
     return cost_block(roles, models, [r["search_ms"] for r in rows if r.get("search_ms") is not None], rows,
                       ingest=ingest.as_dict(), server_after=results.get("server_config_after"),
-                      prior=prior, excused=excused, providers=providers)
+                      prior=prior, excused=excused, providers=providers,
+                      preflight={"reader": getattr(client, "preflight_calls", 0),
+                                 "judge": getattr(judge, "preflight_calls", 0)})
 
 
 def runner_excused(no_server, no_reader, no_server_reason="the arm never uses the memory server (a floor arm, "
