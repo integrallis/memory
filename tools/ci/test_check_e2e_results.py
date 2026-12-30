@@ -64,6 +64,11 @@ class ScenarioResultsTest(unittest.TestCase):
         self.assertIn("Product scenarios: 3 total, 2 executed, 1 skipped", result.stdout)
         self.assertIn("Harness tests: 4 total", result.stdout)
 
+    def test_nonstandard_junit_filename_cannot_hide_a_failure(self):
+        self.report(SCENARIO_SUITE)
+        self.report("HarnessTest", ("failure",), filename="custom-report.xml")
+        self.assertEqual(1, self.check().returncode)
+
     def test_report_filename_cannot_impersonate_the_product_suite(self):
         self.report("HarnessTest", filename=f"TEST-{SCENARIO_SUITE}.xml")
         self.assertEqual(1, self.check().returncode)

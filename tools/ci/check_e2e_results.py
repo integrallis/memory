@@ -48,7 +48,7 @@ def read_report(path):
 def check_reports(directory):
     scenarios, harness = Counts(), Counts()
     found_scenarios = False
-    for path in sorted(directory.glob("TEST-*.xml")):
+    for path in sorted(directory.glob("*.xml")):
         name, counts = read_report(path)
         if name == SCENARIO_SUITE:
             if found_scenarios:
