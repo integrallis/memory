@@ -9754,6 +9754,32 @@ public final class MemoryStore implements AutoCloseable {
       Instant now,
       boolean touch,
       RecallAccess access) {
+    return recall(scope, queryText, queryEmbedding, k, filter, now, touch, access, true);
+  }
+
+  /** Ranked single-segment stage, before a coordinated cross-segment graph expansion. */
+  public List<MemoryRecord> recallRanked(
+      MemoryScope scope,
+      String queryText,
+      float[] queryEmbedding,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch,
+      RecallAccess access) {
+    return recall(scope, queryText, queryEmbedding, k, filter, now, touch, access, false);
+  }
+
+  private List<MemoryRecord> recall(
+      MemoryScope scope,
+      String queryText,
+      float[] queryEmbedding,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch,
+      RecallAccess access,
+      boolean expand) {
     Objects.requireNonNull(access, "access");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(queryText, "queryText");
@@ -10051,13 +10077,14 @@ public final class MemoryStore implements AutoCloseable {
     // claim not yet stale then, or not yet superseded, is an edge in a recall as of then.
     var result =
         expandAlongClaims(
-            scope,
+            List.of(scope),
             queryText,
             ranked,
             k,
             filter.validAt().orElse(now),
-            settings.graphHops(),
-            access);
+            expand ? settings.graphHops() : 0,
+            access,
+            settings.narrateExpansion());
     if (trace != null) {
       traceCandidates(trace, retrieved, result, k, filter, now, access, load);
     }
@@ -10148,12 +10175,14 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * #388: Team-memory recall. Searches across multiple scopes in order, deduplicating by record id.
+   * #388: Team-memory recall. Searches across multiple scopes in order, deduplicating by segment
+   * and record id.
    *
    * <p>The primary scope's results are ranked and returned first; supplementary scopes backfill
    * where the primary returned fewer than {@code k} distinct records. Ranking is scope-local:
    * scores from different segments are not blended, so the order respects each scope's internal
-   * relevance and the primary scope's results always lead.
+   * relevance and the primary scope's results always lead. A single access-filtered graph walk then
+   * follows claims across the selected segments, under one degree and path budget.
    *
    * @param scopes ordered: first is primary, the rest are supplementary
    */
@@ -10165,19 +10194,46 @@ public final class MemoryStore implements AutoCloseable {
       MemoryFilter filter,
       Instant now,
       boolean touch) {
-    Objects.requireNonNull(scopes, "scopes");
-    if (scopes.isEmpty()) {
-      throw new IllegalArgumentException("at least one scope must be provided");
-    }
-    if (scopes.size() == 1) {
-      return recall(scopes.getFirst(), queryText, queryEmbedding, k, filter, now, touch);
-    }
-    var have = new java.util.LinkedHashSet<String>();
+    var selected = new java.util.LinkedHashMap<MemoryScope, RecallAccess>();
+    scopes.forEach(scope -> selected.putIfAbsent(scope.segment(), RecallAccess.ALL));
+    return recall(selected, queryText, queryEmbedding, k, filter, now, touch);
+  }
+
+  /** Primary-first ranked recall and one graph walk over host-authorized segments. */
+  private List<MemoryRecord> recall(
+      java.util.SequencedMap<MemoryScope, RecallAccess> callers,
+      String queryText,
+      float[] queryEmbedding,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch) {
+    var selected = new java.util.LinkedHashMap<String, RecallAccess>();
+    var scopes = new java.util.ArrayList<MemoryScope>();
+    callers.forEach(
+        (scope, access) -> {
+          if (selected.putIfAbsent(scope.segmentKey(), Objects.requireNonNull(access)) == null)
+            scopes.add(scope.segment());
+        });
+    if (scopes.isEmpty() || k < 1)
+      throw new IllegalArgumentException("at least one scope and a positive limit required");
+    var primary = scopes.getFirst();
+    if (scopes.size() == 1)
+      return recall(
+          primary,
+          queryText,
+          queryEmbedding,
+          k,
+          filter,
+          now,
+          touch,
+          selected.get(primary.segmentKey()));
+    if (scopes.stream().anyMatch(scope -> !primary.tenantId().equals(scope.tenantId())))
+      throw new IllegalArgumentException("multi-partition recall must stay within one tenant");
+    var have = new java.util.HashSet<RecalledIdentity>();
     var union = new ArrayList<MemoryRecord>();
     for (var scope : scopes) {
-      if (union.size() >= k) {
-        break;
-      }
+      if (union.size() >= k) break;
       var partial =
           recall(
               scope,
@@ -10186,14 +10242,84 @@ public final class MemoryStore implements AutoCloseable {
               k,
               filter,
               now,
-              touch && scope == scopes.getFirst());
-      for (var record : partial) {
-        if (have.add(record.id()) && union.size() < k) {
-          union.add(record);
-        }
-      }
+              touch && scope.equals(primary),
+              selected.get(scope.segmentKey()),
+              false);
+      for (var record : partial)
+        if (union.size() < k && have.add(recalledIdentity(record))) union.add(record);
     }
-    return List.copyOf(union);
+    return expandClaims(callers, queryText, union, k, filter, now);
+  }
+
+  /**
+   * Expands already-authorized ranked records through one graph of explicitly selected segments.
+   * The caller retains each segment's admission counters from the ranked stage. A narration is
+   * formed only when its new evidence belongs to one segment; otherwise sources stay separate.
+   */
+  public List<MemoryRecord> expandClaims(
+      java.util.SequencedMap<MemoryScope, RecallAccess> callers,
+      String queryText,
+      List<MemoryRecord> ranked,
+      int k,
+      MemoryFilter filter,
+      Instant now) {
+    var selected = new java.util.LinkedHashMap<String, RecallAccess>();
+    var scopes = new ArrayList<MemoryScope>();
+    callers.forEach(
+        (scope, bound) -> {
+          if (selected.putIfAbsent(scope.segmentKey(), Objects.requireNonNull(bound)) != null)
+            throw new IllegalArgumentException("each segment needs exactly one access binding");
+          scopes.add(scope.segment());
+        });
+    if (scopes.isEmpty() || k < 1)
+      throw new IllegalArgumentException("at least one scope and a positive limit required");
+    var tenant = scopes.getFirst().tenantId();
+    if (scopes.stream().anyMatch(scope -> !tenant.equals(scope.tenantId()))
+        || ranked.stream().anyMatch(record -> !selected.containsKey(record.scope().segmentKey())))
+      throw new IllegalArgumentException(
+          "claim expansion must stay within the selected tenant and segments");
+    var access =
+        new RecallAccess() {
+          private RecallAccess forRecord(MemoryRecord record) {
+            return selected.get(record.scope().segmentKey());
+          }
+
+          @Override
+          public boolean readable(MemoryRecord record) {
+            var bound = forRecord(record);
+            return bound != null
+                && bound.readable(record)
+                && (filter.knownAt().isEmpty()
+                    || record.validity().wasKnownAt(filter.knownAt().get()));
+          }
+
+          @Override
+          public boolean admit(MemoryRecord record) {
+            var bound = forRecord(record);
+            return bound != null && bound.admit(record);
+          }
+
+          @Override
+          public void walked(MemoryRecord record) {
+            forRecord(record).walked(record);
+          }
+        };
+    // A cross-segment walk retains source scopes; narration may combine only one segment's claims.
+    return expandAlongClaims(
+        scopes,
+        queryText,
+        ranked,
+        k,
+        filter.validAt().orElse(now),
+        settings.graphHops(),
+        access,
+        settings.narrateExpansion());
+  }
+
+  private record RecalledIdentity(String segment, String id) {}
+
+  private static RecalledIdentity recalledIdentity(MemoryRecord record) {
+    return new RecalledIdentity(record.scope().segmentKey(), record.id());
   }
 
   /**
@@ -10215,13 +10341,14 @@ public final class MemoryStore implements AutoCloseable {
    * require many candidate reads before the existing degree limit is applied.
    */
   private List<MemoryRecord> expandAlongClaims(
-      MemoryScope scope,
+      List<MemoryScope> scopes,
       String queryText,
       List<MemoryRecord> recalled,
       int k,
       Instant believedAt,
       int effectiveGraphHops,
-      RecallAccess access) {
+      RecallAccess access,
+      boolean narrate) {
     if (effectiveGraphHops < 1) {
       return recalled;
     }
@@ -10229,25 +10356,36 @@ public final class MemoryStore implements AutoCloseable {
     // results, so a walk can answer where retrieval returned nothing — which is exactly what
     // happens when the only similar claim has since been superseded.
     // Only claims the caller may read enter the graph (PR #451 re-review): the walk's narration is
-    // a synthetic record in the caller's scope, so a claim it crossed is a claim it serves.
+    // a synthetic record in the evidence's source segment, so every crossed claim is served.
     com.integrallis.memory.core.graph.ClaimGraph.QueryView view;
     synchronized (writeLock) {
-      if (!loadedClaimSegments.contains(scope.segmentKey())) {
-        // Opening a durable store without reindex must still be correct. This decode occurs
-        // once per segment; ordinary startup reindex already builds the lookup.
-        for (var record : segmentRecords(scope)) claimIndex.index(record);
-        loadedClaimSegments.add(scope.segmentKey());
+      for (var scope : scopes) {
+        if (!loadedClaimSegments.contains(scope.segmentKey())) {
+          // Startup reindex normally builds this; opening without it still stays correct.
+          for (var record : segmentRecords(scope)) claimIndex.index(record);
+          loadedClaimSegments.add(scope.segmentKey());
+        }
       }
       view =
-          com.integrallis.memory.core.graph.ClaimGraph.neighbourhood(
-              this,
-              claimIndex,
-              scope,
-              queryText,
-              recalled,
-              believedAt,
-              effectiveGraphHops,
-              access::readable);
+          scopes.size() == 1
+              ? com.integrallis.memory.core.graph.ClaimGraph.neighbourhood(
+                  this,
+                  claimIndex,
+                  scopes.getFirst(),
+                  queryText,
+                  recalled,
+                  believedAt,
+                  effectiveGraphHops,
+                  access::readable)
+              : com.integrallis.memory.core.graph.ClaimGraph.neighbourhood(
+                  this,
+                  claimIndex,
+                  scopes,
+                  queryText,
+                  recalled,
+                  believedAt,
+                  effectiveGraphHops,
+                  access::readable);
     }
     var graph = view.graph();
     if (graph.size() == 0) {
@@ -10255,8 +10393,8 @@ public final class MemoryStore implements AutoCloseable {
     }
     var seeds = new java.util.LinkedHashSet<>(view.seeds());
     // The walk's evidence, deduplicated against what retrieval already returned.
-    var have = new java.util.LinkedHashSet<String>();
-    recalled.forEach(memory -> have.add(memory.id()));
+    var have = new java.util.LinkedHashSet<RecalledIdentity>();
+    recalled.forEach(memory -> have.add(recalledIdentity(memory)));
     var expanded = new ArrayList<>(recalled);
     // Longest chains first, and each chain added whole or not at all. Half a chain is the worst
     // thing to spend context on: the model pays for a hop that leads somewhere it cannot see, and
@@ -10278,7 +10416,10 @@ public final class MemoryStore implements AutoCloseable {
     var budget = (int) Math.min((long) k * depth, Integer.MAX_VALUE);
     var added = 0;
     for (var path : paths) {
-      var fresh = path.evidence().stream().filter(memory -> !have.contains(memory.id())).toList();
+      var fresh =
+          path.evidence().stream()
+              .filter(memory -> !have.contains(recalledIdentity(memory)))
+              .toList();
       if (fresh.isEmpty() || added + fresh.size() > budget) {
         continue; // a chain that does not fit is skipped whole, never truncated
       }
@@ -10296,11 +10437,11 @@ public final class MemoryStore implements AutoCloseable {
         // Served, as itself or inside the narration: no rule left it out (#519).
         fresh.forEach(memory -> trace.served(memory.id()));
       }
-      fresh.forEach(memory -> have.add(memory.id()));
+      fresh.forEach(memory -> have.add(recalledIdentity(memory)));
       expanded.addAll(fresh);
       added += fresh.size();
     }
-    if (!settings.narrateExpansion() || expanded.size() == recalled.size()) {
+    if (!narrate || expanded.size() == recalled.size()) {
       return List.copyOf(expanded);
     }
     // The walk chose what to bring; the trunk rendering decides what it costs. Measured
@@ -10309,6 +10450,12 @@ public final class MemoryStore implements AutoCloseable {
     // separate records, for 33% fewer tokens. The walked claims collapse into one synthetic
     // record; the originally retrieved results are untouched.
     var walked = expanded.subList(recalled.size(), expanded.size());
+    var sourceScope = walked.getFirst().scope().segment();
+    if (walked.stream().anyMatch(record -> !sourceScope.sameSegment(record.scope()))) {
+      // Derivation IDs are segment-local. Combining segments into one synthetic record would
+      // misattribute those citations; keep the individually scoped evidence instead.
+      return List.copyOf(expanded);
+    }
     var narration =
         com.integrallis.memory.core.graph.ClaimTrunk.narrateClaims(
             this, seeds.iterator().next(), walked, believedAt);
@@ -10321,7 +10468,7 @@ public final class MemoryStore implements AutoCloseable {
     rendered.add(
         MemoryRecord.create(
             "walk:" + seeds.iterator().next(),
-            scope,
+            sourceScope,
             walked.getFirst().typeId(),
             narration,
             java.util.Map.of(

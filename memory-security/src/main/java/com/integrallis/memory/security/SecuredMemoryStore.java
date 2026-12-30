@@ -753,7 +753,7 @@ public final class SecuredMemoryStore {
    */
   private List<MemoryRecord> isolate(
       Principal principal, MemoryScope scope, List<MemoryRecord> found, Instant now) {
-    return isolate(principal, scope, found, now, java.util.Map.of());
+    return isolate(principal, scope, found, now, java.util.Map.of(), new java.util.HashMap<>());
   }
 
   /**
@@ -767,7 +767,8 @@ public final class SecuredMemoryStore {
       MemoryScope scope,
       List<MemoryRecord> found,
       Instant now,
-      java.util.Map<String, Integer> narratedThroughGrant) {
+      java.util.Map<String, Integer> narratedThroughGrant,
+      java.util.Map<String, Integer> used) {
     var policy = isolation;
     if (!policy.agentPrivate()
         || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT) {
@@ -793,14 +794,19 @@ public final class SecuredMemoryStore {
         continue;
       }
       var grant = policy.grantFor(principal.id(), owner);
-      if (grant.isPresent() && granted.getOrDefault(owner, 0) < grant.get().cap()) {
+      if (grant.isPresent() && used.getOrDefault(owner, 0) < grant.get().cap()) {
         kept.add(record);
         granted.merge(owner, 1, Integer::sum);
+        used.merge(owner, 1, Integer::sum);
       } else {
         withheld.merge(owner, 1, Integer::sum);
       }
     }
-    narratedThroughGrant.forEach((owner, n) -> granted.merge(owner, n, Integer::sum));
+    narratedThroughGrant.forEach(
+        (owner, n) -> {
+          granted.merge(owner, n, Integer::sum);
+          used.merge(owner, n, Integer::sum);
+        });
     granted.forEach(
         (owner, n) ->
             store.journalRead(
@@ -1456,13 +1462,15 @@ public final class SecuredMemoryStore {
   /**
    * Primary-first backfill over host-authorized partitions in encounter order. The host binds a
    * caller for every named partition; tenant checks run for the whole selection before any read.
-   * Each queried partition uses ordinary secured recall, including candidate filtering, clearance,
-   * validation and agent isolation. Only the primary partition writes access times back.
+   * Each queried partition applies candidate filtering, clearance, validation and agent isolation
+   * before deciding whether supplementary results are needed. A single graph walk then joins
+   * accessible claims across the selection, retaining each source partition. Only the primary
+   * partition writes access times back.
    *
    * <p>Scores are not compared across partitions. Current versions appended to historical results
-   * remain attached without consuming ranked slots. Overflow graph narration remains available for
-   * the REST page to reserve its last slot, as for a single partition. Record identity includes its
-   * segment.
+   * remain attached without consuming ranked slots. Additional graph evidence is narrated only when
+   * it belongs to one source segment; otherwise its individually scoped records follow the ranked
+   * results. Record identity includes its segment.
    */
   public List<MemoryRecord> recall(
       java.util.SequencedMap<MemoryScope, Principal> callers,
@@ -1485,51 +1493,82 @@ public final class SecuredMemoryStore {
         });
     if (selected.size() == 1)
       return recall(selected.get(primary), primary, queryText, query, k, filter, now, touch);
+    var runs = new java.util.LinkedHashMap<String, RecallRun>();
+    var access = new java.util.LinkedHashMap<MemoryScope, MemoryStore.RecallAccess>();
+    // A grant belongs to a reader/owner pair, not a partition. Share the admission and
+    // final-serving budgets across every bound scope, including subsequent graph expansion.
+    var admitted = new java.util.HashMap<String, java.util.Map<String, Integer>>();
+    var served = new java.util.HashMap<String, java.util.Map<String, Integer>>();
+    selected.forEach(
+        (scope, who) -> {
+          if (runs.containsKey(scope.segmentKey()))
+            throw new IllegalArgumentException(
+                "each partition must have exactly one caller binding");
+          var run =
+              beginRecall(
+                  who,
+                  scope,
+                  null,
+                  admitted.computeIfAbsent(who.id(), ignored -> new java.util.HashMap<>()),
+                  served.computeIfAbsent(who.id(), ignored -> new java.util.HashMap<>()));
+          runs.put(scope.segmentKey(), run);
+          access.put(scope, run.access());
+        });
     var ranked = new java.util.ArrayList<MemoryRecord>();
     var appended = new java.util.ArrayList<MemoryRecord>();
     var seen = new java.util.HashSet<RecalledId>();
-    MemoryRecord overflowNarration = null;
     for (var entry : selected.entrySet()) {
       if (ranked.size() >= k) break;
-      var partial =
-          recall(
-              entry.getValue(),
+      var run = runs.get(entry.getKey().segmentKey());
+      var candidates =
+          store.recallRanked(
               entry.getKey(),
               queryText,
               query,
               k,
               filter,
               now,
-              touch && entry.getKey().equals(primary));
+              touch && entry.getKey().equals(primary),
+              run.access());
+      var partial = finishRecall(run, candidates, filter, now, now, true);
       for (var record : partial) {
         if (store.appendCurrentVersion()
-            && com.integrallis.memory.core.packing.ContextAssembler.appendedCurrentVersion(
-                record)) {
+            && com.integrallis.memory.core.packing.ContextAssembler.appendedCurrentVersion(record))
           appended.add(record);
-        } else if (ranked.size() < k && seen.add(recalledId(record))) {
-          ranked.add(record);
-        } else if (record.id().startsWith("walk:")
-            && record
-                .metadata()
-                .containsKey(com.integrallis.memory.core.graph.ClaimTrunk.ANCHOR_KEY)
-            && record.metadata().containsKey("derivedFrom")) {
-          // Ordinary recall appends this evidence beyond k; the REST page reserves its last
-          // slot for it. Backfill must not lose that narration when ranked slots are full.
-          overflowNarration = record;
-        }
+        else if (ranked.size() < k && seen.add(recalledId(record))) ranked.add(record);
       }
+      // These decisions have already been journalled. Keep the access object's grant counters,
+      // but do not report the same withheld records a second time after graph expansion.
+      run.withheld().clear();
+      run.withheldByClearance().clear();
+      run.walked().clear();
     }
-    var rankedIds = java.util.Set.copyOf(seen);
-    if (overflowNarration != null && seen.add(recalledId(overflowNarration))) {
-      ranked.add(overflowNarration);
+    var expanded = store.expandClaims(access, queryText, ranked, k, filter, now);
+    var finished = new java.util.LinkedHashMap<RecalledId, MemoryRecord>();
+    ranked.forEach(record -> finished.put(recalledId(record), record));
+    for (var entry : runs.entrySet()) {
+      var fresh =
+          expanded.stream()
+              .filter(record -> !seen.contains(recalledId(record)))
+              .filter(record -> record.scope().segmentKey().equals(entry.getKey()))
+              .toList();
+      for (var record : finishRecall(entry.getValue(), fresh, filter, now, now, true))
+        finished.putIfAbsent(recalledId(record), record);
     }
+    var result = new java.util.ArrayList<MemoryRecord>();
+    var returned = new java.util.HashSet<RecalledId>();
+    for (var record : expanded) {
+      var shown = finished.remove(recalledId(record));
+      if (shown != null && returned.add(recalledId(shown))) result.add(shown);
+    }
+    for (var record : finished.values()) if (returned.add(recalledId(record))) result.add(record);
     for (var record : appended) {
       var keptSource =
           com.integrallis.memory.core.packing.ContextAssembler.appendedFor(record).stream()
-              .anyMatch(id -> rankedIds.contains(new RecalledId(record.scope().segmentKey(), id)));
-      if (keptSource && seen.add(recalledId(record))) ranked.add(record);
+              .anyMatch(id -> seen.contains(new RecalledId(record.scope().segmentKey(), id)));
+      if (keptSource && returned.add(recalledId(record))) result.add(record);
     }
-    return List.copyOf(ranked);
+    return List.copyOf(result);
   }
 
   private record RecalledId(String segment, String id) {}
@@ -1614,6 +1653,38 @@ public final class SecuredMemoryStore {
       Instant journalAt,
       boolean recordVerifications) {
     Objects.requireNonNull(journalAt, "journalAt");
+    var run = beginRecall(principal, scope, trace);
+    return finishRecall(
+        run,
+        store.recall(scope, queryText, query, k, filter, now, touch, run.access()),
+        filter,
+        now,
+        journalAt,
+        recordVerifications);
+  }
+
+  private record RecallRun(
+      Principal principal,
+      MemoryScope scope,
+      MemoryStore.RecallAccess access,
+      java.util.LinkedHashMap<String, MemoryRecord> withheld,
+      java.util.LinkedHashMap<String, MemoryRecord> withheldByClearance,
+      java.util.LinkedHashMap<String, MemoryRecord> walked,
+      java.util.Map<String, Integer> served,
+      com.integrallis.memory.core.RecallTrace trace) {}
+
+  private RecallRun beginRecall(
+      Principal principal, MemoryScope scope, com.integrallis.memory.core.RecallTrace trace) {
+    return beginRecall(
+        principal, scope, trace, new java.util.HashMap<>(), new java.util.HashMap<>());
+  }
+
+  private RecallRun beginRecall(
+      Principal principal,
+      MemoryScope scope,
+      com.integrallis.memory.core.RecallTrace trace,
+      java.util.Map<String, Integer> granted,
+      java.util.Map<String, Integer> served) {
     requireTenant(principal, scope);
     // What the caller may be served, enforced inside recall (PR #451 reviews): a record it may not
     // read takes no part in ranking, the reranker, the gate or the claim walk, and a granted
@@ -1625,7 +1696,6 @@ public final class SecuredMemoryStore {
     // (#462) and drops it.
     var withheld = new java.util.LinkedHashMap<String, MemoryRecord>();
     var withheldByClearance = new java.util.LinkedHashMap<String, MemoryRecord>();
-    var granted = new java.util.HashMap<String, Integer>();
     var walked = new java.util.LinkedHashMap<String, MemoryRecord>();
     var access =
         new MemoryStore.RecallAccess() {
@@ -1641,7 +1711,9 @@ public final class SecuredMemoryStore {
 
           @Override
           public java.util.function.Predicate<MemoryRecord> admitter() {
-            return grantCaps(principal, new java.util.HashMap<>());
+            // Simulate the remaining budget without spending it. Earlier partitions may
+            // already have consumed some of this same reader's grant.
+            return grantCaps(principal, new java.util.HashMap<>(granted));
           }
 
           @Override
@@ -1682,9 +1754,24 @@ public final class SecuredMemoryStore {
             return trace;
           }
         };
-    var recalled =
-        new java.util.ArrayList<>(
-            store.recall(scope, queryText, query, k, filter, now, touch, access));
+    return new RecallRun(
+        principal, scope, access, withheld, withheldByClearance, walked, served, trace);
+  }
+
+  private List<MemoryRecord> finishRecall(
+      RecallRun run,
+      List<MemoryRecord> results,
+      MemoryFilter filter,
+      Instant now,
+      Instant journalAt,
+      boolean recordVerifications) {
+    var principal = run.principal();
+    var scope = run.scope();
+    var withheld = run.withheld();
+    var withheldByClearance = run.withheldByClearance();
+    var walked = run.walked();
+    var trace = run.trace();
+    var recalled = new java.util.ArrayList<>(results);
     recalled.addAll(withheldByClearance.values());
     var found = new java.util.ArrayList<>(readable(principal, scope, recalled, journalAt));
     // #520: computed from what the caller may read, before the withheld records join for the
@@ -1707,7 +1794,7 @@ public final class SecuredMemoryStore {
       }
       narrated.merge(owner, 1, Integer::sum);
     }
-    var isolated = isolate(principal, scope, found, journalAt, narrated);
+    var isolated = isolate(principal, scope, found, journalAt, narrated, run.served());
     // A replay still runs the check, so it withholds what recall withholds; it only records no
     // verification (review of #596, round 2).
     var validated = marked(validate(isolated, now, recordVerifications), versions);

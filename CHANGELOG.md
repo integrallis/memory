@@ -24,6 +24,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   authorized segments remain distinct in the rendered context and in included/dropped lists;
   a custom packer cannot substitute a record from another segment with the same ID.
 
+- Team recall follows claim edges across explicitly selected, authorized partitions (#388), even
+  when primary ranked results fill the requested count. Record IDs remain segment-scoped; unreadable
+  claims cannot seed or bridge a walk. The ranked stage retains validation before backfill. Narration
+  keeps one source segment, while evidence spanning segments remains individually scoped records.
+  Cross-agent grant caps apply to the whole recall, including every selected partition and graph
+  expansion; adding partitions cannot multiply the allowed records or revive a withheld candidate.
+
 - Whole-partition erasure retries reuse the original request and epoch (#388). Completed retries
   return the certificate without deleting fresh team records, sessions or membership. Interrupted
   retries retain the original timestamp, issuer and deadline. Membership carries an erasure epoch,

@@ -576,7 +576,7 @@ public final class Memory implements AutoCloseable {
    *
    * @param callers ordered partition/caller bindings within one tenant
    * @param query the query to embed once and apply to each selected partition
-   * @param k maximum ranked results; current versions and overflow graph narration may follow, as
+   * @param k maximum ranked results; current versions and additional graph evidence may follow, as
    *     in single-partition recall
    * @param filter the filter applied during each partition's retrieval
    * @param touch whether the primary partition records access times
