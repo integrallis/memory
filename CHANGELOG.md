@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- `hook capture` submits credential-redacted selected facts with HOOK authority, and `hook context`
+  returns bounded labelled context in embedded and remote CLI modes (#74, #448). Admission and
+  identity checks apply; capture receipts omit content. No coding-task accuracy claim is made.
+
 - Optional Spring AI Session compaction uses a lazy local ModelJars runtime, respects an
   application's summarizer override, and retains model/route metadata on its compaction boundary.
   An explicit model is required pending dialogue-quality qualification (#447); no hosted fallback.

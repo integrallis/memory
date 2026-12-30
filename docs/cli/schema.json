@@ -224,7 +224,7 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "forget", "export", "import", "erase", "sync", "init", "task", "config", "profile", "up", "down", "restore-floor", "schema", "mcp", "shell", "completion" ]
+    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "forget", "export", "import", "erase", "sync", "init", "task", "hook", "config", "profile", "up", "down", "restore-floor", "schema", "mcp", "shell", "completion" ]
   }, {
     "path" : "memory remember",
     "description" : "Store a memory through admission: deduplicated, contradiction-checked, and judged by the write policy. Prints the admission decision and the memory it left in place. A refusal exits 3.",
@@ -998,6 +998,78 @@
       "index" : "0",
       "required" : true,
       "description" : "The task, from `task begin`."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory hook",
+    "description" : "Capture a selected fact through admission, or recall labelled context for a coding agent.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ "capture", "context" ]
+  }, {
+    "path" : "memory hook capture",
+    "description" : "Credential-redact one selected fact and submit it with HOOK authority through admission. Prints the decision and id, without echoing memory content; backend admission settings apply.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "TEXT",
+      "index" : "0",
+      "required" : true,
+      "description" : "Selected fact (1..65536 characters), not the whole tool transcript."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory hook context",
+    "description" : "Recall accessible memories as labelled, credential-redacted data, capped including the label. Does not record access counts. A data label is not a prompt-injection guarantee.",
+    "options" : [ {
+      "names" : [ "--max-chars" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "<maxChars>",
+      "valueRequired" : true,
+      "description" : "Maximum context characters, including framing (30..65536)."
+    }, {
+      "names" : [ "-k", "--limit" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "<limit>",
+      "valueRequired" : true,
+      "description" : "Maximum memories to recall before formatting."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "QUERY",
+      "index" : "0",
+      "required" : true,
+      "description" : "What the coding agent needs to recall."
     } ],
     "subcommands" : [ ]
   }, {

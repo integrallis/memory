@@ -152,6 +152,17 @@ class CliParityTest {
   private static Map<String, List<List<String>>> cases() {
     var cases = new LinkedHashMap<String, List<List<String>>>();
     cases.put("memory", List.of(List.of(), List.of("-o", "json")));
+    cases.put("memory hook", List.of(List.of("hook", "-o", "json")));
+    cases.put(
+        "memory hook capture",
+        List.of(List.of("hook", "capture", "Build using Java 25.", "-o", "json")));
+    cases.put(
+        "memory hook context",
+        List.of(
+            List.of("remember", "The cafe closes at eight.", "-o", "json"),
+            List.of("hook", "context", "cafe", "--max-chars", "100", "-o", "json"),
+            List.of("hook", "context", "cafe", "--max-chars", "29", "-o", "json")));
+
     cases.put(
         "memory remember",
         List.of(
