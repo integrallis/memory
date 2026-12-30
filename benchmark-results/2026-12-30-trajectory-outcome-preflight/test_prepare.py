@@ -31,6 +31,7 @@ class PreparationTest(unittest.TestCase):
     def test_submitted_diff_rename_and_deletion(self):
         patch = 'diff --git a/a.py b/b.py\n--- a/a.py\n+++ b/b.py\n'
         self.assertEqual(diff_paths(patch), ["a.py", "b.py"])
+        self.assertEqual(diff_paths('diff --git src/a.py src/b.py\n'), ['src/a.py', 'src/b.py'])
         self.assertEqual(diff_paths(""), [])
         with self.assertRaises(ValueError):
             diff_paths("this is not a patch")

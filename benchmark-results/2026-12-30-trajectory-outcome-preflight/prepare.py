@@ -47,9 +47,11 @@ def diff_paths(patch):
         if not line.startswith('diff --git '):
             continue
         parts = shlex.split(line)
-        if len(parts) != 4 or not parts[2].startswith('a/') or not parts[3].startswith('b/'):
+        if len(parts) != 4:
             raise ValueError('unsupported diff path syntax')
-        for path in (parts[2][2:], parts[3][2:]):
+        prefixed = parts[2].startswith('a/') and parts[3].startswith('b/')
+        for path in (parts[2][2:] if prefixed else parts[2],
+                     parts[3][2:] if prefixed else parts[3]):
             value = normalized(path)
             if not value:
                 raise ValueError('unsafe diff path')
