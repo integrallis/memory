@@ -1,0 +1,21 @@
+{
+  "budgetSeconds": 7200,
+  "cpuCount": 12,
+  "datasets": {
+    "locomo10.json": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+    "longmemeval-s.json": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442"
+  },
+  "executionStartedUtc": "2026-12-30T06:03:58.956919+00:00",
+  "exitCode": 0,
+  "finishedUtc": "2026-12-30T06:14:46.302734+00:00",
+  "logSha256": "1ab04df8a6e64fbe0669758dc135e56b5bfffd27350111be6a6fa7983fd438d3",
+  "platform": "macOS-26.6.2-x86_64-i386-64bit-Mach-O",
+  "protocolSha256": "e66bcdbf158dd71bade899913981fa5799896a9d2843c3fc30899b5bc35a0609",
+  "resultSha256": "cd4fd4b8dfe3c1c8b3b0f599d2368b0fb88c8930f6bd2e0e5162cb9718ce165e",
+  "runtimeSha256": "96d974c3efb6f2e44b56132db8e2ad676786a59da831915b3b52dae85316ede4",
+  "sourceCommit": "510f3b72d2eeeaea25f5e3039d299c8be00ad20c",
+  "startedUtc": "2026-12-30T06:03:51.750861+00:00",
+  "status": "complete",
+  "timingClaim": false,
+  "wallSeconds": 647.3416561030317
+}

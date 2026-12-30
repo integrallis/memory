@@ -1,0 +1,52 @@
+{
+  "approvedIssueRuleDecision": "pass",
+  "limitation": "LongMemEval-S uses artificial paired full histories, not natural shared conversations; scripted extractor, no reader quality claim",
+  "rows": [
+    {
+      "approvedCollateralLoss": 0,
+      "arm": "session-facts:off",
+      "collateralPopulation": 16,
+      "collateralPresentBefore": 16,
+      "dataset": "longmemeval-s-paired",
+      "excludedByExistingRule": [],
+      "exclusiveLeaks": 16,
+      "rawCollateralLoss": 0
+    },
+    {
+      "approvedCollateralLoss": 0,
+      "arm": "session-facts:retire-exclusive",
+      "collateralPopulation": 16,
+      "collateralPresentBefore": 16,
+      "dataset": "longmemeval-s-paired",
+      "excludedByExistingRule": [],
+      "exclusiveLeaks": 0,
+      "rawCollateralLoss": 0
+    },
+    {
+      "approvedCollateralLoss": 0,
+      "arm": "session-facts:off",
+      "collateralPopulation": 419,
+      "collateralPresentBefore": 419,
+      "dataset": "locomo10",
+      "excludedByExistingRule": [],
+      "exclusiveLeaks": 48,
+      "rawCollateralLoss": 0
+    },
+    {
+      "approvedCollateralLoss": 0,
+      "arm": "session-facts:retire-exclusive",
+      "collateralPopulation": 419,
+      "collateralPresentBefore": 419,
+      "dataset": "locomo10",
+      "excludedByExistingRule": [
+        "conv-26/qa12"
+      ],
+      "exclusiveLeaks": 0,
+      "rawCollateralLoss": 1
+    }
+  ],
+  "ruleDate": "2026-12-05",
+  "ruleFile": "benchmark-results/2026-12-04-c12-session-facts/README.md",
+  "ruleSha256": "b3dce35d1c7f25d2905daae0c61c54a9f6b03049e8023a34f24b99e55eb9bb27",
+  "strictProtocolDecision": "fail"
+}

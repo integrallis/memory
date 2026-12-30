@@ -59,7 +59,7 @@ def run():
             ["sysctl", "hw.model", "hw.memsize", "hw.physicalcpu", "hw.logicalcpu", "machdep.cpu.brand_string"], text=True))
     built = subprocess.run(["./gradlew", "-q", ":memory-bench:installDist", ":memory-bench:printProbeClasspath",
                             "-PreleasedArtifactsOnly=true", "--max-workers=2", "--console=plain"], text=True, capture_output=True)
-    (raw / "build.log").write_text(built.stdout + built.stderr)
+    (raw / "build.log").write_text((built.stdout + built.stderr).replace(str(Path.home()), "${HOME}").rstrip() + "\n")
     if built.returncode:
         metadata.update(status="build-failed", finishedUtc=utc(), exitCode=built.returncode)
         write_json(raw / "metadata.json", metadata)

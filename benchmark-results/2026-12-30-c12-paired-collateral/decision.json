@@ -1,0 +1,77 @@
+{
+  "datasets": {
+    "locomo10": {
+      "arms": {
+        "session-facts:off": {
+          "evidenceCollateralLossAll": 0,
+          "evidenceCollateralPopulation": 419,
+          "evidenceCollateralPresentBefore": 419,
+          "factsFlagged": 0,
+          "factsPromoted": 5875,
+          "factsRetired": 0,
+          "factsUntouched": 51,
+          "leakAll": 48,
+          "leakAllExclusive": 48,
+          "sampled": 48,
+          "turnsForgotten": 51,
+          "turnsNotFound": 0
+        },
+        "session-facts:retire-exclusive": {
+          "evidenceCollateralLossAll": 1,
+          "evidenceCollateralPopulation": 419,
+          "evidenceCollateralPresentBefore": 419,
+          "factsFlagged": 0,
+          "factsPromoted": 5875,
+          "factsRetired": 51,
+          "factsUntouched": 0,
+          "leakAll": 14,
+          "leakAllExclusive": 0,
+          "sampled": 48,
+          "turnsForgotten": 51,
+          "turnsNotFound": 0
+        }
+      },
+      "decision": "fail",
+      "reasons": [
+        "retire-exclusive loses collateral answers"
+      ]
+    },
+    "longmemeval-s-paired": {
+      "arms": {
+        "session-facts:off": {
+          "evidenceCollateralLossAll": 0,
+          "evidenceCollateralPopulation": 16,
+          "evidenceCollateralPresentBefore": 16,
+          "factsFlagged": 0,
+          "factsPromoted": 15424,
+          "factsRetired": 0,
+          "factsUntouched": 24,
+          "leakAll": 16,
+          "leakAllExclusive": 16,
+          "sampled": 16,
+          "turnsForgotten": 24,
+          "turnsNotFound": 0
+        },
+        "session-facts:retire-exclusive": {
+          "evidenceCollateralLossAll": 0,
+          "evidenceCollateralPopulation": 16,
+          "evidenceCollateralPresentBefore": 16,
+          "factsFlagged": 0,
+          "factsPromoted": 15424,
+          "factsRetired": 24,
+          "factsUntouched": 0,
+          "leakAll": 12,
+          "leakAllExclusive": 0,
+          "sampled": 16,
+          "turnsForgotten": 24,
+          "turnsNotFound": 0
+        }
+      },
+      "decision": "pass",
+      "reasons": []
+    }
+  },
+  "decision": "fail",
+  "scope": "scripted source forgetting; artificial paired-history LongMemEval-S and native LoCoMo",
+  "sourceCommit": "510f3b72d2eeeaea25f5e3039d299c8be00ad20c"
+}

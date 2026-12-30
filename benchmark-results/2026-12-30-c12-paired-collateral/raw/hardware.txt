@@ -1,0 +1,5 @@
+hw.model: MacBookPro16,1
+hw.memsize: 34359738368
+hw.physicalcpu: 6
+hw.logicalcpu: 12
+machdep.cpu.brand_string: Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz

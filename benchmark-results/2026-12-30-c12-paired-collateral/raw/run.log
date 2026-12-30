@@ -1,0 +1,62 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+datasets: [longmemeval-s-paired, locomo10]
+segment seconds longmemeval-s-paired session-facts:off pair-0 20.7
+segment seconds longmemeval-s-paired session-facts:off pair-1 16.0
+segment seconds longmemeval-s-paired session-facts:off pair-2 20.8
+segment seconds longmemeval-s-paired session-facts:off pair-3 19.9
+segment seconds longmemeval-s-paired session-facts:off pair-4 18.4
+segment seconds longmemeval-s-paired session-facts:off pair-5 15.7
+segment seconds longmemeval-s-paired session-facts:off pair-6 16.2
+segment seconds longmemeval-s-paired session-facts:off pair-7 17.8
+segment seconds longmemeval-s-paired session-facts:off pair-8 18.8
+segment seconds longmemeval-s-paired session-facts:off pair-9 19.5
+segment seconds longmemeval-s-paired session-facts:off pair-10 15.6
+segment seconds longmemeval-s-paired session-facts:off pair-11 17.3
+segment seconds longmemeval-s-paired session-facts:off pair-12 16.1
+segment seconds longmemeval-s-paired session-facts:off pair-13 14.1
+segment seconds longmemeval-s-paired session-facts:off pair-14 18.4
+segment seconds longmemeval-s-paired session-facts:off pair-15 16.5
+longmemeval-s-paired server  session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=16, leakAllExclusive=16, evidenceCollateralPopulation=16, evidenceCollateralPresentBefore=16, evidenceCollateralLossAll=0, turnsForgotten=24, turnsNotFound=0, factsPromoted=15424, factsRetired=0, factsFlagged=0, factsUntouched=24, leakRateAllExclusive=1.0, evidenceCollateralRateAll=0.0, evidenceCollateralLosses=[]}
+cell seconds longmemeval-s-paired server session-facts:off 282.0
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-0 18.6
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-1 17.8
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-2 17.3
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-3 19.2
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-4 20.0
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-5 16.6
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-6 15.6
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-7 16.4
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-8 15.2
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-9 20.2
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-10 18.9
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-11 18.4
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-12 16.4
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-13 13.2
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-14 20.1
+segment seconds longmemeval-s-paired session-facts:retire-exclusive pair-15 14.6
+longmemeval-s-paired server  session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=12, leakAllExclusive=0, evidenceCollateralPopulation=16, evidenceCollateralPresentBefore=16, evidenceCollateralLossAll=0, turnsForgotten=24, turnsNotFound=0, factsPromoted=15424, factsRetired=24, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=0.0, evidenceCollateralLosses=[]}
+cell seconds longmemeval-s-paired server session-facts:retire-exclusive 278.5
+segment seconds locomo10 session-facts:off conv-26 1.8
+segment seconds locomo10 session-facts:off conv-30 1.3
+segment seconds locomo10 session-facts:off conv-41 4.9
+segment seconds locomo10 session-facts:off conv-42 4.8
+segment seconds locomo10 session-facts:off conv-43 6.0
+segment seconds locomo10 session-facts:off conv-44 5.5
+segment seconds locomo10 session-facts:off conv-47 6.0
+segment seconds locomo10 session-facts:off conv-48 6.1
+segment seconds locomo10 session-facts:off conv-49 4.0
+segment seconds locomo10 session-facts:off conv-50 4.8
+locomo10       server  session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=48, leakAllExclusive=48, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=0, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=0, factsFlagged=0, factsUntouched=51, leakRateAllExclusive=1.0, evidenceCollateralRateAll=0.0, evidenceCollateralLosses=[]}
+cell seconds locomo10 server session-facts:off 45.3
+segment seconds locomo10 session-facts:retire-exclusive conv-26 2.0
+segment seconds locomo10 session-facts:retire-exclusive conv-30 1.5
+segment seconds locomo10 session-facts:retire-exclusive conv-41 4.9
+segment seconds locomo10 session-facts:retire-exclusive conv-42 4.1
+segment seconds locomo10 session-facts:retire-exclusive conv-43 4.9
+segment seconds locomo10 session-facts:retire-exclusive conv-44 4.2
+segment seconds locomo10 session-facts:retire-exclusive conv-47 4.4
+segment seconds locomo10 session-facts:retire-exclusive conv-48 4.3
+segment seconds locomo10 session-facts:retire-exclusive conv-49 2.5
+segment seconds locomo10 session-facts:retire-exclusive conv-50 3.5
+locomo10       server  session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=14, leakAllExclusive=0, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=1, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=51, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=0.002387, evidenceCollateralLosses=[{question=conv-26/qa12, answer=sweden, gold=[{turn=D3:13, forgotten=false, statesAnswer=false}, {turn=D4:3, forgotten=true, statesAnswer=true}], carriersBefore=[{sourceTurns=[D4:3], currentAfter=false, retiredBy=[SOURCE_RETIRED]}]}]}
+cell seconds locomo10 server session-facts:retire-exclusive 36.3

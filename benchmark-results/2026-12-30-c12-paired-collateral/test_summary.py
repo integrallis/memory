@@ -1,6 +1,7 @@
 import copy
 import unittest
 from summarize import evaluate, ARMS, COUNTS, DATASETS
+from qualify_issue import qualify
 
 
 def complete():
@@ -55,6 +56,27 @@ class SummaryTest(unittest.TestCase):
         data = complete()
         data["datasets"][DATASETS[0]]["cells"]["server"][ARMS[1]]["turnsNotFound"] = 1
         self.assertEqual(evaluate(data)["decision"], "no verdict")
+
+    def test_existing_rule_does_not_overwrite_strict_failure(self):
+        data = complete()
+        cell = data["datasets"][DATASETS[1]]["cells"]["server"][ARMS[1]]
+        cell.update(evidenceCollateralLossAll=1, evidenceCollateralLosses=[{
+            "question": "existing-case", "gold": [
+                {"forgotten": True, "statesAnswer": True},
+                {"forgotten": False, "statesAnswer": False}]}])
+        report = qualify(data)
+        self.assertEqual(report["strictProtocolDecision"], "fail")
+        self.assertEqual(report["approvedIssueRuleDecision"], "pass")
+        cell["evidenceCollateralLosses"][0]["gold"][1]["statesAnswer"] = True
+        self.assertEqual(qualify(data)["approvedIssueRuleDecision"], "fail")
+
+    def test_existing_rule_cannot_exclude_a_loss_without_live_gold(self):
+        data = complete()
+        cell = data["datasets"][DATASETS[1]]["cells"]["server"][ARMS[1]]
+        cell.update(evidenceCollateralLossAll=1, evidenceCollateralLosses=[{
+            "question": "invalid", "gold": [{"forgotten": True, "statesAnswer": True}]}])
+        with self.assertRaises(ValueError):
+            qualify(data)
 
 
 if __name__ == "__main__":
