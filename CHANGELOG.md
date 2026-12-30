@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Starting a shell over a new empty store no longer opens an embedding model merely to create its
+  vector index (#402). The first vector operation creates it; existing collections retain their
+  startup identity, restore and purge checks.
+
 - Restored opaque task statuses from before a selected erasure cannot expose their reason text
   or retain a `PURGED` certificate (#460). Status reads and restore/purge checks refuse the
   uncovered state and reopen its purge obligations. New task statuses carry an engine-owned
