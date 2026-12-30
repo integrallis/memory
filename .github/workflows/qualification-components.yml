@@ -3,12 +3,6 @@ name: Component qualification
 # Bounded, explicitly selected experiments. This is not a product latency benchmark.
 # Every attempt uploads its provenance and failure logs; no automatic retry of outcomes.
 on:
-  push:
-    branches: [bench/34-recipe-rebuild, fix/388-indexed-claim-graph]
-    paths:
-      - .github/workflows/qualification-components.yml
-      - benchmark-results/2026-12-30-recipe-rebuild/**
-      - benchmark-results/2026-12-30-claim-neighbourhood/**
   workflow_dispatch:
     inputs:
       experiment:
