@@ -56,12 +56,17 @@ def export(source, output):
             matrix = data[name]
             if matrix.shape != (count, 960) or matrix.dtype.kind != 'f' or matrix.dtype.itemsize != 4:
                 raise ValueError('source population or precision differs')
+            zero_rows = []
             def chunks():
                 for start in range(0, count, 4096):
                     # Endianness conversion only; source and target both have float32 precision.
-                    yield np.asarray(matrix[start:start + 4096], dtype='<f4').tobytes(order='C')
+                    native = np.asarray(matrix[start:start + 4096], dtype='<f4')
+                    if not np.isfinite(native).all(): raise ValueError('nonfinite native row')
+                    zero_rows.extend((np.flatnonzero(np.all(native == 0, axis=1)) + start).tolist())
+                    yield native.tobytes(order='C')
             filename = 'train.bin' if name == 'train' else 'queries.bin'
             result['files'][filename] = export_chunks(output / filename, count, 960, chunks())
+            result['files'][filename]['zeroRows'] = zero_rows
     (output / 'manifest.json').write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
     return result
 

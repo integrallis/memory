@@ -34,7 +34,8 @@ class PublishedVectorRecallTest {
     var random = new Random(186);
     var bytes = ByteBuffer.allocate(16 + rows * 4 * 4).order(ByteOrder.LITTLE_ENDIAN);
     bytes.putInt(0x4D564543).putInt(1).putInt(rows).putInt(4);
-    for (int i = 0; i < rows * 4; i++) bytes.putFloat(random.nextFloat() * 2 - 1);
+    for (int i = 0; i < rows * 4; i++)
+      bytes.putFloat(i >= (rows - 1) * 4 ? 0 : random.nextFloat() * 2 - 1);
     return Files.write(root.resolve(name), bytes.array());
   }
 
@@ -50,6 +51,8 @@ class PublishedVectorRecallTest {
       assertThat(result.get("status").asText()).isEqualTo("complete");
       assertThat(result.get("kind").asText()).isEqualTo("synthetic-control");
       assertThat(result.get("indexed").asInt()).isEqualTo(64);
+      assertThat(result.get("zeroTrainRows").toString()).isEqualTo("[63]");
+      assertThat(result.get("zeroQueryRows").toString()).isEqualTo("[2]");
       var rows = Files.readAllLines(root.resolve(arm).resolve("queries.jsonl"));
       assertThat(rows).hasSize(6);
       for (int i = 0; i < rows.size(); i++) {

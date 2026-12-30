@@ -69,13 +69,10 @@ final class PublishedVectorMatrix implements AutoCloseable {
     java.util.Objects.checkIndex(index, rows);
     var row =
         bytes.asSlice(16L + (long) index * dimensions * 4, (long) dimensions * 4).toArray(FLOAT);
-    double norm = 0;
     for (float value : row) {
       if (!Float.isFinite(value))
         throw new IllegalArgumentException("nonfinite matrix row " + index);
-      norm += (double) value * value;
     }
-    if (norm == 0) throw new IllegalArgumentException("zero-norm matrix row " + index);
     return row;
   }
 

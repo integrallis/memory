@@ -39,6 +39,8 @@ def main():
     host = {'source': source, 'status': 'started', 'startedUtc': datetime.now(timezone.utc).isoformat(),
             'protocolSha256': gist_matrix.digest(HERE / 'PROTOCOL.md'),
             'sourceAmendmentSha256': gist_matrix.digest(HERE / 'AMENDMENT-source-mirror.md'),
+            'zeroAmendmentSha256': gist_matrix.digest(HERE / 'AMENDMENT-native-zero-rows.md'),
+            'dependencyAmendmentSha256': gist_matrix.digest(HERE / 'AMENDMENT-vectors-0.1.52.md'),
             'hardware': preflight.hardware(), 'suppressedLauncherVariableNames': suppressed,
             'workflowRun': os.environ.get('GITHUB_RUN_ID'), 'workflowAttempt': os.environ.get('GITHUB_RUN_ATTEMPT'),
             'instrumentSha256': {str(p.relative_to(ROOT)): gist_matrix.digest(p) for p in [
@@ -64,6 +66,7 @@ def main():
                 for child in sorted(path.rglob('*')):
                     if child.is_file(): runtime[str(child.relative_to(ROOT))] = gist_matrix.digest(child)
         write(out / 'runtime.json', runtime)
+        million_vector_report.verify_vectors_runtime(runtime)
         host['runtimeSha256'] = gist_matrix.digest(out / 'runtime.json')
         with (out / 'python-controls.log').open('w') as log:
             for pattern in ['test_gist_matrix.py', 'test_million_vector_report.py']:

@@ -1,0 +1,5 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Exception in thread "main" java.lang.IllegalArgumentException: zero-norm matrix row 7030
+	at com.integrallis.memory.bench.PublishedVectorMatrix.row(PublishedVectorMatrix.java:78)
+	at com.integrallis.memory.bench.PublishedVectorRecall.run(PublishedVectorRecall.java:125)
+	at com.integrallis.memory.bench.PublishedVectorRecall.main(PublishedVectorRecall.java:54)

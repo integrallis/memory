@@ -1,0 +1,16 @@
+{
+  "kind" : "published-million-vector",
+  "arm" : "brute",
+  "sourceCommit" : "f4631ad944a1db3cefd3392207a1ce3889fb3511",
+  "startedUtc" : "2026-12-30T11:28:47.652206794Z",
+  "rows" : 1000000,
+  "queries" : 1000,
+  "dimension" : 960,
+  "metric" : "COSINE",
+  "warmupQueries" : 20,
+  "trainSha256" : "6a4d8e570ab895779e470f3e7b581c14b01cde370f01e5833e514b8325bcd188",
+  "queriesSha256" : "f22493ef2855a2fa61550fbb6ad8830e9302e1ae799372c4997a38f60ade301d",
+  "jvmArgs" : [ "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-Xmx12g" ],
+  "javaVersion" : "25.0.5.1+2-LTS",
+  "maxHeapBytes" : 12884901888
+}

@@ -1,0 +1,1 @@
+index=BruteForceVectorIndex; metric=COSINE; exact full scan; ties=id

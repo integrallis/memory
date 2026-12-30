@@ -13,6 +13,15 @@ def observations():
 
 
 class MillionVectorReportTest(unittest.TestCase):
+    def test_the_released_zero_fix_is_required_without_mixed_vector_jars(self):
+        expected = {'vectors-core-0.1.52.jar': 'core', 'vectors-db-0.1.52.jar': 'db'}
+        m.verify_vectors_runtime(expected)
+        for changed in [{}, {'vectors-core-0.1.52.jar': 'core'},
+                        {**expected, 'vectors-ivf-0.1.51.jar': 'old'},
+                        {'vectors-core-0.1.51.jar': 'core', 'vectors-db-0.1.51.jar': 'db'}]:
+            with self.subTest(runtime=changed), self.assertRaises(ValueError):
+                m.verify_vectors_runtime(changed)
+
     def load(self, rows):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'queries.jsonl'
@@ -47,3 +56,17 @@ class MillionVectorReportTest(unittest.TestCase):
         self.assertEqual(forty['meanRecall'], 1)
         self.assertFalse(ten['atLeast0_99'])
         self.assertTrue(forty['atLeast0_995'])
+
+    def test_export_and_java_must_independently_preserve_every_native_zero_row(self):
+        native = [7030, 113718, 141476, 184972, 192125, 224797, 244963, 244966, 618475, 620273]
+        result = {'zeroTrainRows': native, 'zeroQueryRows': []}
+        manifest = {'files': {'train.bin': {'zeroRows': native}, 'queries.bin': {'zeroRows': []}}}
+        m.verify_zero_rows(result, manifest)
+        for altered in [native[:-1], native + native[:1], list(reversed(native)), []]:
+            with self.subTest(altered=altered), self.assertRaises(ValueError):
+                m.verify_zero_rows(dict(result, zeroTrainRows=altered), manifest)
+            changed = copy.deepcopy(manifest)
+            changed['files']['train.bin']['zeroRows'] = altered
+            with self.assertRaises(ValueError): m.verify_zero_rows(result, changed)
+        with self.assertRaises(ValueError):
+            m.verify_zero_rows(dict(result, zeroQueryRows=[0]), manifest)

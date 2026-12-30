@@ -111,6 +111,8 @@ public final class PublishedVectorRecall {
             ? "index=BruteForceVectorIndex; metric=COSINE; exact full scan; ties=id\n"
             : configuration.describe(dimension, 10) + configuration.describe(dimension, 40));
     var heap = new ArrayList<Map<String, Object>>();
+    var zeroTrainRows = new ArrayList<Integer>();
+    var zeroQueryRows = new ArrayList<Integer>();
     try (var corpus = PublishedVectorMatrix.open(train, rows, dimension);
         var questions = PublishedVectorMatrix.open(queries, queryRows, dimension);
         VectorIndex index =
@@ -119,10 +121,12 @@ public final class PublishedVectorRecall {
                 : VectorCollectionIndex.over(configuration.open(dimension), dimension)) {
       long buildStart = System.nanoTime();
       for (int row = 0; row < rows; row++) {
+        var vector = corpus.row(row);
+        if (isZero(vector)) zeroTrainRows.add(row);
         index.upsert(
             MemoryRecord.create(
                 id(row), SCOPE, MemoryType.SEMANTIC, "published vector " + row, Map.of(), AT),
-            corpus.row(row));
+            vector);
         if ((row + 1) % 10_000 == 0 || row + 1 == rows) {
           heap.add(heap("ingest", row + 1));
           System.out.println(arm + " ingested " + (row + 1) + "/" + rows);
@@ -145,6 +149,7 @@ public final class PublishedVectorRecall {
           Files.newBufferedWriter(output.resolve("queries.jsonl"), StandardOpenOption.CREATE_NEW)) {
         for (int q = 0; q < queryRows; q++) {
           var vector = questions.row(q);
+          if (isZero(vector)) zeroQueryRows.add(q);
           for (int k : new int[] {10, 40}) {
             long start = System.nanoTime();
             var hits = index.search(vector, k, MemoryFilter.any());
@@ -164,11 +169,18 @@ public final class PublishedVectorRecall {
       }
     }
     report.put("heapSamples", heap);
+    report.put("zeroTrainRows", zeroTrainRows);
+    report.put("zeroQueryRows", zeroQueryRows);
     report.put("observationsSha256", sha(output.resolve("queries.jsonl")));
     report.put("configurationSha256", sha(output.resolve("configuration.txt")));
     report.put("finishedUtc", Instant.now().toString());
     report.put("status", "complete");
     write(output.resolve("result.json"), report);
+  }
+
+  private static boolean isZero(float[] vector) {
+    for (float value : vector) if (value != 0) return false;
+    return true;
   }
 
   private static Map<String, Object> heap(String phase, int count) {

@@ -1,0 +1,26 @@
+{
+  "downloadUrl": "https://huggingface.co/datasets/FrontierCS2/FrontierCS-2-assets/resolve/61feab77c39b4658928f529fc7a023ee8287666b/ann-benchmarks/gist-960-euclidean.hdf5",
+  "files": {
+    "queries.bin": {
+      "bytes": 3840016,
+      "dimensions": 960,
+      "format": "memory-vector-matrix-v1-little-endian-float32",
+      "rows": 1000,
+      "sha256": "f22493ef2855a2fa61550fbb6ad8830e9302e1ae799372c4997a38f60ade301d"
+    },
+    "train.bin": {
+      "bytes": 3840000016,
+      "dimensions": 960,
+      "format": "memory-vector-matrix-v1-little-endian-float32",
+      "rows": 1000000,
+      "sha256": "6a4d8e570ab895779e470f3e7b581c14b01cde370f01e5833e514b8325bcd188"
+    }
+  },
+  "h5pyVersion": "3.15.1",
+  "measuredMetric": "cosine",
+  "numpyVersion": "2.6.0",
+  "sourceBytes": 3844648288,
+  "sourceMetric": "euclidean",
+  "sourceSha256": "8e95831936bfdbfa0a56086942e2cf98cd703517c67f985914183eb4cdbf026a",
+  "sourceUrl": "https://ann-benchmarks.com/gist-960-euclidean.hdf5"
+}

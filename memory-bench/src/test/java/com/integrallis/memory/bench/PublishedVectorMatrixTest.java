@@ -66,8 +66,17 @@ class PublishedVectorMatrixTest {
   }
 
   @Test
-  void refusesNonfiniteOrZeroNormRowsRatherThanFilteringThemOut() throws Exception {
-    for (var values : new float[][] {{Float.NaN, 1}, {1, Float.POSITIVE_INFINITY}, {0, 0}}) {
+  void preservesNativeZeroRowsForTheAdaptersDeclaredZeroSimilarity() throws Exception {
+    var path = file(0x4D564543, 2, 2, 0, 0, 1, 2);
+    try (var matrix = PublishedVectorMatrix.open(path, 2, 2)) {
+      assertThat(matrix.row(0)).containsExactly(0, 0);
+      assertThat(matrix.row(1)).containsExactly(1, 2);
+    }
+  }
+
+  @Test
+  void refusesNonfiniteRowsRatherThanFilteringThemOut() throws Exception {
+    for (var values : new float[][] {{Float.NaN, 1}, {1, Float.POSITIVE_INFINITY}}) {
       var path = file(0x4D564543, 1, 2, values);
       try (var matrix = PublishedVectorMatrix.open(path, 1, 2)) {
         assertThatThrownBy(() -> matrix.row(0)).isInstanceOf(IllegalArgumentException.class);

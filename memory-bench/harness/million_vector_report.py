@@ -61,6 +61,19 @@ def compare(exact, approximate, k):
             'percentileDefinition': 'nearest rank'}
 
 
+def verify_zero_rows(result, manifest):
+    require(result['zeroTrainRows'] == manifest['files']['train.bin']['zeroRows']
+            == [7030, 113718, 141476, 184972, 192125, 224797, 244963, 244966, 618475, 620273]
+            and result['zeroQueryRows'] == manifest['files']['queries.bin']['zeroRows'] == [],
+            'native zero rows changed')
+
+
+def verify_vectors_runtime(runtime):
+    names = [name for name in runtime if name.startswith('vectors-') and name.endswith('.jar')]
+    require(all(name in names for name in ['vectors-core-0.1.52.jar', 'vectors-db-0.1.52.jar'])
+            and all(name.endswith('-0.1.52.jar') for name in names), 'wrong or mixed Vectors runtime')
+
+
 def report(root):
     host = read(root / 'host.json')
     require(host['status'] == 'complete', 'incomplete run')
@@ -68,9 +81,11 @@ def report(root):
     protocol = Path(__file__).resolve().parents[2] / 'benchmark-results/2026-12-30-million-vector-recall/PROTOCOL.md'
     require(host['protocolSha256'] == digest(protocol), 'protocol differs')
     require(host['sourceAmendmentSha256'] == digest(protocol.with_name('AMENDMENT-source-mirror.md')), 'source amendment differs')
+    require(host['zeroAmendmentSha256'] == digest(protocol.with_name('AMENDMENT-native-zero-rows.md')), 'zero-row amendment differs')
+    require(host['dependencyAmendmentSha256'] == digest(protocol.with_name('AMENDMENT-vectors-0.1.52.md')), 'dependency amendment differs')
     require(host['runtimeSha256'] == digest(root / 'runtime.json'), 'runtime evidence changed')
     runtime = read(root / 'runtime.json')
-    require(all(name in runtime for name in ['vectors-core-0.1.51.jar', 'vectors-db-0.1.51.jar']), 'wrong Vectors runtime')
+    verify_vectors_runtime(runtime)
     require(host['matrixManifestSha256'] == digest(root / 'matrix-manifest.json'), 'matrix manifest changed')
     manifest = read(root / 'matrix-manifest.json')
     require(manifest['sourceSha256'] == '8e95831936bfdbfa0a56086942e2cf98cd703517c67f985914183eb4cdbf026a'
@@ -112,6 +127,7 @@ def report(root):
                 require(expected in config, 'wrong HNSW configuration: ' + expected)
         observed = load_queries(path / 'queries.jsonl', 1_000, 1_000_000)
         data.append(observed)
+        verify_zero_rows(result, manifest)
         samples = result['heapSamples']
         require(samples and all(s['usedBytes'] > 0 for s in samples), 'missing heap observations')
         timing = (root / f'fork-{number}-{arm}.time.log').read_text()

@@ -1,0 +1,58 @@
+{
+  "measured/build.log": {
+    "original_sha256": "578232a04dc50e5fbe24d5b589c27ebc6c491d70fb843d167e589f3d04e8fd89",
+    "published_sha256": "8645a6ee8c091bcfe12fb505e44a02b440c118467d2a283f233997f7d0df5f6b"
+  },
+  "measured/fork-1-brute-command.json": {
+    "original_sha256": "25f1e2d813c7fc0b755acd00dac290a3bb4bc65091aa7c4b294935822f682882",
+    "published_sha256": "cf0a52348f9647508356bf293a896a96793dc6579f1bf8853708950d444ffd8e"
+  },
+  "measured/fork-1-brute-disk.json": {
+    "original_sha256": "5d2d2a9abb3ce765e1a23b2cf367e5f1d8833db35d5963190e907e2d6a083b26",
+    "published_sha256": "5d2d2a9abb3ce765e1a23b2cf367e5f1d8833db35d5963190e907e2d6a083b26"
+  },
+  "measured/fork-1-brute-preflight-sample-1.json": {
+    "original_sha256": "552e28a912e3d43de4b6b79628916f63450fe12a5df9dd954599d08caf167f46",
+    "published_sha256": "552e28a912e3d43de4b6b79628916f63450fe12a5df9dd954599d08caf167f46"
+  },
+  "measured/fork-1-brute-preflight-sample-1.log": {
+    "original_sha256": "38e2b5d658ece1f5070e7626f83c68a1e04eba01730d89060cd2959713e1e507",
+    "published_sha256": "38e2b5d658ece1f5070e7626f83c68a1e04eba01730d89060cd2959713e1e507"
+  },
+  "measured/fork-1-brute.log": {
+    "original_sha256": "b2d37444ca4b3126fa6d4e9ca37b5ceb3c9a7531b17a1db576a310e9e83a3ec7",
+    "published_sha256": "b2d37444ca4b3126fa6d4e9ca37b5ceb3c9a7531b17a1db576a310e9e83a3ec7"
+  },
+  "measured/fork-1-brute.time.log": {
+    "original_sha256": "e6a2d72e9de2bbf7ed03c18bb0259b79b00b933572147e93d39e917061379453",
+    "published_sha256": "79bfb1d27976237389340f9deabc7f0bf13f799c3bffdb5b42e472564e14e5ff"
+  },
+  "measured/fork-1-brute/configuration.txt": {
+    "original_sha256": "cc10c596571e1a61a0477ccd37718d86bf6baa0ed97a4288759e433450e9f81c",
+    "published_sha256": "cc10c596571e1a61a0477ccd37718d86bf6baa0ed97a4288759e433450e9f81c"
+  },
+  "measured/fork-1-brute/partial.json": {
+    "original_sha256": "060f075d20bfaec2423d124628746f5871ad7f66e9b730354d439dd7e28413e3",
+    "published_sha256": "060f075d20bfaec2423d124628746f5871ad7f66e9b730354d439dd7e28413e3"
+  },
+  "measured/host.json": {
+    "original_sha256": "ae36f34e17fc79f45c93467d667ce41eba10c8366fb4072ea9d14c11a403f886",
+    "published_sha256": "87a27a7ae88c13637f4da183da9a7e58ace2c327522bad878023e69542ffc81f"
+  },
+  "measured/matrix-manifest.json": {
+    "original_sha256": "53d81f65a75e56f24828abf3f852075360b0656f8bd57a6d5a61a11ec36bf51d",
+    "published_sha256": "53d81f65a75e56f24828abf3f852075360b0656f8bd57a6d5a61a11ec36bf51d"
+  },
+  "measured/python-controls.log": {
+    "original_sha256": "e66646379e6ef057cc9009fa2134e3d7a385b54ad2aa7f859a4e3a486aed230b",
+    "published_sha256": "e66646379e6ef057cc9009fa2134e3d7a385b54ad2aa7f859a4e3a486aed230b"
+  },
+  "measured/runtime.json": {
+    "original_sha256": "c04cfdc520b5c0ae11f113670b4cca37f0a67f4d45e8136e319df7f3d6dabe09",
+    "published_sha256": "c04cfdc520b5c0ae11f113670b4cca37f0a67f4d45e8136e319df7f3d6dabe09"
+  },
+  "native-gist-inputs/matrices/manifest.json": {
+    "original_sha256": "53d81f65a75e56f24828abf3f852075360b0656f8bd57a6d5a61a11ec36bf51d",
+    "published_sha256": "53d81f65a75e56f24828abf3f852075360b0656f8bd57a6d5a61a11ec36bf51d"
+  }
+}
