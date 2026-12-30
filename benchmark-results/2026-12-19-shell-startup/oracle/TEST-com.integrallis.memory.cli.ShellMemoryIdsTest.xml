@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.integrallis.memory.cli.ShellMemoryIdsTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-30T18:39:29.055Z" hostname="Brians-MacBook-Pro.local" time="0.003">
+  <properties/>
+  <testcase name="rejectsUnsafeAndOversizedCompletionCandidates()" classname="com.integrallis.memory.cli.ShellMemoryIdsTest" time="0.001"/>
+  <testcase name="boundsTheCacheByRecencyAndClearsAfterErasure()" classname="com.integrallis.memory.cli.ShellMemoryIdsTest" time="0.001"/>
+  <testcase name="collectsOnlyKnownMemoryResultsAndNeverSharesSessions()" classname="com.integrallis.memory.cli.ShellMemoryIdsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

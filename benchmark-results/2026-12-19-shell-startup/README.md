@@ -1,17 +1,34 @@
-# Shell readiness qualification (#402): measurement pending
+# Shell readiness qualification (#402)
 
-The shell behavior and local correctness checks pass. **No startup timing result is reported.**
-Four preflights found the development host busy and stopped before collecting any observation.
-The frozen [protocol](PROTOCOL.md), Java probe and independent report are ready for the recorded dev-desktop condition defined by the pre-data amendment.
-The two-second acceptance item remains open; this record does not close #402.
+**The frozen warm-JVM gate passes.** All 60 measured sessions reached the first prompt in
+less than 2,000 ms, opened no model, created their fresh store and exited cleanly. All 78 sessions
+are retained, including three first-use observations and fifteen warmups.
 
-The first executable attempt on 2026-12-30 failed before its first prompt: opening a fresh
-collection asked the lazy embedder for its dimension and invoked its model factory. The retained
-[failed attempt](failed-eager-embedder-1/status.json) includes the original receipt, oracle reports,
-empty observation stream and stack trace. No weights were fetched: the probe's factory throws.
-The candidate product fix defers only a new, absent collection until the first actual vector
-operation. The probe, sample population, timing gate and model-open assertions are unchanged.
-A further attempt is warranted only after this product fix passes its correctness checks.
+| Phase | Sessions | Prompt median (ms) | Prompt maximum (ms) |
+|---|---:|---:|---:|
+| First use in each fresh JVM | 3 | 482.941 | 492.871 |
+| Warmup | 15 | 38.704 | 48.817 |
+| Measured warm JVM | 60 | 18.003 | 45.805 |
+
+[Raw observations](observations.jsonl), [receipt](metadata.json), [independent summary](summary.json)
+and [correctness reports](oracle/) identify source
+`d916566f45eddcba3eae0065885dfd4135e04ec9`, runtime JAR hashes, JDK, hardware and background
+process snapshots. The immutable source is `records/2026-12-30-shell-startup-fixed`.
+
+This is headless JLine readiness on the recorded Intel Mac development desktop with a fresh empty
+embedded store. It is not external-process cold start, native-image latency, model loading,
+populated-store startup, terminal-device initialization or remote-server latency. There is no
+baseline arm and no speedup claim. The [protocol](PROTOCOL.md) and instrument were unchanged
+between executable attempts; the pre-data environment amendment remains explicit.
+
+The first executable attempt failed before its first prompt: opening a new collection asked the
+lazy embedder for its dimension and invoked its model factory. The [retained failed attempt](failed-eager-embedder-1/status.json)
+includes its receipt, oracle reports, empty observations and stack trace. No weights were fetched:
+the probe's factory throws. A test reproduced this production defect before the fix. The fix defers
+only an absent collection until an operation needs vectors; existing indexes retain eager recipe
+verification, recovery and purge. The repeated workload was justified by that product correction,
+not a timing retune. Index migration, 1,000-record reopen and physical erasure after the first
+write pass, along with the full CLI checks and reachability gates.
 
 The preflight observations are retained in [preflight-deferred.json](preflight-deferred.json).
 They are scheduling failures, not failed timing trials. No threshold was relaxed and no other
@@ -24,23 +41,9 @@ completion, prompt context and sanitization, fatal/explicit/EOF exit behavior, b
 cache isolation and erasure, and active-request interruption in human and JSON output. The
 interruption test requires a second request before the first response is released.
 
-To measure, use a clean checkout, JDK 25, and build first:
-
-```bash
-./gradlew :memory-cli:check :memory-cli:installDist :verifyReachability :verifyE2eCoverage -PreleasedArtifactsOnly=true
-./gradlew --status
-# Only after confirming no other build is active:
-./gradlew --stop
-python3 benchmark-results/2026-12-19-shell-startup/measure.py
-```
-
-The runner refuses a dirty checkout, existing observations, incomplete correctness reports,
-insufficient disk or CPU-active Java/Python workloads. Desktop and OS activity remains recorded. It records runtime jar hashes, JDK, hardware, process
-preflight, source commit and functional/timing observations. If it completes, run the report tests
-and replace this pending status with the observed result; enable `summarize.py` in the regeneration
-manifest. The report refuses missing sessions, wrong phases/sources, model opens, bad prompt
-context, nonzero exits and inconsistent timers. Its current tests use invented rows only:
+Regenerate the result without repeating timing:
 
 ```bash
 python3 -m unittest discover -s benchmark-results/2026-12-19-shell-startup -p test_summary.py
+python3 benchmark-results/2026-12-19-shell-startup/summarize.py
 ```

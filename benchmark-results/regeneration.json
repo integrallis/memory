@@ -389,9 +389,10 @@
       ]
     },
     "2026-12-19-shell-startup": {
-      "status": "not measured: three busy-host preflights deferred timing before any observation; #402 remains open for its startup acceptance",
-      "steps": [{"run": ["python3", "test_summary.py"]}],
-      "not_run": {"summarize.py": "no observations.jsonl or metadata.json exists: startup timing is deferred, not reported as passing"}
+      "steps": [
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
+      ]
     },
     "2026-12-18-capped-reader-budget": {
       "steps": [
