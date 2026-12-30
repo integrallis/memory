@@ -353,10 +353,17 @@ The source proof is engine-owned and bound to the summary text. An arbitrary rep
 cannot reuse it. Backup restoration hides a covered summary immediately and queues its bytes for
 purge, including repeated restores after a certificate previously reached `PURGED`.
 
+Staged candidates produced by the session extractor are covered when every source reference resolves
+uniquely to that session's transcript or its traced compaction summary. The existing engine-only
+extraction-speaker marker binds the exact staged record: callers cannot introduce it, and saving an
+edited candidate cannot keep it. A candidate that cites a selected source is deleted as a whole;
+unrelated candidates and original records remain. Restored unproven staging is refused and keeps
+purge pending. Manual notes, moved candidates and ambiguous sources are not covered by this path.
+
 An unrelated original sharing a selected source turn still prevents erasure: deleting that raw
 turn would remove its evidence. A request also refuses before mutation when source identity or
 authorship is missing or ambiguous, the partition has summaries without complete source coverage, custom session
-data, staging or task/upload state, or a deployment restore guard has not implemented
+data, unproven staging or task/upload state, or a deployment restore guard has not implemented
 selected-record coverage. A selection without exact source turns still refuses
 a partition with session state. Guarded or
 structured deployments and CANTOR receipts currently fall in that last category. It also refuses

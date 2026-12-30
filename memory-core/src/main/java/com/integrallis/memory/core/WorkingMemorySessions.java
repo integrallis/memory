@@ -2562,9 +2562,7 @@ public final class WorkingMemorySessions {
           for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
             var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
             requireSelectedSessionCoverage(memory);
-            if (!memory.staged().isEmpty())
-              throw new UnsupportedOperationException(
-                  "session staging requires complete source coverage before selective erasure");
+            requireSelectedStagingCoverage(memory);
             var covered = SessionSummarySources.read(memory).orElse(java.util.Set.of());
             for (var ref : selection.sourceTurns()) {
               var count =
@@ -2610,6 +2608,38 @@ public final class WorkingMemorySessions {
           }
           return null;
         });
+  }
+
+  /**
+   * Extraction stamps EXTRACTED_SPEAKER even when attribution is disabled. stage() refuses callers
+   * stating it; save/update require the exact existing record, so it also binds EXTRACTED_FROM.
+   * Unknown staging stays unsupported; source references alone are caller-assertable.
+   */
+  private static void requireSelectedStagingCoverage(WorkingMemory memory) {
+    if (memory.staged().isEmpty()) return;
+    var sources = new java.util.HashMap<String, Integer>();
+    memory.messages().forEach(turn -> sources.merge(turnKey(turn), 1, Integer::sum));
+    SessionSummarySources.read(memory)
+        .orElse(java.util.Set.of())
+        .forEach(id -> sources.merge(turnKey(id), 1, Integer::sum));
+    var seenIds = new java.util.HashSet<String>();
+    for (var record : memory.staged()) {
+      if (!seenIds.add(record.id()) || !record.metadata().containsKey(EXTRACTED_SPEAKER)) {
+        throw new UnsupportedOperationException("staged source coverage is not engine-owned");
+      }
+      var encoded = record.metadata().get(EXTRACTED_FROM);
+      if (!record.scope().equals(memory.scope()) || encoded == null || encoded.isEmpty()) {
+        throw new UnsupportedOperationException(
+            "staged record has no exact in-session source coverage");
+      }
+      var seen = new java.util.HashSet<String>();
+      for (var key : encoded.split(",", -1)) {
+        if (sources.getOrDefault(key, 0) != 1 || !seen.add(key)) {
+          throw new UnsupportedOperationException(
+              "staged source turn is missing, malformed or ambiguous");
+        }
+      }
+    }
   }
 
   private static void requireSelectedSessionCoverage(WorkingMemory memory) {
@@ -2723,6 +2753,7 @@ public final class WorkingMemorySessions {
     // Refuse access instead of releasing text whose provenance cannot be checked.
     try {
       requireSelectedSessionCoverage(memory);
+      requireSelectedStagingCoverage(memory);
     } catch (UnsupportedOperationException unsupported) {
       longTerm.rememberErasedSourceTurns(
           memory.scope(),
@@ -2815,9 +2846,10 @@ public final class WorkingMemorySessions {
                           if (value == null) return 0;
                           var stored = decodeStamped(value);
                           var kept =
-                              withoutSelected(
-                                  withoutSelectedTurns(stored),
-                                  record -> MemoryStore.selectedSourcesLive(record, ids));
+                              withoutSelectedTurns(
+                                  withoutSelected(
+                                      stored,
+                                      record -> MemoryStore.selectedSourcesLive(record, ids)));
                           if (stored == kept) return 0;
                           documents.put(key, encodeStamped(kept));
                           return stored.memory().staged().size()
@@ -3367,7 +3399,7 @@ public final class WorkingMemorySessions {
     }
     var below = below(stamped, epoch);
     longTerm.rememberErasedSourceTurns(below.memory().scope(), observedErasedTurns(below.memory()));
-    return Optional.of(withoutSelected(withoutSelectedTurns(below)).memory());
+    return Optional.of(withoutSelectedTurns(withoutSelected(below)).memory());
   }
 
   /** Filters a restored staging area without lifting any surviving element's storage epoch. */
@@ -3444,6 +3476,8 @@ public final class WorkingMemorySessions {
               .anyMatch(record -> !MemoryStore.selectedSourcesLive(record, erased))) {
             throw new IllegalStateException("record or its source was physically erased");
           }
+          if (selectedTurns.stream().anyMatch(ref -> matchesIncarnation(memory, ref)))
+            requireSelectedStagingCoverage(memory);
           longTerm.rememberErasedCopies(memory.scope(), stored);
           write.run();
         });

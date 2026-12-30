@@ -239,6 +239,269 @@ class SourceTurnErasureTest {
     }
   }
 
+  private static MemoryRecord stagedSource(String id, String source, String text) {
+    try {
+      var key =
+          java.util.HexFormat.of()
+              .formatHex(
+                  java.security.MessageDigest.getInstance("SHA-256")
+                      .digest(
+                          ("id" + '\u001f' + source)
+                              .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                  0,
+                  8);
+      return MemoryRecord.create(
+          id,
+          SESSION,
+          MemoryType.EPISODIC,
+          text,
+          Map.of(WorkingMemorySessions.EXTRACTED_FROM, key),
+          AT);
+    } catch (java.security.NoSuchAlgorithmException unavailable) {
+      throw new AssertionError(unavailable);
+    }
+  }
+
+  private static java.util.List<MemoryRecord> extractStaging(Memory memory) {
+    return memory
+        .sessions()
+        .extractAndStage(
+            SESSION,
+            (messages, now) ->
+                java.util.List.of(
+                    new com.integrallis.memory.api.extraction.ExtractedMemory(
+                        "episodic",
+                        "Willowglass staged private",
+                        java.util.List.of(),
+                        java.util.List.of(),
+                        Optional.empty(),
+                        java.util.List.of("private")),
+                    new com.integrallis.memory.api.extraction.ExtractedMemory(
+                        "episodic",
+                        "Keep another pending fact",
+                        java.util.List.of(),
+                        java.util.List.of(),
+                        Optional.empty(),
+                        java.util.List.of("other"))),
+            AT);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void coveredStagingIsErasedAlongsideItsSourceAndSurvivesRepeatedRestore(
+      boolean compact, @TempDir Path directory) throws Exception {
+    MemoryRecord selected;
+    MemoryRecord kept;
+    try (var memory = builder().persistentIn(directory).build()) {
+      seed(memory);
+      var extracted = extractStaging(memory);
+      selected = extracted.get(0);
+      kept = extracted.get(1);
+      if (compact) compactPrivateTurn(memory);
+    }
+    var backup = Files.readAllBytes(directory.resolve("sessions.log"));
+    for (int attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) Files.write(directory.resolve("sessions.log"), backup);
+      try (var memory = builder().persistentIn(directory).build()) {
+        if (attempt == 0) erase(memory);
+        assertKept(memory);
+        assertThat(memory.sessions().get(SESSION, AT).orElseThrow().staged()).containsExactly(kept);
+        assertThatThrownBy(
+                () ->
+                    memory
+                        .sessions()
+                        .save(memory.sessions().get(SESSION, AT).orElseThrow().stage(selected)))
+            .isInstanceOf(IllegalStateException.class);
+        memory.purgePending();
+        assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+            .isEqualTo(PurgeStatus.PURGED);
+      }
+      assertThat(Files.readString(directory.resolve("sessions.log")))
+          .doesNotContain("Willowglass")
+          .contains("Keep another pending fact");
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"content", "sources", "session", "duplicate"})
+  void modifyingAnExtractedCandidateInvalidatesItsCoverageBeforeErasure(String change) {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var extracted = extractStaging(memory);
+      var window = memory.sessions().get(SESSION, AT).orElseThrow();
+      var original = extracted.getFirst();
+      var changed =
+          switch (change) {
+            case "content" ->
+                MemoryRecord.create(
+                    original.id(),
+                    original.scope(),
+                    original.typeId(),
+                    "Caller replacement",
+                    original.metadata(),
+                    AT);
+            case "sources" ->
+                original.withMetadata(
+                    WorkingMemorySessions.EXTRACTED_FROM,
+                    extracted.getLast().metadata().get(WorkingMemorySessions.EXTRACTED_FROM));
+            case "session" ->
+                MemoryRecord.create(
+                    original.id(),
+                    SCOPE.withSession("another"),
+                    original.typeId(),
+                    original.content(),
+                    original.metadata(),
+                    AT);
+            default -> original;
+          };
+      if (!change.equals("duplicate"))
+        changed = changed.withoutMetadata(WorkingMemorySessions.EXTRACTED_SPEAKER);
+      var replacement = window.withoutStaged(java.util.Set.of(original.id())).stage(changed);
+      if (change.equals("duplicate")) replacement = replacement.stage(changed);
+      memory.sessions().save(replacement);
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.sessions().get(SESSION, AT)).contains(before);
+      assertThat(memory.engine().records(SCOPE)).hasSize(3);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
+  @Test
+  void copyingAnExtractedSpeakerToAnotherSessionIsRefusedBeforeMutation() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var extracted = extractStaging(memory);
+      var target = SCOPE.withSession("another");
+      memory
+          .sessions()
+          .append(
+              target,
+              MemoryMessage.user("Another discussion", AT).withId("private"),
+              AT,
+              Trust.REPORTED,
+              Map.of("author", "tom"));
+      var held = memory.sessions().get(target, AT).orElseThrow();
+      assertThatThrownBy(() -> memory.sessions().save(held.stage(extracted.getFirst())))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("only extraction stamps");
+      assertThat(memory.sessions().get(target, AT)).contains(held);
+      assertThatThrownBy(() -> memory.sessions().stage(target, extracted.getFirst(), AT))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("only extraction stamps");
+    }
+  }
+
+  @Test
+  void candidateWithSelectedAndRetainedSourcesIsDeletedButBothRetainedOriginalsSurvive() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var staged =
+          memory
+              .sessions()
+              .extractAndStage(
+                  SESSION,
+                  (messages, now) ->
+                      java.util.List.of(
+                          new com.integrallis.memory.api.extraction.ExtractedMemory(
+                              "episodic",
+                              "Willowglass composite candidate",
+                              java.util.List.of(),
+                              java.util.List.of(),
+                              Optional.empty(),
+                              java.util.List.of("private", "decision"))),
+                  AT);
+      assertThat(staged).hasSize(1);
+      erase(memory);
+      assertKept(memory);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().staged()).isEmpty();
+      memory.purgePending();
+      append(memory, "fresh", "A fresh independently extracted fact", "tom");
+      var later =
+          memory
+              .sessions()
+              .extractAndStage(
+                  SESSION,
+                  (messages, now) ->
+                      java.util.List.of(
+                          new com.integrallis.memory.api.extraction.ExtractedMemory(
+                              "episodic",
+                              "Fresh candidate",
+                              java.util.List.of(),
+                              java.util.List.of(),
+                              Optional.empty(),
+                              java.util.List.of("fresh"))),
+                  AT);
+      assertThat(later).hasSize(1);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().staged())
+          .containsExactlyElementsOf(later);
+    }
+  }
+
+  @Test
+  void restoredUnprovenStagingCannotHideBehindARetainedTurnOrRemainCertifiedPurged() {
+    var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(store).build()) {
+      seed(memory);
+      var held = memory.sessions().get(SESSION, AT).orElseThrow();
+      memory
+          .sessions()
+          .stage(
+              SESSION, stagedSource("unproven", "other", "Willowglass unproven private copy"), AT);
+      var backup = new java.util.LinkedHashMap<String, String>();
+      store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
+      memory.sessions().save(held);
+      erase(memory);
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+      backup.forEach(store::put);
+      assertThatThrownBy(() -> memory.sessions().get(SESSION, AT))
+          .isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+      assertThatThrownBy(memory::purgePending).isInstanceOf(RuntimeException.class);
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+    }
+  }
+
+  @Test
+  void callerSuppliedValidSourcePointerDoesNotEstablishEngineCoverage() {
+    try (var memory = builder().build()) {
+      seed(memory);
+      memory
+          .sessions()
+          .stage(
+              SESSION,
+              stagedSource("caller-note", "other", "Willowglass unproven private copy"),
+              AT);
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.sessions().get(SESSION, AT)).contains(before);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "unknown", "valid,", "valid,,valid", " valid"})
+  void unknownOrMalformedStagingProvenanceRefusesBeforeMutation(String source) {
+    try (var memory = builder().build()) {
+      seed(memory);
+      var known = stagedSource("pending-private", "private", "Willowglass staged private");
+      var encoded =
+          source.replace("valid", known.metadata().get(WorkingMemorySessions.EXTRACTED_FROM));
+      memory
+          .sessions()
+          .stage(SESSION, known.withMetadata(WorkingMemorySessions.EXTRACTED_FROM, encoded), AT);
+      var before = memory.sessions().get(SESSION, AT).orElseThrow();
+      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
+      assertThat(memory.sessions().get(SESSION, AT)).contains(before);
+      assertThat(memory.engine().records(SCOPE)).hasSize(3);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+    }
+  }
+
   @Test
   void failedTurnsAreStillErasedFromThePhysicalTranscript() {
     try (var memory = builder().build()) {

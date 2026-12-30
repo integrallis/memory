@@ -294,8 +294,10 @@ class AuthorErasureHttpTest {
     }
   }
 
-  @Test
-  void erasesASummaryCreatedThroughAuthenticatedSessionCompaction() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void erasesASummaryCreatedThroughAuthenticatedSessionCompaction(boolean staging)
+      throws Exception {
     var credentials = directory.resolve("principals.json");
     var dana =
         entry(
@@ -348,6 +350,49 @@ class AuthorErasureHttpTest {
           send(app, "POST", "/api/v1/sessions/compacted/promote" + query, null, CONNECTOR.token());
       ok(promoted, 200);
       assertThat(data(promoted).path("promoted").asInt()).isEqualTo(3);
+      var memory = app.getBean(Memory.class);
+      var scope =
+          com.integrallis.memory.api.model.MemoryScope.of("acme", CHANNEL).withSession("compacted");
+      if (staging) {
+        // Seed a second extraction awaiting promotion; erasure still runs through authenticated
+        // HTTP.
+        memory
+            .sessions()
+            .update(
+                scope,
+                java.time.Instant.now(),
+                window ->
+                    window.withMessages(
+                        window.messages().stream()
+                            .map(
+                                turn ->
+                                    new com.integrallis.memory.api.model.MemoryMessage(
+                                        turn.role(),
+                                        turn.content(),
+                                        turn.createdAt(),
+                                        java.util.Optional.empty(),
+                                        turn.failed(),
+                                        turn.id()))
+                            .toList()));
+        memory
+            .sessions()
+            .extractAndStage(
+                scope,
+                (messages, now) ->
+                    messages.stream()
+                        .limit(2)
+                        .map(
+                            turn ->
+                                new com.integrallis.memory.api.extraction.ExtractedMemory(
+                                    "episodic",
+                                    "Pending " + turn.content(),
+                                    List.of(),
+                                    List.of(),
+                                    java.util.Optional.empty(),
+                                    List.of(turn.turnId())))
+                        .toList(),
+                java.time.Instant.now());
+      }
       remember(app, CHANNEL, "dana", "decision", DECISION);
       var compacted =
           send(app, "POST", "/api/v1/sessions/compacted/compact" + query, null, CONNECTOR.token());
@@ -366,6 +411,10 @@ class AuthorErasureHttpTest {
       ok(session, 200);
       assertThat(data(session).path("summary").isNull()).isTrue();
       assertThat(session.body()).doesNotContain(ERASED).contains(OTHER, OUTSIDE);
+      if (staging)
+        assertThat(memory.sessions().get(scope, java.time.Instant.now()).orElseThrow().staged())
+            .extracting(com.integrallis.memory.api.model.MemoryRecord::content)
+            .containsExactly("Pending " + OTHER);
       var records =
           send(
               app,
