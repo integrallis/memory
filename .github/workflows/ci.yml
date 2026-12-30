@@ -195,25 +195,17 @@ jobs:
         with:
           path: ${{ env.MEMORY_E2E_DATASET_CACHE }}
           key: longmemeval-s-d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442
+      - name: Test the scenario-results gate
+        run: python3 -m unittest discover -s tools/ci -v
       - name: Run the scenarios
         # Released artifacts only, as memory-server/docker/build-image.sh builds the image's jar.
         run: >
           ./gradlew :memory-e2e:e2eTest -PreleasedArtifactsOnly=true
           --max-workers=2 --no-daemon --console=plain
       - name: Count the scenario results
-        # Zero scenarios run is a failure: a job that ran nothing has proven nothing.
+        # Harness self-tests cannot stand in for executed product scenarios (#794).
         if: always()
-        run: |
-          python3 - <<'PY'
-          import glob, re, sys
-          tests = fails = skipped = 0
-          for f in glob.glob("memory-e2e/build/test-results/e2eTest/*.xml"):
-              m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', open(f).read(600))
-              if m:
-                  tests += int(m[1]); skipped += int(m[2]); fails += int(m[3]) + int(m[4])
-          print(f"{tests} scenarios, {fails} failures or errors, {skipped} skipped (blocked)")
-          sys.exit(1 if tests - skipped == 0 or fails else 0)
-          PY
+        run: python3 tools/ci/check_e2e_results.py
       - name: Retain server logs and results
         if: always()
         uses: actions/upload-artifact@v7
