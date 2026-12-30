@@ -1160,7 +1160,8 @@ def run(args):
     results["cost"] = cost_block(
         {"reader": client.usage}, {"reader": client.response_models}, client.search_ms,
         results["individual_results"], ingest=ingest_meter.as_dict(),
-        server_after=after if isinstance(after, dict) else None)
+        server_after=after if isinstance(after, dict) else None,
+        providers={"reader": client.model.provider})
     warn_unfilled(results["cost"])
     if after.get("facts") == "true":
         if after.get("factsModelResolved") not in ("", None) and \

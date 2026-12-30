@@ -427,6 +427,12 @@ tasks.register("printProbeClasspath") {
     doLast { println(cp.asPath) }
 }
 
+// The local reader includes its small generation marker beside the normal probe runtime.
+tasks.register("printLocalReaderClasspath") {
+    val cp = sourceSets["main"].runtimeClasspath + localReaderModels
+    doLast { println(cp.asPath) }
+}
+
 // #85: gold survival under each profile's decay constants, on LongMemEval-S and LoCoMo-10.
 // Protocol: benchmark-results/2026-11-04-w3.8-gold-survival/README.md. Deterministic, no model.
 tasks.register<JavaExec>("goldSurvival") {
