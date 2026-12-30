@@ -54,7 +54,7 @@ formal linearizability proof. Keep real S3/R2 qualification separate.
   explicit exclusions. It is a candidate for a second independent implementation; run these same
   contracts and restore scenarios before adding it to CI or recommending a deployment.
 - [Garage](https://garagehq.deuxfleurs.fr/documentation/design/goals/) targets lightweight,
-  geographically distributed storage. Its
+  storage across geographic locations. Its
   [compatibility table](https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/)
   lists no bucket versioning. Evaluate that narrower surface against deployment requirements and
   qualify conditional writes explicitly.

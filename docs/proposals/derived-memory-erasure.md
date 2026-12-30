@@ -106,9 +106,9 @@ A tenant-level rollup is a real feature and Stage A forbids it. When it is wante
 answer first is **what kind of thing a derived record is**, because the answer decides the mechanism:
 
 - **Derived-as-cache.** The record is a materialisation of live sources and can be recomputed. Then
-  erasure is *cache invalidation*, which is free and needs no walk. This is the same framing
-  `datomic-concepts.md` §2.1 already argues for indexes: the log is authoritative, everything
-  derived is a rebuildable cache. A summary fits that description better than it fits "a memory".
+  erasure invalidates the derived cache. The [record/index distinction](datomic-concepts.md#records-and-indexes)
+  applies here: source records remain authoritative. Invalidating a cache still needs a way to
+  find affected entries; regeneration also needs readable surviving sources.
 - **Derived-as-record.** The record is an authored artefact someone relies on by id, with its own
   trust and lifecycle. Then it needs the closure walk, and erasure must decide per record between
   deleting it (correct, but destroys other subjects' legitimate content) and regenerating it without

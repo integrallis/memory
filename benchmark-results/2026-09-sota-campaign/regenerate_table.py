@@ -568,7 +568,7 @@ def readme_block():
         L += ["", "Protocol deviations: judged by a model other than the benchmark's pinned hosted judge. Not "
                   "comparable with the table above or with published-protocol scores.", ""] + head
         L += [line(c["source"], c["label"]) for c in sr.require_one_protocol(deviating, "README block, deviations")]
-    L += ["", "Rows from " + ", ".join(f"`{s}`" for s, _ in README_ROWS) + ", in that order.", "", README_END]
+    L += ["", "Rows from " + ", ".join(f"[`{s}`]({s})" for s, _ in README_ROWS) + ", in that order.", "", README_END]
     return "\n".join(L)
 
 

@@ -14,9 +14,8 @@ authoritative.
 
 ## Why this library
 
-Chat-history stores keep a window of recent messages, and file-notes memory tools keep whatever an
-agent last wrote. Neither knows which of two statements is current, who wrote it, or what was
-believed last week. This library is the long-term layer beside your framework's chat history:
+Memory keeps governed long-term records beside your framework's conversation history. It makes
+write authority, current and historical readings, and access checks explicit:
 
 - **Bi-temporal memory.** Every record carries when it was true (valid time) and when the store
   learned it (transaction time), so you can ask what was true then and what you knew then. A
@@ -45,6 +44,15 @@ believed last week. This library is the long-term layer beside your framework's 
   index, valid as an OKF bundle and readable by file-based agent memory tools. Evidence:
   [projection format](docs/projection-format.md),
   [`09-projection-reflects-a-write.yaml`](memory-e2e/src/e2eTest/resources/scenarios/09-projection-reflects-a-write.yaml).
+
+## Where this sits
+
+Keep conversation history in your framework's session store; add Memory for governed long-term
+records. Spring AI Session and LangChain4j chat memory manage conversational context,
+AutoMemoryTools provides agent-managed file notes, and Amazon Bedrock AgentCore offers a managed
+memory service with Spring AI integration. These describe different integration choices, not a
+measured ranking. See [Where Memory fits](docs/positioning.md) for primary sources, deployment
+boundaries and evidence. The `swe` profile has not been qualified for coding-task improvement.
 
 ## Quick start
 
@@ -287,7 +295,7 @@ protocol, prompt, jar hash, box, dates and caveats.
 | LoCoMo-10, categories 1 to 4, judged | judged acc | 74.87 | 0.34 | 3 of 3 | 25.78 | `gpt-4o-mini-2024-07-18` | 2026-11-01 | measured before the #209 index fix; E120 could not replay it: effect undetermined |
 | MemoryAgentBench Conflict Resolution, the benchmark's prompt | SubEM | 64.92 | 0.73 | 3 of 3 | not recorded | `gpt-4o-mini-2024-07-18` | 2026-11-02 | measured before the #209 index fix; E120 did not replay it: effect undetermined |
 
-Rows from `benchmark-results/2026-11-01-w1.2-longmemeval-judged/replicates.json`, `benchmark-results/2026-11-01-w1.3-locomo-judged/replicates.json`, `benchmark-results/2026-11-02-g11-mab-pin-oldest-first/replicates-rank.json`, in that order.
+Rows from [`benchmark-results/2026-11-01-w1.2-longmemeval-judged/replicates.json`](benchmark-results/2026-11-01-w1.2-longmemeval-judged/replicates.json), [`benchmark-results/2026-11-01-w1.3-locomo-judged/replicates.json`](benchmark-results/2026-11-01-w1.3-locomo-judged/replicates.json), [`benchmark-results/2026-11-02-g11-mab-pin-oldest-first/replicates-rank.json`](benchmark-results/2026-11-02-g11-mab-pin-oldest-first/replicates-rank.json), in that order.
 
 <!-- END GENERATED benchmarks -->
 

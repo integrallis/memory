@@ -10337,7 +10337,7 @@ public final class MemoryStore implements AutoCloseable {
    * the direction is the one the design predicts: a guess of "many" on a relation that really holds
    * one value suppresses the retirement, the stale value stays current, and a later question is
    * answered from it. Temporal databases put cardinality on the attribute and store it once ({@code
-   * docs/proposals/datomic-concepts.md} §2.4); this now does the same.
+   * docs/proposals/datomic-concepts.md}, Predicate cardinality); this now does the same.
    *
    * <p>Defaulting undeclared relations to single-valued is the aggressive choice and it is
    * deliberate. It is also not destructive here: superseding does not delete the earlier record, it
