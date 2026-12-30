@@ -9,6 +9,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   uncovered state and reopen its purge obligations. New task statuses carry an engine-owned
   creation boundary, so tasks settled after the erasure remain readable. Existing opaque task
   state still refuses selective erasure; this does not claim selective task-state deletion.
+- Packed contexts explicitly name missing current versions when a historical record or a derived
+  record survives the budget but its correction does not (#520). The notice participates in the
+  exact token ceiling, and another partition's equal record ID cannot suppress it.
 
 - Use released Vectors 0.1.52 throughout the resolved runtime. Finite zero-norm cosine inputs
   have the same defined score across vector operations, avoiding NaN in raw-cosine HNSW builds.

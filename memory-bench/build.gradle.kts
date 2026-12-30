@@ -451,6 +451,14 @@ tasks.register<JavaExec>("cappedIndexParity") {
     maxHeapSize = "4g"
 }
 
+tasks.register<JavaExec>("currentVersionCoverage") {
+    group = "application"
+    description = "Qualifies current-version coupling on published correction datasets."
+    mainClass.set("com.integrallis.memory.bench.CurrentVersionCoverage")
+    classpath = sourceSets["main"].runtimeClasspath + localReaderModels
+    maxHeapSize = "4g"
+}
+
 // #20: an OKF export of a real scope (LongMemEval-S turns) held to the OKF validator port.
 tasks.register<JavaExec>("okfExportCheck") {
     group = "application"

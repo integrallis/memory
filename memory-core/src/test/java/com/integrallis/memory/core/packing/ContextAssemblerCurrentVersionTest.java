@@ -209,7 +209,9 @@ class ContextAssemblerCurrentVersionTest {
 
     assertThat(packed.included().stream().map(MemoryRecord::id)).containsExactly("h");
     assertThat(packed.dropped().stream().map(MemoryRecord::id)).containsExactly("c");
-    assertThat(packed.text()).contains("[historical; current version: c]");
+    assertThat(packed.text())
+        .contains("[historical; current version: c]")
+        .contains("[current version not included: c]");
 
     var roomy =
         ContextAssembler.builder()
@@ -219,5 +221,46 @@ class ContextAssemblerCurrentVersionTest {
             .build()
             .assemble(List.of(HISTORICAL, CURRENT), "");
     assertThat(roomy.included().stream().map(MemoryRecord::id)).containsExactly("h", "c");
+    assertThat(roomy.text()).doesNotContain("current version not included");
+  }
+
+  @Test
+  void missingCorrectionsAreScopedAndRenderedInBothStrategies() {
+    var elsewhere =
+        MemoryRecord.create(
+            "c",
+            MemoryScope.of("other", "user"),
+            MemoryType.SEMANTIC,
+            "A different record.",
+            Map.of(),
+            T0);
+    for (var strategy : com.integrallis.memory.api.packing.PackingStrategy.values()) {
+      var packed =
+          ContextAssembler.builder()
+              .strategy(strategy)
+              .build()
+              .assemble(List.of(HISTORICAL, elsewhere), "");
+      assertThat(packed.text()).contains("[current version not included: c]");
+    }
+  }
+
+  @Test
+  void derivedRecordsNameOnlyMissingSourceCorrections() {
+    var derived =
+        MemoryRecord.create(
+            "d",
+            S,
+            MemoryType.SEMANTIC,
+            "Summary.",
+            Map.of(
+                MemoryStore.STALE_SOURCE_RETIRED_KEY,
+                "s1,s2",
+                MemoryStore.STALE_SOURCE_CURRENT_KEY,
+                "c,c2"),
+            T0);
+    var packed = ContextAssembler.builder().build().assemble(List.of(derived, CURRENT), "");
+    assertThat(packed.text())
+        .contains("[current version not included: c2]")
+        .doesNotContain("[current version not included: c]");
   }
 }

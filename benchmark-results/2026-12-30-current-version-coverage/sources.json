@@ -1,0 +1,16 @@
+{
+  "MQuAKE-T.json": {
+    "bytes": 8889248,
+    "fetchedAt": "2026-12-30T14:51:59.865940+00:00",
+    "records": 1868,
+    "sha256": "58500a1d4aaf9e036c23a1d9dd6be2d73d693e35a695614842f211ea5aff59f2",
+    "url": "https://raw.githubusercontent.com/princeton-nlp/MQuAKE/fb43dadc2d8cd19d08ce81c63d957b59deb3f3cd/datasets/MQuAKE-T.json"
+  },
+  "counterfact.json": {
+    "bytes": 45108470,
+    "fetchedAt": "2026-12-30T14:51:58.704442+00:00",
+    "records": 21919,
+    "sha256": "d017056125178a13728594e66a801357a8db9ed7973a7425554bb4271de9fc6f",
+    "url": "https://rome.baulab.info/data/dsets/counterfact.json"
+  }
+}

@@ -321,6 +321,13 @@ jobs:
           key: lme-d6f21ea9d60a0d56-821a2034d219ab45
       - name: Fetch them when the cache is cold (digest-verified)
         run: benchmark-results/2026-11-04-index-scale-impact/fetch-data.sh
+      - name: Cache the pinned native correction datasets
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MEMORY_DATASETS }}/cache/current-version-qualification
+          key: corrections-d017056125178a13-58500a1d4aaf9e03
+      - name: Fetch and verify the native correction datasets
+        run: python3 benchmark-results/2026-12-30-current-version-coverage/fetch_data.py
       - name: Every evidence record regenerates to its committed bytes
         # #303: each record's regenerate.sh / reproduce.sh / summarize.py, as listed in
         # benchmark-results/regeneration.json, runs in a copy of the repository; a changed or added

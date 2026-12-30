@@ -1,0 +1,181 @@
+{
+  "arms": [
+    {
+      "annotationCorrect": 21919,
+      "baselineValid": 21919,
+      "budget": 128,
+      "budgetViolations": 0,
+      "cases": 21919,
+      "dataset": "counterfact",
+      "empty": 0,
+      "enabled": false,
+      "historicalOnly": 21919,
+      "missingSuccessorFlag": 0,
+      "pair": 0,
+      "recallAnnotationsCorrect": 21919,
+      "successorDelivered": 0,
+      "unflaggedHistorical": 21919
+    },
+    {
+      "annotationCorrect": 21919,
+      "baselineValid": 21919,
+      "budget": 512,
+      "budgetViolations": 0,
+      "cases": 21919,
+      "dataset": "counterfact",
+      "empty": 0,
+      "enabled": false,
+      "historicalOnly": 21919,
+      "missingSuccessorFlag": 0,
+      "pair": 0,
+      "recallAnnotationsCorrect": 21919,
+      "successorDelivered": 0,
+      "unflaggedHistorical": 21919
+    },
+    {
+      "annotationCorrect": 21919,
+      "baselineValid": 21919,
+      "budget": 128,
+      "budgetViolations": 0,
+      "cases": 21919,
+      "dataset": "counterfact",
+      "empty": 21747,
+      "enabled": true,
+      "historicalOnly": 172,
+      "missingSuccessorFlag": 172,
+      "pair": 0,
+      "recallAnnotationsCorrect": 21919,
+      "successorDelivered": 21919,
+      "unflaggedHistorical": 0
+    },
+    {
+      "annotationCorrect": 21919,
+      "baselineValid": 21919,
+      "budget": 512,
+      "budgetViolations": 0,
+      "cases": 21919,
+      "dataset": "counterfact",
+      "empty": 0,
+      "enabled": true,
+      "historicalOnly": 0,
+      "missingSuccessorFlag": 0,
+      "pair": 21919,
+      "recallAnnotationsCorrect": 21919,
+      "successorDelivered": 21919,
+      "unflaggedHistorical": 0
+    },
+    {
+      "annotationCorrect": 1868,
+      "baselineValid": 1868,
+      "budget": 128,
+      "budgetViolations": 0,
+      "cases": 1868,
+      "dataset": "mquake-t",
+      "empty": 0,
+      "enabled": false,
+      "historicalOnly": 1868,
+      "missingSuccessorFlag": 0,
+      "pair": 0,
+      "recallAnnotationsCorrect": 1868,
+      "successorDelivered": 0,
+      "unflaggedHistorical": 1868
+    },
+    {
+      "annotationCorrect": 1868,
+      "baselineValid": 1868,
+      "budget": 512,
+      "budgetViolations": 0,
+      "cases": 1868,
+      "dataset": "mquake-t",
+      "empty": 0,
+      "enabled": false,
+      "historicalOnly": 1868,
+      "missingSuccessorFlag": 0,
+      "pair": 0,
+      "recallAnnotationsCorrect": 1868,
+      "successorDelivered": 0,
+      "unflaggedHistorical": 1868
+    },
+    {
+      "annotationCorrect": 1868,
+      "baselineValid": 1868,
+      "budget": 128,
+      "budgetViolations": 0,
+      "cases": 1868,
+      "dataset": "mquake-t",
+      "empty": 1867,
+      "enabled": true,
+      "historicalOnly": 1,
+      "missingSuccessorFlag": 1,
+      "pair": 0,
+      "recallAnnotationsCorrect": 1868,
+      "successorDelivered": 1868,
+      "unflaggedHistorical": 0
+    },
+    {
+      "annotationCorrect": 1868,
+      "baselineValid": 1868,
+      "budget": 512,
+      "budgetViolations": 0,
+      "cases": 1868,
+      "dataset": "mquake-t",
+      "empty": 0,
+      "enabled": true,
+      "historicalOnly": 0,
+      "missingSuccessorFlag": 0,
+      "pair": 1868,
+      "recallAnnotationsCorrect": 1868,
+      "successorDelivered": 1868,
+      "unflaggedHistorical": 0
+    }
+  ],
+  "componentGatePassed": true,
+  "defaultChanged": false,
+  "metric": "native correction delivery and explicit missing-correction flags; no reader",
+  "receipts": [
+    {
+      "casesSha256": "77b9883e55d72816e5b8e2286d4e15976896099914f5d41e0e212a3e29612a14",
+      "completedCases": 23787,
+      "finishedAt": "2026-12-30T15:25:10.720619Z",
+      "inputs": {
+        "MQuAKE-T.json": "58500a1d4aaf9e036c23a1d9dd6be2d73d693e35a695614842f211ea5aff59f2",
+        "counterfact.json": "d017056125178a13728594e66a801357a8db9ed7973a7425554bb4271de9fc6f"
+      },
+      "java": "25.0.3+9-LTS",
+      "maxHeapBytes": 4294967296,
+      "retrieval": "lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+      "startedAt": "2026-12-30T15:18:30.050388Z",
+      "tokenizer": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1"
+    },
+    {
+      "casesSha256": "77b9883e55d72816e5b8e2286d4e15976896099914f5d41e0e212a3e29612a14",
+      "completedCases": 23787,
+      "finishedAt": "2026-12-30T15:27:59.535959Z",
+      "inputs": {
+        "MQuAKE-T.json": "58500a1d4aaf9e036c23a1d9dd6be2d73d693e35a695614842f211ea5aff59f2",
+        "counterfact.json": "d017056125178a13728594e66a801357a8db9ed7973a7425554bb4271de9fc6f"
+      },
+      "java": "25.0.3+9-LTS",
+      "maxHeapBytes": 4294967296,
+      "retrieval": "lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+      "startedAt": "2026-12-30T15:25:11.868326Z",
+      "tokenizer": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1"
+    },
+    {
+      "casesSha256": "77b9883e55d72816e5b8e2286d4e15976896099914f5d41e0e212a3e29612a14",
+      "completedCases": 23787,
+      "finishedAt": "2026-12-30T15:30:55.800529Z",
+      "inputs": {
+        "MQuAKE-T.json": "58500a1d4aaf9e036c23a1d9dd6be2d73d693e35a695614842f211ea5aff59f2",
+        "counterfact.json": "d017056125178a13728594e66a801357a8db9ed7973a7425554bb4271de9fc6f"
+      },
+      "java": "25.0.3+9-LTS",
+      "maxHeapBytes": 4294967296,
+      "retrieval": "lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+      "startedAt": "2026-12-30T15:28:01.079740Z",
+      "tokenizer": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1"
+    }
+  ],
+  "replicates": 3,
+  "source": "6e39b202c55a58a6f86475e744460dcb007fbb3b"
+}
