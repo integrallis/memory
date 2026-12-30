@@ -1,0 +1,526 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# JMH version: 1.37
+# VM version: JDK 25.0.5.1, OpenJDK 64-Bit Server VM, 25.0.5.1+2-LTS
+# VM invoker: ~/hostedtoolcache/Java_Temurin-Hotspot_jdk/25.0.5-100000002.0/arm64/Contents/Home/bin/java
+# VM options: --add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED -Xmx1g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 3 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk
+# Parameters: (count = 100, route = full)
+
+# Run progress: 0.00% complete, ETA 00:01:12
+# Fork: 1 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 880.210 us/op
+# Warmup Iteration   2: 596.656 us/op
+# Warmup Iteration   3: 559.346 us/op
+Iteration   1: 508.859 us/op
+                 gc.alloc.rate:      2188.471 MB/sec
+                 gc.alloc.rate.norm: 1167991.484 B/op
+                 gc.count:           20.000 counts
+                 gc.time:            14.000 ms
+
+Iteration   2: 478.477 us/op
+                 gc.alloc.rate:      2327.282 MB/sec
+                 gc.alloc.rate.norm: 1167979.820 B/op
+                 gc.count:           20.000 counts
+                 gc.time:            15.000 ms
+
+Iteration   3: 536.726 us/op
+                 gc.alloc.rate:      2074.824 MB/sec
+                 gc.alloc.rate.norm: 1167963.582 B/op
+                 gc.count:           17.000 counts
+                 gc.time:            13.000 ms
+
+Iteration   4: 552.481 us/op
+                 gc.alloc.rate:      2015.397 MB/sec
+                 gc.alloc.rate.norm: 1167963.505 B/op
+                 gc.count:           18.000 counts
+                 gc.time:            15.000 ms
+
+Iteration   5: 470.524 us/op
+                 gc.alloc.rate:      2352.742 MB/sec
+                 gc.alloc.rate.norm: 1167990.569 B/op
+                 gc.count:           22.000 counts
+                 gc.time:            15.000 ms
+
+
+# Run progress: 11.11% complete, ETA 00:01:12
+# Fork: 2 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 847.032 us/op
+# Warmup Iteration   2: 520.988 us/op
+# Warmup Iteration   3: 487.210 us/op
+Iteration   1: 510.410 us/op
+                 gc.alloc.rate:      2192.585 MB/sec
+                 gc.alloc.rate.norm: 1174427.529 B/op
+                 gc.count:           19.000 counts
+                 gc.time:            12.000 ms
+
+Iteration   2: 502.552 us/op
+                 gc.alloc.rate:      2228.062 MB/sec
+                 gc.alloc.rate.norm: 1174423.963 B/op
+                 gc.count:           19.000 counts
+                 gc.time:            13.000 ms
+
+Iteration   3: 434.634 us/op
+                 gc.alloc.rate:      2576.162 MB/sec
+                 gc.alloc.rate.norm: 1174410.799 B/op
+                 gc.count:           23.000 counts
+                 gc.time:            12.000 ms
+
+Iteration   4: 417.682 us/op
+                 gc.alloc.rate:      2680.892 MB/sec
+                 gc.alloc.rate.norm: 1174410.594 B/op
+                 gc.count:           24.000 counts
+                 gc.time:            12.000 ms
+
+Iteration   5: 420.003 us/op
+                 gc.alloc.rate:      2662.995 MB/sec
+                 gc.alloc.rate.norm: 1174438.007 B/op
+                 gc.count:           23.000 counts
+                 gc.time:            11.000 ms
+
+
+# Run progress: 22.22% complete, ETA 00:01:03
+# Fork: 3 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 702.349 us/op
+# Warmup Iteration   2: 528.692 us/op
+# Warmup Iteration   3: 504.204 us/op
+Iteration   1: 439.189 us/op
+                 gc.alloc.rate:      2548.819 MB/sec
+                 gc.alloc.rate.norm: 1174534.537 B/op
+                 gc.count:           23.000 counts
+                 gc.time:            11.000 ms
+
+Iteration   2: 467.170 us/op
+                 gc.alloc.rate:      2396.818 MB/sec
+                 gc.alloc.rate.norm: 1174529.773 B/op
+                 gc.count:           23.000 counts
+                 gc.time:            13.000 ms
+
+Iteration   3: 515.470 us/op
+                 gc.alloc.rate:      2172.545 MB/sec
+                 gc.alloc.rate.norm: 1174523.168 B/op
+                 gc.count:           21.000 counts
+                 gc.time:            11.000 ms
+
+Iteration   4: 498.739 us/op
+                 gc.alloc.rate:      2245.064 MB/sec
+                 gc.alloc.rate.norm: 1174523.280 B/op
+                 gc.count:           20.000 counts
+                 gc.time:            10.000 ms
+
+Iteration   5: 483.402 us/op
+                 gc.alloc.rate:      2310.313 MB/sec
+                 gc.alloc.rate.norm: 1174552.327 B/op
+                 gc.count:           21.000 counts
+                 gc.time:            12.000 ms
+
+
+
+Result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk":
+  482.421 ±(99.9%) 44.017 us/op [Average]
+  (min, avg, max) = (417.682, 482.421, 552.481), stdev = 41.174
+  CI (99.9%): [438.404, 526.438] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.alloc.rate":
+  2331.532 ±(99.9%) 220.065 MB/sec [Average]
+  (min, avg, max) = (2015.397, 2331.532, 2680.892), stdev = 205.849
+  CI (99.9%): [2111.467, 2551.596] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.alloc.rate.norm":
+  1172310.862 ±(99.9%) 3390.897 B/op [Average]
+  (min, avg, max) = (1167963.505, 1172310.862, 1174552.327), stdev = 3171.847
+  CI (99.9%): [1168919.965, 1175701.760] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.count":
+  313.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (17.000, 20.867, 24.000), stdev = 2.100
+  CI (99.9%): [313.000, 313.000] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.time":
+  189.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (10.000, 12.600, 15.000), stdev = 1.595
+  CI (99.9%): [189.000, 189.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 25.0.5.1, OpenJDK 64-Bit Server VM, 25.0.5.1+2-LTS
+# VM invoker: ~/hostedtoolcache/Java_Temurin-Hotspot_jdk/25.0.5-100000002.0/arm64/Contents/Home/bin/java
+# VM options: --add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED -Xmx1g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 3 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk
+# Parameters: (count = 1000, route = full)
+
+# Run progress: 33.33% complete, ETA 00:00:54
+# Fork: 1 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 9823.520 us/op
+# Warmup Iteration   2: 4978.598 us/op
+# Warmup Iteration   3: 4684.151 us/op
+Iteration   1: 4710.648 us/op
+                 gc.alloc.rate:      2341.553 MB/sec
+                 gc.alloc.rate.norm: 11567981.400 B/op
+                 gc.count:           22.000 counts
+                 gc.time:            20.000 ms
+
+Iteration   2: 4429.955 us/op
+                 gc.alloc.rate:      2489.620 MB/sec
+                 gc.alloc.rate.norm: 11567981.278 B/op
+                 gc.count:           21.000 counts
+                 gc.time:            15.000 ms
+
+Iteration   3: 4789.135 us/op
+                 gc.alloc.rate:      2303.081 MB/sec
+                 gc.alloc.rate.norm: 11567982.539 B/op
+                 gc.count:           20.000 counts
+                 gc.time:            17.000 ms
+
+Iteration   4: 5288.535 us/op
+                 gc.alloc.rate:      2085.172 MB/sec
+                 gc.alloc.rate.norm: 11567986.718 B/op
+                 gc.count:           19.000 counts
+                 gc.time:            21.000 ms
+
+Iteration   5: 5049.157 us/op
+                 gc.alloc.rate:      2178.218 MB/sec
+                 gc.alloc.rate.norm: 11568268.177 B/op
+                 gc.count:           20.000 counts
+                 gc.time:            16.000 ms
+
+
+# Run progress: 44.44% complete, ETA 00:00:45
+# Fork: 2 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 8047.064 us/op
+# Warmup Iteration   2: 4629.806 us/op
+# Warmup Iteration   3: 4736.193 us/op
+Iteration   1: 4782.871 us/op
+                 gc.alloc.rate:      2305.393 MB/sec
+                 gc.alloc.rate.norm: 11567982.552 B/op
+                 gc.count:           21.000 counts
+                 gc.time:            19.000 ms
+
+Iteration   2: 5634.341 us/op
+                 gc.alloc.rate:      1957.417 MB/sec
+                 gc.alloc.rate.norm: 11567991.200 B/op
+                 gc.count:           15.000 counts
+                 gc.time:            15.000 ms
+
+Iteration   3: 4618.508 us/op
+                 gc.alloc.rate:      2388.104 MB/sec
+                 gc.alloc.rate.norm: 11567980.437 B/op
+                 gc.count:           22.000 counts
+                 gc.time:            19.000 ms
+
+Iteration   4: 4721.404 us/op
+                 gc.alloc.rate:      2336.162 MB/sec
+                 gc.alloc.rate.norm: 11567977.543 B/op
+                 gc.count:           20.000 counts
+                 gc.time:            16.000 ms
+
+Iteration   5: 4766.051 us/op
+                 gc.alloc.rate:      2309.261 MB/sec
+                 gc.alloc.rate.norm: 11568290.930 B/op
+                 gc.count:           18.000 counts
+                 gc.time:            14.000 ms
+
+
+# Run progress: 55.56% complete, ETA 00:00:36
+# Fork: 3 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 9652.405 us/op
+# Warmup Iteration   2: 4504.574 us/op
+# Warmup Iteration   3: 4847.436 us/op
+Iteration   1: 4831.095 us/op
+                 gc.alloc.rate:      2280.963 MB/sec
+                 gc.alloc.rate.norm: 11568009.121 B/op
+                 gc.count:           18.000 counts
+                 gc.time:            16.000 ms
+
+Iteration   2: 5133.845 us/op
+                 gc.alloc.rate:      2147.243 MB/sec
+                 gc.alloc.rate.norm: 11568008.219 B/op
+                 gc.count:           19.000 counts
+                 gc.time:            19.000 ms
+
+Iteration   3: 4591.215 us/op
+                 gc.alloc.rate:      2402.401 MB/sec
+                 gc.alloc.rate.norm: 11568004.209 B/op
+                 gc.count:           21.000 counts
+                 gc.time:            19.000 ms
+
+Iteration   4: 5521.050 us/op
+                 gc.alloc.rate:      1997.712 MB/sec
+                 gc.alloc.rate.norm: 11568007.691 B/op
+                 gc.count:           17.000 counts
+                 gc.time:            19.000 ms
+
+Iteration   5: 4535.086 us/op
+                 gc.alloc.rate:      2427.799 MB/sec
+                 gc.alloc.rate.norm: 11568265.800 B/op
+                 gc.count:           21.000 counts
+                 gc.time:            17.000 ms
+
+
+
+Result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk":
+  4893.526 ±(99.9%) 383.051 us/op [Average]
+  (min, avg, max) = (4429.955, 4893.526, 5634.341), stdev = 358.306
+  CI (99.9%): [4510.476, 5276.577] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.alloc.rate":
+  2263.340 ±(99.9%) 168.297 MB/sec [Average]
+  (min, avg, max) = (1957.417, 2263.340, 2489.620), stdev = 157.425
+  CI (99.9%): [2095.043, 2431.637] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.alloc.rate.norm":
+  11568047.854 ±(99.9%) 126.342 B/op [Average]
+  (min, avg, max) = (11567977.543, 11568047.854, 11568290.930), stdev = 118.180
+  CI (99.9%): [11567921.512, 11568174.196] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.count":
+  294.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (15.000, 19.600, 22.000), stdev = 1.957
+  CI (99.9%): [294.000, 294.000] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.time":
+  262.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (14.000, 17.467, 21.000), stdev = 2.100
+  CI (99.9%): [262.000, 262.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 25.0.5.1, OpenJDK 64-Bit Server VM, 25.0.5.1+2-LTS
+# VM invoker: ~/hostedtoolcache/Java_Temurin-Hotspot_jdk/25.0.5-100000002.0/arm64/Contents/Home/bin/java
+# VM options: --add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED -Xmx1g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 3 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk
+# Parameters: (count = 10000, route = full)
+
+# Run progress: 66.67% complete, ETA 00:00:27
+# Fork: 1 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 89606.868 us/op
+# Warmup Iteration   2: 67331.891 us/op
+# Warmup Iteration   3: 74374.409 us/op
+Iteration   1: 58712.721 us/op
+                 gc.alloc.rate:      1881.223 MB/sec
+                 gc.alloc.rate.norm: 115855016.842 B/op
+                 gc.count:           10.000 counts
+                 gc.time:            34.000 ms
+
+Iteration   2: 58118.715 us/op
+                 gc.alloc.rate:      1900.707 MB/sec
+                 gc.alloc.rate.norm: 115855011.368 B/op
+                 gc.count:           10.000 counts
+                 gc.time:            34.000 ms
+
+Iteration   3: 58604.949 us/op
+                 gc.alloc.rate:      1884.729 MB/sec
+                 gc.alloc.rate.norm: 115855032.000 B/op
+                 gc.count:           9.000 counts
+                 gc.time:            31.000 ms
+
+Iteration   4: 64087.847 us/op
+                 gc.alloc.rate:      1723.611 MB/sec
+                 gc.alloc.rate.norm: 115855032.000 B/op
+                 gc.count:           10.000 counts
+                 gc.time:            37.000 ms
+
+Iteration   5: 57973.197 us/op
+                 gc.alloc.rate:      1895.987 MB/sec
+                 gc.alloc.rate.norm: 115871063.579 B/op
+                 gc.count:           10.000 counts
+                 gc.time:            34.000 ms
+
+
+# Run progress: 77.78% complete, ETA 00:00:18
+# Fork: 2 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 105481.800 us/op
+# Warmup Iteration   2: 64372.434 us/op
+# Warmup Iteration   3: 70711.474 us/op
+Iteration   1: 62734.699 us/op
+                 gc.alloc.rate:      1759.417 MB/sec
+                 gc.alloc.rate.norm: 115855057.412 B/op
+                 gc.count:           9.000 counts
+                 gc.time:            44.000 ms
+
+Iteration   2: 65734.425 us/op
+                 gc.alloc.rate:      1677.959 MB/sec
+                 gc.alloc.rate.norm: 115855081.000 B/op
+                 gc.count:           8.000 counts
+                 gc.time:            38.000 ms
+
+Iteration   3: 64082.590 us/op
+                 gc.alloc.rate:      1723.749 MB/sec
+                 gc.alloc.rate.norm: 115855030.222 B/op
+                 gc.count:           10.000 counts
+                 gc.time:            37.000 ms
+
+Iteration   4: 63827.380 us/op
+                 gc.alloc.rate:      1730.604 MB/sec
+                 gc.alloc.rate.norm: 115855053.176 B/op
+                 gc.count:           9.000 counts
+                 gc.time:            41.000 ms
+
+Iteration   5: 69059.341 us/op
+                 gc.alloc.rate:      1592.551 MB/sec
+                 gc.alloc.rate.norm: 115873018.353 B/op
+                 gc.count:           9.000 counts
+                 gc.time:            44.000 ms
+
+
+# Run progress: 88.89% complete, ETA 00:00:09
+# Fork: 3 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:~/work/_temp/qualification/measured/libs/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 92422.788 us/op
+# Warmup Iteration   2: 64874.015 us/op
+# Warmup Iteration   3: 63076.816 us/op
+Iteration   1: 71248.117 us/op
+                 gc.alloc.rate:      1544.751 MB/sec
+                 gc.alloc.rate.norm: 115455115.200 B/op
+                 gc.count:           8.000 counts
+                 gc.time:            32.000 ms
+
+Iteration   2: 64328.910 us/op
+                 gc.alloc.rate:      1711.050 MB/sec
+                 gc.alloc.rate.norm: 115455030.222 B/op
+                 gc.count:           10.000 counts
+                 gc.time:            49.000 ms
+
+Iteration   3: 67313.156 us/op
+                 gc.alloc.rate:      1635.435 MB/sec
+                 gc.alloc.rate.norm: 115455079.000 B/op
+                 gc.count:           8.000 counts
+                 gc.time:            40.000 ms
+
+Iteration   4: 67696.172 us/op
+                 gc.alloc.rate:      1626.184 MB/sec
+                 gc.alloc.rate.norm: 115455079.000 B/op
+                 gc.count:           8.000 counts
+                 gc.time:            32.000 ms
+
+Iteration   5: 73378.119 us/op
+                 gc.alloc.rate:      1493.940 MB/sec
+                 gc.alloc.rate.norm: 115475443.200 B/op
+                 gc.count:           7.000 counts
+                 gc.time:            31.000 ms
+
+
+
+Result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk":
+  64460.023 ±(99.9%) 5113.332 us/op [Average]
+  (min, avg, max) = (57973.197, 64460.023, 73378.119), stdev = 4783.014
+  CI (99.9%): [59346.690, 69573.355] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.alloc.rate":
+  1718.793 ±(99.9%) 138.296 MB/sec [Average]
+  (min, avg, max) = (1493.940, 1718.793, 1900.707), stdev = 129.362
+  CI (99.9%): [1580.497, 1857.089] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.alloc.rate.norm":
+  115725342.838 ±(99.9%) 208445.029 B/op [Average]
+  (min, avg, max) = (115455030.222, 115725342.838, 115873018.353), stdev = 194979.610
+  CI (99.9%): [115516897.809, 115933787.868] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.count":
+  135.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (7.000, 9.000, 10.000), stdev = 1.000
+  CI (99.9%): [135.000, 135.000] (assumes normal distribution)
+
+Secondary result "com.integrallis.memory.bench.ClaimLookupBench.prepareAndWalk:gc.time":
+  558.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (31.000, 37.200, 49.000), stdev = 5.454
+  CI (99.9%): [558.000, 558.000] (assumes normal distribution)
+
+
+# Run complete. Total time: 00:01:24
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                                           (count)  (route)  Mode  Cnt          Score        Error   Units
+ClaimLookupBench.prepareAndWalk                         100     full  avgt   15        482.421 ±     44.017   us/op
+ClaimLookupBench.prepareAndWalk:gc.alloc.rate           100     full  avgt   15       2331.532 ±    220.065  MB/sec
+ClaimLookupBench.prepareAndWalk:gc.alloc.rate.norm      100     full  avgt   15    1172310.862 ±   3390.897    B/op
+ClaimLookupBench.prepareAndWalk:gc.count                100     full  avgt   15        313.000               counts
+ClaimLookupBench.prepareAndWalk:gc.time                 100     full  avgt   15        189.000                   ms
+ClaimLookupBench.prepareAndWalk                        1000     full  avgt   15       4893.526 ±    383.051   us/op
+ClaimLookupBench.prepareAndWalk:gc.alloc.rate          1000     full  avgt   15       2263.340 ±    168.297  MB/sec
+ClaimLookupBench.prepareAndWalk:gc.alloc.rate.norm     1000     full  avgt   15   11568047.854 ±    126.342    B/op
+ClaimLookupBench.prepareAndWalk:gc.count               1000     full  avgt   15        294.000               counts
+ClaimLookupBench.prepareAndWalk:gc.time                1000     full  avgt   15        262.000                   ms
+ClaimLookupBench.prepareAndWalk                       10000     full  avgt   15      64460.023 ±   5113.332   us/op
+ClaimLookupBench.prepareAndWalk:gc.alloc.rate         10000     full  avgt   15       1718.793 ±    138.296  MB/sec
+ClaimLookupBench.prepareAndWalk:gc.alloc.rate.norm    10000     full  avgt   15  115725342.838 ± 208445.029    B/op
+ClaimLookupBench.prepareAndWalk:gc.count              10000     full  avgt   15        135.000               counts
+ClaimLookupBench.prepareAndWalk:gc.time               10000     full  avgt   15        558.000                   ms
+
+Benchmark result is saved to ~/work/_temp/qualification/measured/1-full.json

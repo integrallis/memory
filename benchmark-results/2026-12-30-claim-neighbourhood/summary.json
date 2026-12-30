@@ -1,0 +1,139 @@
+{
+  "gate": "pass",
+  "rows": [
+    {
+      "allocation_bytes": 1172310.8624374047,
+      "arm": "full",
+      "invocation": 1,
+      "jmh_confidence_us": [
+        438.40382855006317,
+        526.4384937746196
+      ],
+      "mean_us": 482.4211611623414,
+      "records": 100
+    },
+    {
+      "allocation_bytes": 11568047.854270399,
+      "arm": "full",
+      "invocation": 1,
+      "jmh_confidence_us": [
+        4510.475756515132,
+        5276.577114909876
+      ],
+      "mean_us": 4893.526435712504,
+      "records": 1000
+    },
+    {
+      "allocation_bytes": 115725342.83833966,
+      "arm": "full",
+      "invocation": 1,
+      "jmh_confidence_us": [
+        59346.690499803015,
+        69573.35455145141
+      ],
+      "mean_us": 64460.02252562722,
+      "records": 10000
+    },
+    {
+      "allocation_bytes": 129632.94284856084,
+      "arm": "indexed",
+      "invocation": 2,
+      "jmh_confidence_us": [
+        43.485951144754125,
+        58.9755009335115
+      ],
+      "mean_us": 51.23072603913281,
+      "records": 100
+    },
+    {
+      "allocation_bytes": 129713.47344087392,
+      "arm": "indexed",
+      "invocation": 2,
+      "jmh_confidence_us": [
+        56.885255163771475,
+        69.92389187706499
+      ],
+      "mean_us": 63.40457352041823,
+      "records": 1000
+    },
+    {
+      "allocation_bytes": 130802.89423734922,
+      "arm": "indexed",
+      "invocation": 2,
+      "jmh_confidence_us": [
+        184.80614070630946,
+        300.40352653529885
+      ],
+      "mean_us": 242.60483362080416,
+      "records": 10000
+    },
+    {
+      "allocation_bytes": 129494.55973028652,
+      "arm": "indexed",
+      "invocation": 3,
+      "jmh_confidence_us": [
+        53.791461926756604,
+        66.13362511963928
+      ],
+      "mean_us": 59.962543523197944,
+      "records": 100
+    },
+    {
+      "allocation_bytes": 129799.01563352546,
+      "arm": "indexed",
+      "invocation": 3,
+      "jmh_confidence_us": [
+        61.58969085023544,
+        77.27207620926869
+      ],
+      "mean_us": 69.43088352975207,
+      "records": 1000
+    },
+    {
+      "allocation_bytes": 130673.10226492307,
+      "arm": "indexed",
+      "invocation": 3,
+      "jmh_confidence_us": [
+        180.06178564480288,
+        290.4872545555781
+      ],
+      "mean_us": 235.27452010019047,
+      "records": 10000
+    },
+    {
+      "allocation_bytes": 1168596.7965820762,
+      "arm": "full",
+      "invocation": 4,
+      "jmh_confidence_us": [
+        464.7880042551549,
+        639.295181758835
+      ],
+      "mean_us": 552.041593006995,
+      "records": 100
+    },
+    {
+      "allocation_bytes": 11530714.989702322,
+      "arm": "full",
+      "invocation": 4,
+      "jmh_confidence_us": [
+        4959.995163435451,
+        5619.421874815058
+      ],
+      "mean_us": 5289.7085191252545,
+      "records": 1000
+    },
+    {
+      "allocation_bytes": 115858288.3595407,
+      "arm": "full",
+      "invocation": 4,
+      "jmh_confidence_us": [
+        54918.06218781817,
+        60574.052588681254
+      ],
+      "mean_us": 57746.05738824971,
+      "records": 10000
+    }
+  ],
+  "scope": "same-host sparse-neighbourhood component comparison; no server latency claim",
+  "source": "f2640424d98e99d67895791db15d688f5303c305"
+}
