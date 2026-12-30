@@ -11,6 +11,8 @@ plugins {
 }
 
 dependencies {
+    // Optional projection token counter: marker only; weights load when a budget is configured.
+    runtimeOnly("org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1")
     implementation(project(":memory-facade")) // api-exposes memory-api, memory-core, memory-security
     implementation(project(":memory-store-vectors"))
     implementation(project(":memory-mcp"))

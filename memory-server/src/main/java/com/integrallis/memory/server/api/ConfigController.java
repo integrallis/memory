@@ -167,7 +167,6 @@ public class ConfigController {
   private ProjectionWriteBackSwitch projectionWriteBack;
 
   private final com.integrallis.memory.server.trunk.TrunkService trunks;
-  private final int indexMaxEntries;
 
   @SuppressWarnings("checkstyle:ParameterNumber")
   public ConfigController(
@@ -177,7 +176,6 @@ public class ConfigController {
       @Value("${memory.server.sessions.max-tokens:8000}") int sessionMaxTokens,
       @Value("${memory.server.context.packing:greedy}") String contextPacking,
       @Value("${memory.server.context.budget-tokens:0}") int contextBudgetTokens,
-      @Value("${memory.server.projection.index-max-entries:0}") int indexMaxEntries,
       @Value("${memory.server.sessions.keep-recent:4}") int sessionKeepRecent,
       @Value("${memory.server.sessions.auto-compact:false}") boolean sessionAutoCompact,
       @Value("${memory.server.embedder:gemma}") String embedder,
@@ -223,10 +221,6 @@ public class ConfigController {
             .configName();
     this.contextBudgetTokens =
         com.integrallis.memory.server.MemoryServerConfig.contextBudget(contextBudgetTokens);
-    // #135: parsed by the rule the Memory bean applies, which refuses to start on a bad value.
-    this.indexMaxEntries =
-        com.integrallis.memory.server.MemoryServerConfig.projectionPolicy(indexMaxEntries)
-            .maxMemories();
     this.sessionKeepRecent = sessionKeepRecent;
     this.sessionAutoCompact = sessionAutoCompact;
     this.embedderWorkers = embedderWorkers;
@@ -730,7 +724,14 @@ public class ConfigController {
     config.put("projection.writeBack", projectionWriteBack.enabled() ? "enabled" : "disabled");
     config.put("projection.maxFiles", String.valueOf(projectionWriteBack.maxFiles()));
     // #135: the capped MEMORY.md, 0 when off; the line and byte ceilings are fixed.
-    config.put("projection.indexMaxEntries", String.valueOf(indexMaxEntries));
+    var projection = memory.projectionPolicy();
+    config.put("projection.indexMaxEntries", String.valueOf(projection.maxMemories()));
+    config.put(
+        "projection.indexMaxTokens",
+        String.valueOf(projection.tokenBudget().map(b -> b.maxTokens()).orElse(0)));
+    config.put(
+        "projection.indexTokenizer",
+        projection.tokenBudget().map(b -> b.tokenizer()).orElse("none"));
     // Every API request body is capped before it is parsed (#469 review).
     config.put("maxRequestBytes", String.valueOf(requestSizeLimit.maxBytes()));
     // The gates compaction passes through (#268): the same policy, trust gate and pins.

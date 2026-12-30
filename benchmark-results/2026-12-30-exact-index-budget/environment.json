@@ -1,0 +1,55 @@
+{
+  "protocolCommit": "653b25c0135616878b4f46106ec9c6a92dd404a2",
+  "sourceCommit": "653b25c0135616878b4f46106ec9c6a92dd404a2",
+  "sourceFilesSha256": {
+    "memory-bench/src/main/java/com/integrallis/memory/bench/CappedIndexBudget.java": "cde885a5c1a57c47541021ed61cbe7bde6557bd28d786e70f8c245d0b796a497",
+    "memory-bench/src/main/java/com/integrallis/memory/bench/ProjectionRenderSweep.java": "5736c302afacf63accc0928ba330e69f5236147d2c8f4fca0b304b20f49f3d27",
+    "memory-core/src/main/java/com/integrallis/memory/core/projection/Projection.java": "d7dd4daf96baaf4e2b3e37f908175135b47dbb94d5474f53341020817019be8d",
+    "memory-core/src/main/java/com/integrallis/memory/core/projection/ProjectionPolicy.java": "f002abb630fee93ddf73f4b5f853bc2c114d24df53bb0328a24c5747f3309a54",
+    "memory-bench/build.gradle.kts": "abcf0db63cfa3ca6f1db8a63f47c3ae13f35dfeaddc0d61ffb8eba4e11f4fd65",
+    "gradle.properties": "c37e75f596b7137b62d2123d407352e050bab31ea8240ba13204477f879cbda5",
+    "memory-inference/src/main/java/com/integrallis/memory/inference/ModelTokenizer.java": "d933367581b112a20c4bb11af83373bf5a4955987858062b8d6a70e412f0719b",
+    "benchmark-results/2026-12-30-exact-index-budget/capture.py": "3eb7052eff6917be8a4173e55ad4115082b861d874c2e1c53ab063642564802a",
+    "benchmark-results/2026-12-30-exact-index-budget/measurement.gradle": "2feb9c4027fcfc343eb364350816f5649016de58f1572e387e43cadbca68c300",
+    "benchmark-results/2026-12-30-exact-index-budget/prepare.py": "d347de20f9da8e126d3a7ba22f69e8253f9bd011060ebadaadbeabf7f10b8026",
+    "benchmark-results/2026-12-30-exact-index-budget/summarize.py": "13af8bc47f308c5e3287a66d2d5df0631d4b0a10f52f803a7f458c012245e88d",
+    "benchmark-results/2026-12-30-exact-index-budget/test_summary.py": "9b122b28a8743077b7449c61646281f97b8cd28994cb70ef8ca203b31a43c513"
+  },
+  "dataset": {
+    "name": "LongMemEval-S cleaned",
+    "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+    "selection": "ProjectionRenderSweep.turns; first 10000 distinct turns"
+  },
+  "modelSha256": "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4",
+  "modelMarkerSha256": "cd5dd5373031ec8a9f4582ae63e717d982cae1999c8276cf03633b514d9b02dd",
+  "modelMarkerBytes": 13496,
+  "oracle": {
+    "name": "llama.cpp llama-tokenize",
+    "version": "9960",
+    "revision": "a935fbffe1a3d31509c325c116454ab5d56b2eb8",
+    "binarySha256": "d2dc0cea7f2fa6cad05d0fd3a20bf7317bc7486112d25d763cd905545c2e54a3"
+  },
+  "machine": {
+    "resource": "existing developer Mac; no provisioned resource",
+    "os": "Darwin",
+    "kernel": "25.6.0",
+    "architecture": "x86_64",
+    "cpu": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+    "memoryBytes": 34359738368,
+    "physicalCores": 6,
+    "logicalCpus": 12
+  },
+  "constraints": {
+    "heapBytes": 4294967296,
+    "generationCalls": 0,
+    "providerSpend": 0,
+    "timingClaim": false,
+    "concurrentLocalTestsOrBenchmarks": "other qualification runs active; no timing claims"
+  },
+  "resultSha256": "a3776a3c56ca3c79339a5cdf02c7e7dba83aaf590a304884de9d28e10966f13a",
+  "consolePublication": {
+    "originalSha256": "a7151ae5a9e4ee3a4f626f7dbadc3dff620f0d280fe999df5ee7036358c4b4b8",
+    "publishedSha256": "d4a03a16b9b239b9f9d3fc11d54fa2c2348c3bc79ebc76353d41f135d7b100a9",
+    "transformation": "absolute workspace/home prefixes replaced; observations unchanged"
+  }
+}

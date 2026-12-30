@@ -510,7 +510,7 @@ memory:
       # Generous: a 10,000-memory scope renders about that many files plus its history. Reported as
       # projection.maxFiles.
       max-files: ${MEMORY_PROJECTION_MAX_FILES:20000}
-      # The capped MEMORY.md (#135): 0 lists every current memory; a positive number lists at most
+      # The capped MEMORY.md (#135): 0 disables the entry cap; a positive number lists at most
       # that many, newest valid-from first, and fewer if needed to keep MEMORY.md within 200
       # lines and 25,000 bytes (a coding agent's loader ceilings, cited in #135, not measured here).
       # The rest are listed on MORE-<n>.md pages MEMORY.md links to, every memory keeps its own
@@ -518,6 +518,11 @@ memory:
       # writes cap alike. Off: which entries to keep is unmeasured. /api/v1/config:
       # projection.indexMaxEntries.
       index-max-entries: ${MEMORY_PROJECTION_INDEX_MAX_ENTRIES:0}
+      # Exact count of MEMORY.md including navigation, excluding the reader's chat wrapper.
+      # 0 disables token counting and loads no tokenizer. Positive requires an explicit GGUF
+      # model marker on the classpath; its verified tokenizer is loaded without inference.
+      index-max-tokens: ${MEMORY_PROJECTION_INDEX_MAX_TOKENS:0}
+      index-tokenizer: ${MEMORY_PROJECTION_INDEX_TOKENIZER:}
     okf:
       # How large one POST /api/v1/okf/import may be (#454 review): files, and bytes of text summed
       # over them. Every concept is embedded and admitted under the store's write lock, so the

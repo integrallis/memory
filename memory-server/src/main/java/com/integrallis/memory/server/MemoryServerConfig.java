@@ -375,14 +375,29 @@ public class MemoryServerConfig {
    * and byte ceilings); a negative number stops the server.
    */
   public static com.integrallis.memory.core.projection.ProjectionPolicy projectionPolicy(
-      int maxEntries) {
+      int maxEntries, int maxTokens, String tokenizer) {
+    if (maxTokens < 0)
+      throw new IllegalArgumentException("projection.index-max-tokens must be 0 (off) or positive");
+    if (maxTokens > 0 && tokenizer.isBlank())
+      throw new IllegalArgumentException(
+          "projection.index-tokenizer is required with a token budget");
     if (maxEntries < 0) {
       throw new IllegalArgumentException(
           "memory.server.projection.index-max-entries must be 0 (off) or positive: " + maxEntries);
     }
-    return maxEntries == 0
-        ? com.integrallis.memory.core.projection.ProjectionPolicy.unlimited()
-        : com.integrallis.memory.core.projection.ProjectionPolicy.capped(maxEntries);
+    var policy =
+        maxEntries == 0
+            ? com.integrallis.memory.core.projection.ProjectionPolicy.unlimited()
+            : com.integrallis.memory.core.projection.ProjectionPolicy.capped(maxEntries);
+    if (maxTokens == 0) return policy;
+    return new com.integrallis.memory.core.projection.ProjectionPolicy(
+        maxEntries,
+        policy.selector(),
+        java.util.Optional.of(
+            new com.integrallis.memory.core.projection.ProjectionPolicy.TokenBudget(
+                maxTokens,
+                tokenizer,
+                com.integrallis.memory.inference.ModelTokenizer.open(tokenizer))));
   }
 
   /**
@@ -940,6 +955,8 @@ public class MemoryServerConfig {
           double gateContradictsAt,
       @Value("${memory.server.admission.decision-gate.timeout:PT10S}") String gateTimeout,
       @Value("${memory.server.projection.index-max-entries:0}") int indexMaxEntries,
+      @Value("${memory.server.projection.index-max-tokens:0}") int indexMaxTokens,
+      @Value("${memory.server.projection.index-tokenizer:}") String indexTokenizer,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.admission.TypedDecisionGate>
           decisionGates,
@@ -972,7 +989,7 @@ public class MemoryServerConfig {
             .contextPacking(contextStrategy(contextPacking), contextBudget(contextBudgetTokens))
             // The capped MEMORY.md (#135): off (0) unless set; the served projection and the
             // directory a sync writes cap alike. /config reports projection.indexMaxEntries.
-            .projectionPolicy(projectionPolicy(indexMaxEntries))
+            .projectionPolicy(projectionPolicy(indexMaxEntries, indexMaxTokens, indexTokenizer))
             // #463: secrets are redacted on write unless switched off; /config reports it.
             .secretRedaction(secretsRedact)
             // Erasure purges in the background, by erasedAt + the window (#317). Resumed once

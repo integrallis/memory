@@ -203,8 +203,25 @@ retraction and the retained history. These are functional checks. Reader token-b
 qualification and retrieval parity for the capped index's record selection are separate concerns.
 The [fixed-cap reader-budget measurement](../benchmark-results/2026-12-18-capped-reader-budget/README.md)
 shows that an entry cap estimated from average token cost can still exceed the reserved token
-allowance. Tokenize the actual formatted index for the reader: the entry, line and byte ceilings
-do not enforce a token ceiling. Selector parity remains open in #135.
+allowance. Entry, line and byte ceilings alone do not enforce a token ceiling.
+
+For an exact bound, set `MEMORY_PROJECTION_INDEX_MAX_TOKENS` to the allowance reserved for
+`MEMORY.md` and `MEMORY_PROJECTION_INDEX_TOKENIZER` to the reader's GGUF ModelJars marker
+coordinate. The marker must be on the server classpath; Qwen3 0.6B Q4_0 is included. The default
+budget is `0` (off), which loads no tokenizer. A positive budget requires an explicit tokenizer;
+`/api/v1/config` reports `projection.indexMaxTokens` and `projection.indexTokenizer` from the
+policy actually used. The verified GGUF tokenizer loads without a generation backend.
+
+The count covers the complete index, including front matter and overflow navigation. Chat
+wrappers, tools, conversation and reserved output must fit outside this allowance. The server
+keeps an eligible prefix that fits the configured entry, line, byte and token bounds;
+remaining records retain their files and linked overflow pages. Without an entry cap, selection uses stable ID order and overflow
+pages hold at most 200 entries. A budget too small for navigation, or a tokenizer failure,
+refuses rendering before modifying an on-disk projection. This does not limit the size of
+individual record files or overflow pages a caller explicitly opens.
+
+The library equivalent is `ProjectionPolicy` with an optional `TokenBudget` holding the
+allowance, tokenizer identity and exact counting function. Selector parity remains open in #135.
 
 `index.md` and `history/index.md` list the same concepts as `- [<stem>](<stem>.md) - <description>`,
 with an ASCII hyphen. OKF's drift check compares a listing with its concept's description only

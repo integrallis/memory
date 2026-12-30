@@ -1,0 +1,40 @@
+name: projection-exact-token-budget
+source: "#135: exact tokenizer ceiling includes navigation, with overflow and search preserved"
+story: >-
+  A small index token budget keeps the served MEMORY.md bounded while older memories remain
+  accessible through overflow pages and search. The configured tokenizer is reported explicitly.
+slow: "Loads the Qwen3 0.6B GGUF tokenizer; downloads verified weights if absent, no generation"
+server:
+  env:
+    MEMORY_PROJECTION_INDEX_MAX_ENTRIES: "50"
+    MEMORY_PROJECTION_INDEX_MAX_TOKENS: "150"
+    MEMORY_PROJECTION_INDEX_TOKENIZER: "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1"
+  config:
+    facts: "false"
+steps:
+  - config: {}
+    expect:
+      contains: ['"projection.indexMaxTokens":"150"', '"projection.indexTokenizer":"org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1"']
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv00 in locker number 0; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-01-01T00:00:00Z"}
+    save: {oldest: data.id}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv01 in locker number 1; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-02-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv02 in locker number 2; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-03-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv03 in locker number 3; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-04-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv04 in locker number 4; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-05-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv05 in locker number 5; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-06-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv06 in locker number 6; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-07-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv07 in locker number 7; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-08-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv08 in locker number 8; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-09-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv09 in locker number 9; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-10-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv10 in locker number 10; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-11-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor stores travel item zqxv11 in locker number 11; the reservation is confirmed and the key is in the blue drawer.", validFrom: "2020-12-01T00:00:00Z"}
+  - projection.read: {path: MEMORY.md, userId: noor}
+    expect:
+      contains: ["[More memories](MORE-0.md)"]
+      excludes: ["zqxv00"]
+  - projection.read: {path: MORE-0.md, userId: noor}
+    expect:
+      contains: ["zqxv00"]
+  - recall: {userId: noor, query: "travel item zqxv00 locker number 0", limit: 12}
+    expect:
+      contains: ["${oldest}"]
