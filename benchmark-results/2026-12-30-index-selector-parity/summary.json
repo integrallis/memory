@@ -1,0 +1,152 @@
+{
+  "arms": [
+    {
+      "cap": 60,
+      "maxK": 44,
+      "meanK": 42.61344537815126,
+      "minK": 41,
+      "prefixScore": {
+        "all": 0.07563025210084033,
+        "any": 0.15966386554621848,
+        "recall": 0.10392156862745099
+      },
+      "questions": 119,
+      "recallScore": {
+        "all": 0.907563025210084,
+        "any": 1.0,
+        "recall": 0.9676470588235294
+      },
+      "selectionScore": {
+        "all": 0.07563025210084033,
+        "any": 0.15966386554621848,
+        "recall": 0.10392156862745099
+      },
+      "selector": "BY_ID",
+      "withinTwoPoints": false
+    },
+    {
+      "cap": 192,
+      "maxK": 123,
+      "meanK": 116.22689075630252,
+      "minK": 111,
+      "prefixScore": {
+        "all": 0.16806722689075632,
+        "any": 0.37815126050420167,
+        "recall": 0.2392156862745098
+      },
+      "questions": 119,
+      "recallScore": {
+        "all": 1.0,
+        "any": 1.0,
+        "recall": 1.0
+      },
+      "selectionScore": {
+        "all": 0.16806722689075632,
+        "any": 0.37815126050420167,
+        "recall": 0.2392156862745098
+      },
+      "selector": "BY_ID",
+      "withinTwoPoints": false
+    },
+    {
+      "cap": 60,
+      "maxK": 47,
+      "meanK": 42.563025210084035,
+      "minK": 40,
+      "prefixScore": {
+        "all": 0.07563025210084033,
+        "any": 0.15966386554621848,
+        "recall": 0.10392156862745099
+      },
+      "questions": 119,
+      "recallScore": {
+        "all": 0.907563025210084,
+        "any": 1.0,
+        "recall": 0.9676470588235294
+      },
+      "selectionScore": {
+        "all": 0.06722689075630252,
+        "any": 0.18487394957983194,
+        "recall": 0.10434173669467786
+      },
+      "selector": "MOST_RECENT",
+      "withinTwoPoints": false
+    },
+    {
+      "cap": 192,
+      "maxK": 143,
+      "meanK": 116.3781512605042,
+      "minK": 109,
+      "prefixScore": {
+        "all": 0.16806722689075632,
+        "any": 0.37815126050420167,
+        "recall": 0.2392156862745098
+      },
+      "questions": 119,
+      "recallScore": {
+        "all": 1.0,
+        "any": 1.0,
+        "recall": 1.0
+      },
+      "selectionScore": {
+        "all": 0.19327731092436976,
+        "any": 0.453781512605042,
+        "recall": 0.30196078431372547
+      },
+      "selector": "MOST_RECENT",
+      "withinTwoPoints": false
+    }
+  ],
+  "cacheSha256": "fe8c6cc3357236a7e978629dbd401ff5b0436ec8798299abd000ba6480dd7617",
+  "datasetSha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+  "defaultChanged": false,
+  "metric": "native gold-turn evidence availability; no reader",
+  "qualifiedSelector": null,
+  "queries": 119,
+  "receipts": [
+    {
+      "cacheModel": "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1",
+      "cacheSha256": "fe8c6cc3357236a7e978629dbd401ff5b0436ec8798299abd000ba6480dd7617",
+      "completedQueries": 119,
+      "datasetSha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "finishedAt": "2026-12-30T14:52:46.437188Z",
+      "idScheme": "sha256(questionId+NUL+sessionOrdinal+colon+nativeTurnId)[:32]",
+      "java": "25.0.3+9-LTS",
+      "maxHeapBytes": 4294967296,
+      "queriesSha256": "8b0f116c06599d34d2dfa01694b4b4c78178dddb21605b4ed87937612b921781",
+      "settings": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+      "startedAt": "2026-12-30T14:51:29.865484Z",
+      "tokenizer": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1"
+    },
+    {
+      "cacheModel": "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1",
+      "cacheSha256": "fe8c6cc3357236a7e978629dbd401ff5b0436ec8798299abd000ba6480dd7617",
+      "completedQueries": 119,
+      "datasetSha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "finishedAt": "2026-12-30T14:54:10.893511Z",
+      "idScheme": "sha256(questionId+NUL+sessionOrdinal+colon+nativeTurnId)[:32]",
+      "java": "25.0.3+9-LTS",
+      "maxHeapBytes": 4294967296,
+      "queriesSha256": "8b0f116c06599d34d2dfa01694b4b4c78178dddb21605b4ed87937612b921781",
+      "settings": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+      "startedAt": "2026-12-30T14:52:50.629593Z",
+      "tokenizer": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1"
+    },
+    {
+      "cacheModel": "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1",
+      "cacheSha256": "fe8c6cc3357236a7e978629dbd401ff5b0436ec8798299abd000ba6480dd7617",
+      "completedQueries": 119,
+      "datasetSha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "finishedAt": "2026-12-30T14:55:39.034051Z",
+      "idScheme": "sha256(questionId+NUL+sessionOrdinal+colon+nativeTurnId)[:32]",
+      "java": "25.0.3+9-LTS",
+      "maxHeapBytes": 4294967296,
+      "queriesSha256": "8b0f116c06599d34d2dfa01694b4b4c78178dddb21605b4ed87937612b921781",
+      "settings": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+      "startedAt": "2026-12-30T14:54:15.518119Z",
+      "tokenizer": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1"
+    }
+  ],
+  "replicates": 3,
+  "source": "63a09c3eddc7f4f62316ce6c9a1b4649175d93e7"
+}

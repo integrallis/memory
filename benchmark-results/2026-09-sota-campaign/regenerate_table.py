@@ -316,6 +316,7 @@ def campaign_cells(runs):
 
 # Records with no cell on the page, and why. Text only: no number belongs here.
 UNCOVERED_REASON = {
+    "2026-12-30-index-selector-parity": "published native evidence-turn availability under exact index budgets; neither static selector passes the frozen parity gate, no reader accuracy or latency claim",
     "2026-12-30-domain-agreement": "retrospective source-grounded predicate safety screen and production dry-run evidence counts; incomplete label coverage, no applied-pass CR accuracy or cross-dataset qualification",
     "2026-12-30-recipe-rebuild": "full equal-dimension embedding-recipe rebuild, real-model parity and descriptive component cost on one native scope; no retrieval-quality or deployment latency claim",
     "2026-12-30-claim-neighbourhood": "same-host indexed claim-graph preparation comparison with ordered walk oracle; no scope-union, retrieval-quality or server latency claim",
