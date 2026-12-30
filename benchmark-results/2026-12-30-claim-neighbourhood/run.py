@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
+import shutil
 import subprocess
 import sys
 
@@ -18,6 +20,28 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def idle(out, name):
+    sample = subprocess.check_output(['top', '-l', '4', '-s', '2', '-n', '0'], text=True)
+    inventory = subprocess.check_output(['ps', '-eo', 'pid=,ppid=,pcpu=,args='], text=True)
+    (out / (name + '.log')).write_text(sample + '\n' + inventory)
+    values = [float(value) for value in re.findall(r'([0-9.]+)% idle', sample)]
+    # Inspect actual workload processes, not this runner's command text or an idle Gradle daemon.
+    active = []
+    for line in inventory.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) != 4 or float(parts[2]) < 1:
+            continue
+        command = parts[3]
+        if ('/java ' in command and ('GradleWorkerMain' in command or 'memory-bench' in command
+                                    or 'jmh.runner.ForkedMain' in command)):
+            active.append(int(parts[0]))
+    report = {'idle_percent': values, 'active_workload_pids': active,
+              'free_bytes': shutil.disk_usage(out).free}
+    (out / (name + '.json')).write_text(json.dumps(report, indent=2) + '\n')
+    if len(values) < 4 or min(values[-3:]) < 90 or active or report['free_bytes'] < 2 * 1024**3:
+        raise SystemExit('host preflight failed; retained samples, no timing permitted')
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit('usage: run.py NEW_EXTERNAL_OUTPUT_DIRECTORY')
@@ -26,12 +50,14 @@ def main():
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT).strip():
         raise SystemExit('measured source must be clean')
     source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    idle(out, 'preflight-initial')
     jdk = Path(os.environ['JAVA_HOME'])
     libs, classes = out / 'libs', out / 'classes'
     classes.mkdir()
     meta = {'source': source, 'protocol_sha256': digest(HERE / 'PROTOCOL.md'),
             'started_utc': datetime.now(timezone.utc).isoformat(), 'platform': platform.platform(),
-            'host_state': 'busy developer workstation; component comparison only',
+            'amendment_sha256': digest(HERE / 'AMENDMENT-idle-preflight.md'),
+            'host_state': 'idle-host preflight required; component comparison only',
             'hardware': {k: subprocess.check_output(['sysctl', '-n', k], text=True).strip()
                          for k in ['machdep.cpu.brand_string', 'hw.memsize', 'hw.logicalcpu', 'hw.physicalcpu']},
             'java': subprocess.run([str(jdk / 'bin/java'), '-version'], capture_output=True, text=True).stderr}
@@ -54,6 +80,7 @@ def main():
     (out / 'artifacts.json').write_text(json.dumps(artifacts, indent=2, sort_keys=True) + '\n')
     java = [str(jdk / 'bin/java'), '--add-modules=jdk.incubator.vector', '--enable-native-access=ALL-UNNAMED', '-Xmx1g', '-cp', cp]
     run('oracle.log', java + ['com.integrallis.memory.bench.ClaimLookupBench'])
+    idle(out, 'preflight-before-timing')
     for number, arm in enumerate(['full', 'indexed', 'indexed', 'full'], 1):
         name = str(number) + '-' + arm
         print('Starting ' + name, flush=True)
