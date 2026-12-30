@@ -304,9 +304,10 @@ def main():
     ap.add_argument("--cutoffs", default="", metavar="K,K,...",
                     help="also read and judge the same retrieval at these k (the arm's --retrieve-num is always included); "
                          "one retrieval, one ingestion, a reader+judge pass per k (#76)")
-    ap.add_argument("--judge-mode", choices=["answer", "sufficiency", "both"], default="answer",
+    ap.add_argument("--judge-mode", choices=["answer", "sufficiency", "both", "f1"], default="answer",
                     help="answer: the Mem0 judge on the reader's answer (default); sufficiency: no reader, a judge asks whether "
-                         "the retrieved context alone contains what the gold answer needs; both: both, with their agreement (#76)")
+                         "the retrieved context alone contains what the gold answer needs; both: both, with their agreement (#76); "
+                         "f1: native LoCoMo F1 only, with no judge client or judge calls")
     ap.add_argument("--max-questions", type=int, default=None, help="per conversation")
     ap.add_argument("--run-tag", default=None)
     ap.add_argument("--retrieval-from", default=None, metavar="JSONL",
@@ -319,12 +320,19 @@ def main():
     ap.add_argument("--output-dir", default="./results")
     ap.add_argument("--checkpoint-every", type=int, default=50)
     args = ap.parse_args()
-    model_ids.resolve_args(args, model="--model", judge_model="--judge-model")
-    judge_protocol = model_ids.protocol_pin(args.judge_model, PROTOCOL["scoring"]["mem0_judge"]["model_pinned_here"],
-                                            "the judge")
+    if args.judge_mode == "f1":
+        if args.judge_model is not None:
+            raise SystemExit("--judge-model is unused with --judge-mode f1; omit it")
+        model_ids.resolve_args(args, model="--model")
+        judge_protocol = {"enabled": False, "reason": "native LoCoMo F1 only"}
+    else:
+        model_ids.resolve_args(args, model="--model", judge_model="--judge-model")
+        judge_protocol = model_ids.protocol_pin(args.judge_model, PROTOCOL["scoring"]["mem0_judge"]["model_pinned_here"],
+                                                "the judge")
 
     run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    arm = "floor" if args.floor else ("external-retrieval" if args.retrieval_from else "judged")
+    arm = "floor" if args.floor else ("external-retrieval" if args.retrieval_from else
+                                      ("native-f1" if args.judge_mode == "f1" else "judged"))
     external = external_sha = None
     if args.retrieval_from:
         external, external_sha, _ = external_memory.load_ranked(args.retrieval_from, args.retrieval_unit)
@@ -340,10 +348,11 @@ def main():
 
     cutoffs = instruments.cutoff_plan(args.retrieve_num, args.cutoffs)
     client = bench.MemoryServerClient(args.base_url, COMPETENCY, args.model, max(cutoffs), "base", max_answer_tokens=max_tokens)
-    judge = Judge(args.judge_model)
+    judge = Judge(args.judge_model) if args.judge_mode != "f1" else None
     sufficiency = instruments.SufficiencyJudge(args.judge_model) if args.judge_mode in ("sufficiency", "both") else None
     instruments.record_probe(client, probe(client.openai, args.model, "reader"))
-    instruments.record_probe(judge, probe(judge.client, args.judge_model, "judge"))
+    if judge is not None:
+        instruments.record_probe(judge, probe(judge.client, args.judge_model, "judge"))
 
     server_config = {}
     if not args.floor and external is None:
@@ -366,7 +375,8 @@ def main():
         "config": home_paths.scrub_values(vars(args)), "run_tag": run_tag, "server_config": server_config,
         "construction": bench.construction_record(server_config, {"unit": PROTOCOL["ingest"]["unit"]}),
         "protocol": {"source": PROTOCOL["source"], "topk": args.retrieve_num, "cutoffs": cutoffs, "judge_mode": args.judge_mode, "reader_completion": PROTOCOL["reading"]["completion"],
-                     "judge": PROTOCOL["scoring"]["mem0_judge"], "locomo_f1": PROTOCOL["scoring"]["locomo_f1"]},
+                     "judge": PROTOCOL["scoring"]["mem0_judge"] if judge is not None else None,
+                     "locomo_f1": PROTOCOL["scoring"]["locomo_f1"]},
         "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"]},
         "external_retrieval": ({"path": args.retrieval_from, "sha256": external_sha, "unit": args.retrieval_unit,
                                 "questions": len(external)} if external is not None else None),
@@ -386,10 +396,10 @@ def main():
 
     def checkpoint():
         results["reader_models_resolved"] = dict(client.response_models)
-        results["judge_models_resolved"] = dict(judge.response_models)
+        results["judge_models_resolved"] = dict(judge.response_models) if judge is not None else {}
         results["openai_retries"] = client.openai_retries
-        results["judge_retries"] = judge.retries
-        results["judge_unparsed"] = judge.unparsed
+        results["judge_retries"] = judge.retries if judge is not None else 0
+        results["judge_unparsed"] = judge.unparsed if judge is not None else 0
         results["judged"] = metrics(results["rows"])
         # The rows carry no store failures here (ingestion is per conversation), so the rejections
         # come from the meter, where the stores happen (#79).
@@ -455,7 +465,7 @@ def main():
                     raw_ = (client._complete([{"role": "user", "content": prompt_text}]) or "").strip()
                     pred_ = locomo_scoring.cat5_answer(raw_, answer_key) if answer_key else raw_
                     f1_ = locomo_scoring.score(category, pred_, qa.get("answer"))
-                    if category in JUDGED_CATEGORIES:
+                    if category in JUDGED_CATEGORIES and judge is not None:
                         label_, text_ = judge.judge(qa["question"], str(qa.get("answer")), pred_)
                     else:
                         label_, text_ = None, None
@@ -517,7 +527,8 @@ def main():
         pass
 
     j = results["judged"]
-    print(f"\n{COMPETENCY} {arm}: Mem0-judge accuracy (cats 1-4) {100 * (j['overall'] or 0):.2f}  "
+    judged_text = f"{100 * j['overall']:.2f}" if j['overall'] is not None else "n/a"
+    print(f"\n{COMPETENCY} {arm}: Mem0-judge accuracy (cats 1-4) {judged_text}  "
           f"LoCoMo F1 (all) {100 * (j['locomo_f1']['overall'] or 0):.2f}  (n={j['n']} judged, {j['locomo_f1']['n']} scored)")
     for name, acc in j["judge_per_category"].items():
         print(f"  judge {name:12s} {100 * acc:6.2f}   F1 {100 * j['locomo_f1']['per_category'][name]:6.2f}  (n={j['per_type_n'][name]})")
@@ -526,9 +537,10 @@ def main():
     if results["question_failures"]:
         print(f"\n*** {results['question_failures']} QUESTION(S) FAILED — this arm is not comparable to one that saw none. ***")
     instruments.warn_unfilled(results["cost"])
-    if judge.unparsed:
+    if judge is not None and judge.unparsed:
         print(f"\n*** {judge.unparsed} judge response(s) were not parseable JSON and counted as WRONG. ***")
-    for label, counter, pinned in (("READER", client.response_models, args.model), ("JUDGE", judge.response_models, args.judge_model)):
+    for label, counter, pinned in (("READER", client.response_models, args.model),
+                                    ("JUDGE", judge.response_models if judge is not None else {}, args.judge_model)):
         if counter and set(counter) != {pinned}:
             print(f"\n*** {label} DRIFT: asked for {pinned}, responses named {dict(counter)}. ***")
     print(f"saved: {home_paths.display(out)}\npredictions: {home_paths.display(pred_path)}")
