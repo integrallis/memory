@@ -24,11 +24,40 @@ def digest(path):
     return sha.hexdigest()
 
 
+def linux_idle_percent(before, after):
+    # guest time is already included in user/nice; iowait and steal are not idle.
+    delta = [b - a for a, b in zip(before[:8], after[:8])]
+    if len(delta) != 8 or min(delta) < 0 or sum(delta) <= 0:
+        raise ValueError('invalid CPU accounting interval')
+    return 100.0 * delta[3] / sum(delta)
+
+
+def cpu_sample():
+    if platform.system() == 'Darwin':
+        sample = subprocess.check_output(['top', '-l', '4', '-s', '2', '-n', '0'], text=True)
+        return sample, [float(v) for v in re.findall(r'([0-9.]+)% idle', sample)]
+    readings, values = [], []
+    for index in range(5):
+        if index:
+            time.sleep(2)
+        readings.append([int(v) for v in Path('/proc/stat').read_text().splitlines()[0].split()[1:]])
+        if index:
+            values.append(linux_idle_percent(readings[-2], readings[-1]))
+    return json.dumps({'cpu_jiffies': readings, 'idle_percent': values}) + '\n', values
+
+
+def hardware():
+    if platform.system() == 'Darwin':
+        return {k: subprocess.check_output(['sysctl', '-n', k], text=True).strip()
+                for k in ['machdep.cpu.brand_string', 'hw.memsize', 'hw.logicalcpu', 'hw.physicalcpu']}
+    return {'cpu': subprocess.check_output(['lscpu'], text=True),
+            'memory': Path('/proc/meminfo').read_text()}
+
+
 def idle_sample(out, name):
-    sample = subprocess.check_output(['top', '-l', '4', '-s', '2', '-n', '0'], text=True)
+    sample, values = cpu_sample()
     inventory = subprocess.check_output(['ps', '-eo', 'pid=,pcpu=,comm='], text=True)
     (out / (name + '.log')).write_text(sample + '\n' + inventory)
-    values = [float(v) for v in re.findall(r'([0-9.]+)% idle', sample)]
     active = []
     for line in inventory.splitlines():
         parts = line.split(None, 2)
@@ -87,8 +116,7 @@ def main():
             'amendment_sha256': digest(HERE / 'AMENDMENT-ci-host.md'),
             'started_utc': datetime.now(timezone.utc).isoformat(), 'platform': platform.platform(),
             'suppressed_launcher_variable_names': sorted(overrides),
-            'hardware': {k: subprocess.check_output(['sysctl', '-n', k], text=True).strip()
-                         for k in ['machdep.cpu.brand_string', 'hw.memsize', 'hw.logicalcpu', 'hw.physicalcpu']}}
+            'hardware': hardware()}
     (out / 'host.json').write_text(json.dumps(host, indent=2, sort_keys=True) + '\n')
     with (out / 'build.log').open('w') as log:
         subprocess.run(['./gradlew', '-I', str(HERE / 'runtime.init.gradle'), 'recipeRebuildRuntime',
