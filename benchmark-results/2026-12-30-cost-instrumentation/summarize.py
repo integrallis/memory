@@ -34,6 +34,9 @@ def validate_result(result):
     require(cost.get("hosted_calls") == {}, "hosted calls in local-only cell")
     providers = cost.get("providers_by_role", {})
     require(providers and set(providers.values()) == {"local"}, "non-local execution")
+    preflight = cost.get("preflight_calls_by_role", {})
+    expected_probes = {role: (1 if "judge" in providers and role in ("reader", "judge") else 0) for role in providers}
+    require(preflight == expected_probes, "missing preflight observations")
     require(cost.get("local_calls") and all(number(v) and v > 0 for v in cost["local_calls"].values()), "missing local call counts")
     require(sum(cost["local_calls"].values()) == sum(cost.get("local_calls_by_role", {}).values()), "role/model count mismatch")
     for role, count in cost.get("local_calls_by_role", {}).items():
