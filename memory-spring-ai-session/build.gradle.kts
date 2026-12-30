@@ -25,6 +25,7 @@ dependencies {
     // capture auto-configuration is conditional on it being present.
     compileOnly("org.springframework.ai:spring-ai-autoconfigure-model-session:$springAiSessionVersion")
 
+    testRuntimeOnly("org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1")
     testImplementation("org.springframework.ai:spring-ai-session:$springAiSessionVersion")
     testImplementation("org.springframework.ai:spring-ai-client-chat:$springAiSessionVersion")
     testImplementation("org.springframework.ai:spring-ai-autoconfigure-model-session:$springAiSessionVersion")
@@ -37,5 +38,14 @@ dependencies {
     // contract class uses; it needs only spring-ai-session, JUnit Jupiter and AssertJ.
     testImplementation("org.springframework.ai:spring-ai-test:$springAiSessionVersion") {
         isTransitive = false
+    }
+}
+
+// Explicit live adapter check; the ordinary suite remains offline and model-free.
+tasks.named<Test>("test") {
+    systemProperty("memory.sessionSummary.live", providers.gradleProperty("sessionSummary.live").getOrElse("false"))
+    if (providers.gradleProperty("sessionSummary.live").getOrElse("false").toBoolean()) {
+        systemProperty("models.purejava.maxContextLength", "4096")
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
     }
 }

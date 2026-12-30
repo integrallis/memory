@@ -579,3 +579,10 @@ AI appends a complete compaction batch to `MemorySessionRepository`, the corresp
 boundary retains these labels too, including after restart. Only matching synthetic summary events
 in that batch contribute labels; mixed producers do not become a single-model claim. These labels
 are descriptive metadata, not verified authorship, access grants, trust, or proof of faithfulness.
+
+A separate live adapter check runs with
+`./gradlew :memory-spring-ai-session:test --tests '*LocalSessionSummarizerLiveTest' -PsessionSummary.live=true`.
+It requires the pinned Qwen3 0.6B Q4_0 weights already cached, verifies their SHA-256, and exercises
+actual framework compaction with the public local summarizer. The ordinary suite skips this test.
+This synthetic fixture checks runtime wiring and producer metadata, not dialogue faithfulness or
+model selection.
