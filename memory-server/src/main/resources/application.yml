@@ -357,6 +357,13 @@ memory:
       budget-tokens: ${MEMORY_CONTEXT_BUDGET_TOKENS:0}
       # Optional local properties document; no allocation is enabled without explicit data.
       slices: ${MEMORY_CONTEXT_SLICES:}
+      tiers:
+        enabled: ${MEMORY_CONTEXT_TIERS:false}
+        summaries: ${MEMORY_CONTEXT_TIER_SUMMARIES:false}
+        pointers: ${MEMORY_CONTEXT_TIER_POINTERS:false}
+        expand: ${MEMORY_CONTEXT_TIER_EXPAND:false}
+        max-windows: ${MEMORY_CONTEXT_MAX_WINDOWS:1000}
+        window-lifetime: ${MEMORY_CONTEXT_WINDOW_LIFETIME:PT5M}
     retrieval:
       mode: ${MEMORY_RETRIEVAL:hybrid} # hybrid | semantic | lexical
       # Expand each result along claim edges, adding the memories a walk crosses. 0 retrieves flat.

@@ -466,6 +466,9 @@ class AdmissionIsolationConformanceTest {
           "Memory.packContext(Principal,List)",
           // The intent allocation still only filters and packs; it writes no memory.
           "Memory.packContext(Principal,List,String)",
+          // Ephemeral issued-window grants; no durable admission or retirement.
+          "Memory.tieredContext(Principal,MemoryScope,List,Set)",
+          "Memory.expandContext(Principal,MemoryScope,String,String)",
           "Memory.previewPredicateConsolidation(Principal,MemoryScope)",
           // #53: the same dry run under the object-domain signal; writes nothing.
           "Memory.previewPredicateConsolidationByDomainAgreement(Principal,MemoryScope,double)",

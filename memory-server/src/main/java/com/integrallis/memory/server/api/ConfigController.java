@@ -424,6 +424,16 @@ public class ConfigController {
                                 String.valueOf(share)));
               }
             });
+    var tiers = memory.contextTiers();
+    var windows = memory.contextWindowLimits();
+    config.put("contextTiers", tiers.enabled() ? "v1" : "off");
+    config.put("contextTierEstimator", tiers.enabled() ? "ceil(UTF-16-code-units/4)" : "off");
+    config.put("contextTierBudgetScope", "initial-context-only; expansion-is-additional");
+    config.put("contextTierSummaries", String.valueOf(tiers.summaries()));
+    config.put("contextTierPointers", String.valueOf(tiers.pointers()));
+    config.put("contextTierExpand", String.valueOf(tiers.expand()));
+    config.put("contextWindowMaximum", String.valueOf(windows.maximum()));
+    config.put("contextWindowLifetime", windows.lifetime().toString());
     config.put("contextPacking", contextPacking);
     config.put("contextBudgetTokens", String.valueOf(contextBudgetTokens));
     config.put("sessionStagedFailed", String.valueOf(discards.stagedFailed()));

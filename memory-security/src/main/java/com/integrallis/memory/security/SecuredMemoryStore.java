@@ -2499,7 +2499,15 @@ public final class SecuredMemoryStore {
     if (written) {
       countRedacted(secrets);
     }
-    var findings = pii.inspect(candidate.content());
+    var findings = new java.util.ArrayList<>(pii.inspect(candidate.content()));
+    // Stored summaries and their displayed producer labels are readable representation text,
+    // even when malformed or stale. They cannot bypass the source record's PII policy.
+    for (var key :
+        java.util.List.of(
+            "contextSummary.text", "contextSummary.model", "contextSummary.promptVersion")) {
+      var value = candidate.metadata().get(key);
+      if (value != null) findings.addAll(pii.inspect(value));
+    }
     if (findings.isEmpty()) {
       return candidate;
     }
@@ -2507,7 +2515,13 @@ public final class SecuredMemoryStore {
       case REJECT ->
           throw new AccessDeniedException(
               principal, "store personally identifying information (" + kinds(findings) + ")");
-      case REDACT -> raised(candidate.withContent(pii.redact(candidate.content())), findings);
+      case REDACT -> {
+        var safe = candidate.withContent(pii.redact(candidate.content()));
+        // Do not silently assert that an edited derivative still describes an edited source.
+        for (var key : com.integrallis.memory.api.packing.StoredContextSummary.KEYS)
+          safe = safe.withoutMetadata(key);
+        yield raised(safe, findings);
+      }
       case ANNOTATE -> raised(candidate.withMetadata(PII_METADATA_KEY, kinds(findings)), findings);
     };
   }

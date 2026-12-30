@@ -779,3 +779,4 @@ Off by default; each authenticates with its own deployment credentials when swit
 Optional [context-budget slices](context-slices.md) select intent-dependent allocations from a
 versioned local data file. The context response includes allocation diagnostics when enabled;
 `/config` reports the active version, mappings, reservations and overflow order.
+Tiered recall and caller-bound expansion are described in [tiered context](tiered-context.md).

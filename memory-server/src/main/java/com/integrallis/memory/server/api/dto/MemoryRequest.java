@@ -86,11 +86,13 @@ public record MemoryRequest(
     // and admission reads nothing else (MemoryStore#isMultiValued). Bound only so that a client
     // sending it is told so, rather than having it accepted and ignored.
     Boolean singleValued,
-    // The fields of an agent type (#40), stored as metadata its typed view reads: task (taskId,
-    // status, blockedBy, blocks), skill (skill, trigger), decision (rationale, derivedFrom) and
-    // identity (aspect). Accepted only for those four types and only with that type's keys; any
-    // other key, or metadata on any other type, is a 400 naming it. On an update the old version's
-    // fields are kept and these replace them one by one; an empty value removes one.
+    // Metadata accepts typed agent fields (#40) plus an optional stored summary on any type.
+    // task (taskId, progress, blockedBy, blocks), skill (skill, trigger), decision (rationale,
+    // derivedFrom) and identity (aspect) accept only their own type's keys. All types may carry
+    // contextSummary.text/sourceHash/model/promptVersion; sourceHash must match the full text.
+    // These are asserted derivative provenance, never authority or trust. An explicit summary
+    // keeps its source whole instead of extracting facts. Updates retain absent fields; an empty
+    // value removes a field, and removing a summary requires clearing all four summary keys.
     java.util.Map<String, String> metadata) {
 
   /** Jackson 3 refuses to map a missing field into a primitive; absent means unpinned. */

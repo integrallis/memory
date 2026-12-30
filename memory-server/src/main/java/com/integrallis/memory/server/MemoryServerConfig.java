@@ -950,6 +950,12 @@ public class MemoryServerConfig {
       @Value("${memory.server.context.packing:greedy}") String contextPacking,
       @Value("${memory.server.context.budget-tokens:0}") int contextBudgetTokens,
       @Value("${memory.server.context.slices:}") String contextSlices,
+      @Value("${memory.server.context.tiers.enabled:false}") boolean contextTiersEnabled,
+      @Value("${memory.server.context.tiers.summaries:false}") boolean contextTierSummaries,
+      @Value("${memory.server.context.tiers.pointers:false}") boolean contextTierPointers,
+      @Value("${memory.server.context.tiers.expand:false}") boolean contextTierExpand,
+      @Value("${memory.server.context.tiers.max-windows:1000}") int contextMaxWindows,
+      @Value("${memory.server.context.tiers.window-lifetime:PT5M}") String contextWindowLifetime,
       @Value("${memory.server.erasure.purge-window:PT24H}") String purgeWindow,
       @Value("${memory.server.erasure.purge-margin:PT1H}") String purgeMargin,
       @Value("${memory.server.erasure.purge-batch:100}") int purgeBatch,
@@ -1016,6 +1022,13 @@ public class MemoryServerConfig {
             // unless set; /config reports contextPacking and contextBudgetTokens.
             .contextPacking(contextStrategy(contextPacking), contextBudget(contextBudgetTokens))
             .contextSlices(contextSlices(contextSlices))
+            .contextTiers(
+                new com.integrallis.memory.api.packing.ContextTiers(
+                    contextTiersEnabled,
+                    contextTierSummaries,
+                    contextTierPointers,
+                    contextTierExpand))
+            .contextWindows(contextMaxWindows, java.time.Duration.parse(contextWindowLifetime))
             // The capped MEMORY.md (#135): off (0) unless set; the served projection and the
             // directory a sync writes cap alike. /config reports projection.indexMaxEntries.
             .projectionPolicy(projectionPolicy(indexMaxEntries, indexMaxTokens, indexTokenizer))

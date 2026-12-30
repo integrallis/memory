@@ -224,7 +224,11 @@ class CredentialIdentityHttpTest {
             "--memory.server.data-dir=" + temp.resolve("data"),
             // On, so the projection's write path (#15) reaches its identity check rather than
             // answering 409 for every caller.
-            "--memory.server.projection.write-back=true");
+            "--memory.server.projection.write-back=true",
+            "--memory.server.context.budget-tokens=500",
+            "--memory.server.context.tiers.enabled=true",
+            "--memory.server.context.tiers.pointers=true",
+            "--memory.server.context.tiers.expand=true");
   }
 
   @AfterAll
@@ -873,5 +877,40 @@ class CredentialIdentityHttpTest {
                     .close())
         .as("asserted identity contradicts principals")
         .hasStackTraceContaining("memory.server.identity");
+  }
+
+  @Test
+  void tieredWindowsRemainBoundToTheAuthenticatedPrincipal() throws Exception {
+    var added =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("alice", "Tiered credential source"),
+            ALICE.token());
+    assertThat(added.statusCode()).isEqualTo(201);
+    var id = data(added).path("id").asString();
+    var packed =
+        send(
+            "POST",
+            "/api/v1/memories/context/tiered",
+            Map.of(
+                "userId", "alice", "query", "Tiered credential source", "requiredIds", List.of(id)),
+            ALICE.token());
+    assertThat(packed.statusCode()).as(packed.body()).isEqualTo(200);
+    var window = data(packed).path("windowId").asString();
+    var request = Map.of("userId", "alice", "windowId", window, "memoryId", id);
+    assertThat(send("POST", "/api/v1/memories/context/expand", request, ALICE.token()).statusCode())
+        .isEqualTo(200);
+    var denied = send("POST", "/api/v1/memories/context/expand", request, BOB.token());
+    assertThat(denied.statusCode()).isEqualTo(404);
+    assertThat(withoutTimestamp(denied)).doesNotContain("Tiered credential source", id, window);
+    assertThat(
+            send(
+                    "POST",
+                    "/api/v1/memories/context/tiered",
+                    Map.of("userId", "alice", "query", "Tiered credential source"),
+                    BOB.token())
+                .statusCode())
+        .isEqualTo(403);
   }
 }

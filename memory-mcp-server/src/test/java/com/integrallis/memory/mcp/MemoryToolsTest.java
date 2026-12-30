@@ -77,13 +77,15 @@ class MemoryToolsTest {
   }
 
   @Test
-  void theThirteenToolsAreExposedWithUsableDescriptions() {
+  void theFifteenToolsAreExposedWithUsableDescriptions() {
     assertThat(transport.client().listTools().tools())
         .extracting(McpSchema.Tool::name)
         .containsExactly(
             "memory_store",
             "memory_search",
             "memory_source_search",
+            "memory_context",
+            "memory_expand",
             "memory_get",
             "memory_delete",
             "working_memory_add",
@@ -97,6 +99,58 @@ class MemoryToolsTest {
     // A description is what a model reads when deciding to call: it must say when, not just what.
     assertThat(transport.client().listTools().tools())
         .allSatisfy(spec -> assertThat(spec.description().length()).isGreaterThan(40));
+  }
+
+  @Test
+  void tieredContextAndScopedExpansionRoundTripThroughTheSdk() throws Exception {
+    try (var tiered =
+            Memory.builder()
+                .embedder(EMBEDDER)
+                .contextPacking(com.integrallis.memory.api.packing.PackingStrategy.GREEDY, 150)
+                .contextTiers(
+                    new com.integrallis.memory.api.packing.ContextTiers(true, false, true, true))
+                .build();
+        var client = new McpContractClient(tiered, "acme", "jordan", java.util.List.of())) {
+      var body = "Travel guide ".repeat(1000);
+      tiered.remember(
+          Principal.user("jordan", "acme"),
+          com.integrallis.memory.api.model.MemoryRecord.create(
+              "source",
+              MemoryScope.of("acme", "jordan"),
+              "semantic",
+              body,
+              Map.of("authority", "HUMAN"),
+              java.time.Instant.EPOCH));
+      var context =
+          client.success(
+              "memory_context", Map.of("query", "Travel guide", "userId", "jordan", "limit", 5));
+      assertThat(context).contains("[pointer]").doesNotContain(body);
+      var match =
+          java.util.regex.Pattern.compile("Expansion window: ([0-9a-f-]{36})").matcher(context);
+      assertThat(match.find()).isTrue();
+      var window = match.group(1);
+      assertThat(
+              client.success(
+                  "memory_expand",
+                  Map.of("userId", "jordan", "windowId", window, "memoryId", "source")))
+          .contains(body);
+      assertThat(
+              client.success(
+                  "memory_expand",
+                  Map.of("userId", "jordan", "windowId", window, "memoryId", "guessed")))
+          .isEqualTo("No such memory.");
+      assertThat(
+              client.failure(
+                  "memory_expand",
+                  Map.of("userId", "mallory", "windowId", window, "memoryId", "source")))
+          .doesNotContain(body);
+      client.success("memory_delete", Map.of("userId", "jordan", "memoryId", "source"));
+      assertThat(
+              client.success(
+                  "memory_expand",
+                  Map.of("userId", "jordan", "windowId", window, "memoryId", "source")))
+          .isEqualTo("No such memory.");
+    }
   }
 
   @Test

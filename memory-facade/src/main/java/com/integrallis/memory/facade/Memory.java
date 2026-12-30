@@ -121,6 +121,10 @@ public final class Memory implements AutoCloseable {
           Principal, MemoryScope, com.integrallis.memory.api.provenance.Trust>
       writerTrust;
   private final com.integrallis.memory.core.packing.ContextAssembler contextAssembler;
+  private final com.integrallis.memory.api.packing.ContextTiers contextTiers;
+  private final com.integrallis.memory.core.packing.TieredContextAssembler tieredAssembler;
+  private final ContextWindows contextWindows;
+
   private final com.integrallis.memory.store.embedded.StoreDirectoryLock directoryLock;
 
   /** The durable storage the stores came from (#61), closed after them; {@code null} if none. */
@@ -167,6 +171,16 @@ public final class Memory implements AutoCloseable {
             .budgetTokens(builder.contextBudgetTokens)
             .slices(builder.contextSlices)
             .build();
+    this.contextTiers = builder.contextTiers;
+    this.tieredAssembler =
+        contextTiers.enabled()
+            ? new com.integrallis.memory.core.packing.TieredContextAssembler(
+                contextTiers,
+                builder.contextBudgetTokens,
+                new com.integrallis.memory.api.text.CharactersPerTokenEstimator())
+            : null;
+    this.contextWindows =
+        new ContextWindows(builder.contextWindowMaximum, builder.contextWindowLifetime);
     this.secured =
         new SecuredMemoryStore(
             engine,
@@ -4344,6 +4358,110 @@ public final class Memory implements AutoCloseable {
     return contextAssembler.slices();
   }
 
+  /** Tier policy exposed by the server; disabled unless configured explicitly. */
+  public com.integrallis.memory.api.packing.ContextTiers contextTiers() {
+    return contextTiers;
+  }
+
+  /** Configured bounds, never active grants or caller identifiers. */
+  public record ContextWindowLimits(int maximum, java.time.Duration lifetime) {}
+
+  /** Effective expansion-window limits for configuration inspection. */
+  public ContextWindowLimits contextWindowLimits() {
+    return contextWindows.limits();
+  }
+
+  /** A packed context with an optional short-lived, caller-bound expansion grant. */
+  public record IssuedContext(
+      String windowId,
+      java.time.Instant expiresAt,
+      com.integrallis.memory.api.packing.TieredContext context) {}
+
+  /**
+   * Pack current readable stored versions, never caller-supplied candidate text. Required IDs must
+   * be in this readable candidate set and fit at full size. One new window replaces this caller's
+   * previous window in the same scope. Summaries carry asserted producer provenance, not authority.
+   */
+  public IssuedContext tieredContext(
+      Principal who, MemoryScope scope, List<MemoryRecord> ranked, java.util.Set<String> required) {
+    if (tieredAssembler == null) throw new IllegalStateException("tiered context is disabled");
+    Objects.requireNonNull(who, "who");
+    Objects.requireNonNull(scope, "scope");
+    var readable = new java.util.LinkedHashMap<String, MemoryRecord>();
+    for (var candidate : ranked) {
+      if (!candidate.scope().segmentKey().equals(scope.segmentKey())) continue;
+      try {
+        get(who, scope, candidate.id())
+            .ifPresent(record -> readable.putIfAbsent(record.id(), record));
+      } catch (SecuredMemoryStore.AccessDeniedException denied) {
+        /* No candidate identifiers escape. */
+      }
+    }
+    // Recompute engine-owned marks from current storage, not from caller-supplied metadata.
+    // Only name heads already in the readable candidate set, preserving recall's grant caps.
+    if (engine.appendCurrentVersion()) {
+      var eligibleIds = java.util.Set.copyOf(readable.keySet());
+      readable.replaceAll((id, record) -> tieredVersionMarks(who, record, eligibleIds));
+    }
+    var token = contextTiers.expand() ? java.util.UUID.randomUUID().toString() : "";
+    var packed = tieredAssembler.assemble(List.copyOf(readable.values()), required, token);
+    contextWindows.clear(who, scope);
+    if (!contextTiers.expand() || packed.entries().isEmpty())
+      return new IssuedContext(null, null, packed);
+    var issuedAt = clock.instant();
+    var hashes = new java.util.LinkedHashMap<String, ContextWindows.Version>();
+    for (var entry : packed.entries())
+      hashes.put(entry.id(), ContextWindows.Version.of(readable.get(entry.id()), issuedAt));
+    var window = contextWindows.issue(who, scope, token, hashes, issuedAt);
+    return new IssuedContext(window.id(), window.expiresAt(), packed);
+  }
+
+  private MemoryRecord tieredVersionMarks(
+      Principal who, MemoryRecord record, java.util.Set<String> eligibleIds) {
+    var heads = new java.util.ArrayList<String>();
+    var sources = new java.util.ArrayList<String>();
+    var sourceHeads = new java.util.ArrayList<String>();
+    for (var version :
+        engine.currentVersionsOf(
+            record,
+            candidate -> secured.mayRead(who, candidate),
+            clock.instant(),
+            Optional.empty())) {
+      if (!eligibleIds.contains(version.head().id())) continue;
+      if (version.retiredSource().isEmpty()) heads.add(version.head().id());
+      else {
+        sources.add(version.retiredSource().get());
+        sourceHeads.add(version.head().id());
+      }
+    }
+    var marked = record;
+    if (!heads.isEmpty())
+      marked = marked.withMetadata(MemoryStore.CURRENT_VERSION_KEY, String.join(",", heads));
+    if (!sources.isEmpty())
+      marked =
+          marked
+              .withMetadata(MemoryStore.STALE_SOURCE_RETIRED_KEY, String.join(",", sources))
+              .withMetadata(MemoryStore.STALE_SOURCE_CURRENT_KEY, String.join(",", sourceHeads));
+    return marked;
+  }
+
+  /**
+   * Return only an issued version that is still readable; all misses share the same empty result.
+   */
+  public Optional<MemoryRecord> expandContext(
+      Principal who, MemoryScope scope, String windowId, String id) {
+    if (!contextTiers.enabled() || !contextTiers.expand()) return Optional.empty();
+    var now = clock.instant();
+    var expected = contextWindows.expectedVersion(who, scope, windowId, id, now);
+    if (expected.isEmpty()) return Optional.empty();
+    try {
+      return get(who, scope, id)
+          .filter(record -> ContextWindows.Version.of(record, now).equals(expected.get()));
+    } catch (SecuredMemoryStore.AccessDeniedException denied) {
+      return Optional.empty();
+    }
+  }
+
   Object taskLock() {
     return taskLock;
   }
@@ -4805,6 +4923,23 @@ public final class Memory implements AutoCloseable {
     /** Explicit, versioned allocations; null keeps the existing single-budget context. */
     public Builder contextSlices(com.integrallis.memory.api.packing.BudgetSlices slices) {
       this.contextSlices = slices;
+      return this;
+    }
+
+    private com.integrallis.memory.api.packing.ContextTiers contextTiers =
+        com.integrallis.memory.api.packing.ContextTiers.off();
+    private int contextWindowMaximum = 1000;
+    private java.time.Duration contextWindowLifetime = java.time.Duration.ofMinutes(5);
+
+    public Builder contextTiers(com.integrallis.memory.api.packing.ContextTiers policy) {
+      this.contextTiers = Objects.requireNonNull(policy, "policy");
+      return this;
+    }
+
+    public Builder contextWindows(int maximum, java.time.Duration lifetime) {
+      new ContextWindows(maximum, lifetime);
+      this.contextWindowMaximum = maximum;
+      this.contextWindowLifetime = lifetime;
       return this;
     }
 

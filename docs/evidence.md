@@ -147,4 +147,5 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-30-mixed-retrieval`: mixed-paragraph retrieval oracle improves two sources under the frozen gate; real router recovery remains unmeasured, with no reader-quality or performance claim
 - `benchmark-results/2026-12-30-occupancy-reader`: incomplete native reader attempt; partial progress retained, no accuracy or quota-effectiveness qualification
 - `benchmark-results/2026-12-30-recipe-rebuild`: full equal-dimension embedding-recipe rebuild, real-model parity and descriptive component cost on one native scope; no retrieval-quality or deployment latency claim
+- `benchmark-results/2026-12-30-tiered-context`: native-session representation and scoped-expansion conformance; actual-token overruns and additional expansion costs retained, no reader-quality or hard-token-budget qualification
 - `benchmark-results/2026-12-30-trajectory-outcome-preflight`: published prior-task file-localisation proxy; outcome filtering fails the frozen two-dataset adoption rule, so the quality-default proposal stops and X2 is not run; not agent resolve rate
