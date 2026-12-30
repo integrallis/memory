@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
@@ -214,6 +215,10 @@ class InferenceBudgetTest {
     var interrupted = new CountDownLatch(1);
     var release = new CountDownLatch(1);
     var closed = new AtomicInteger();
+    // What the kernel saw when it returned, read by the test thread: an assertion inside the
+    // kernel would throw into a caller future that is already cancelled, where nobody sees it.
+    var closedWhenKernelReturned = new AtomicInteger(-1);
+    var kernelReturned = new CountDownLatch(1);
     class NonInterruptibleModel implements ChatModel, AutoCloseable {
       public String id() {
         return "fixture";
@@ -229,7 +234,8 @@ class InferenceBudgetTest {
             interrupted.countDown();
           }
         }
-        assertThat(closed).hasValue(0);
+        closedWhenKernelReturned.set(closed.get());
+        kernelReturned.countDown();
         return "done";
       }
 
@@ -253,9 +259,15 @@ class InferenceBudgetTest {
                   ((AutoCloseable) chat).close();
                   return null;
                 });
+        // While the kernel runs, close must wait for it: still pending after a bounded wait.
+        assertThatThrownBy(() -> closing.get(500, TimeUnit.MILLISECONDS))
+            .isInstanceOf(TimeoutException.class);
+        assertThat(closing.isDone()).isFalse();
         assertThat(closed).hasValue(0);
         release.countDown();
+        await(kernelReturned);
         closing.get(5, TimeUnit.SECONDS);
+        assertThat(closedWhenKernelReturned).as("model closed under a running kernel").hasValue(0);
         assertThat(closed).hasValue(1);
         assertThatThrownBy(() -> chat.complete("", "", 0))
             .isInstanceOf(InferenceBudget.Unavailable.class);
