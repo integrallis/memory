@@ -1,0 +1,17 @@
+
+locomo-turns[150] — 150 queries, 62850 candidate documents, k=10, model 768-d
+Source: LoCoMo-10 (CC BY-NC 4.0), Maharana et al. ACL 2024, snap-research/locomo, as raw turns via memory-bench/harness/derivative_keys.py (the C3/C5 haystack)
+150 of 150 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Recency lookahead: 9 (default)
+Embedding cache <scratch>/memory-723/cache-locomo/8abc2805873cd76c6771768874f08411.vec: 569 of 569 distinct texts cached, 0 to embed
+Embedded 63000 texts in 0s (12604 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.661    0.368   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.493    0.309   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.707    0.412   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
