@@ -82,7 +82,7 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-09-06-runtime-composition`: pass/fail composition check, not a scored arm
 - `benchmark-results/2026-09-07-selective-forgetting-sota`: single runs with no replicate manifest or derivation script
 - `benchmark-results/2026-10-31-w0.1-embedder-requal`: retrieval recall/MRR re-qualification; not a reader-scored arm
-- `benchmark-results/2026-11-02-g9-judge-leniency`: judge-leniency deltas over E112's labels, not an arm
+- `benchmark-results/2026-11-02-g9-judge-leniency`: judge deltas on E112 answers; GPT-5 changes model and prompt, not a new reader arm
 - `benchmark-results/2026-11-02-projection-render`: render timings, not an accuracy arm
 - `benchmark-results/2026-11-02-w1.10-mem0-oss`: stopped incomplete; the record reports no accuracy
 - `benchmark-results/2026-11-02-w1.11-beam`: not run; no raw results committed
@@ -144,6 +144,7 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-30-dream-stage-applicability`: per-stage native-dialogue proposal counts and citation conformance; no accepted generation or reader-quality qualification
 - `benchmark-results/2026-12-30-exact-index-budget`: exact configured index token budgets with independent tokenizer and navigation checks; no retrieval-quality or performance claim
 - `benchmark-results/2026-12-30-index-selector-parity`: published native evidence-turn availability under exact index budgets; neither static selector passes the frozen parity gate, no reader accuracy or latency claim
+- `benchmark-results/2026-12-30-judge-agreement`: retrospective complete paired-verdict agreement on E112 answers; GPT-5 changes model and prompt, no vendor-score correction or LoCoMo qualification
 - `benchmark-results/2026-12-30-mixed-retrieval`: mixed-paragraph retrieval oracle improves two sources under the frozen gate; real router recovery remains unmeasured, with no reader-quality or performance claim
 - `benchmark-results/2026-12-30-occupancy-reader`: incomplete native reader attempt; partial progress retained, no accuracy or quota-effectiveness qualification
 - `benchmark-results/2026-12-30-recipe-rebuild`: full equal-dimension embedding-recipe rebuild, real-model parity and descriptive component cost on one native scope; no retrieval-quality or deployment latency claim
