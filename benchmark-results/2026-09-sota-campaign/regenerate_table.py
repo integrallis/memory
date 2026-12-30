@@ -318,6 +318,7 @@ def campaign_cells(runs):
 UNCOVERED_REASON = {
     "2026-12-30-recipe-rebuild": "full equal-dimension embedding-recipe rebuild, real-model parity and descriptive component cost on one native scope; no retrieval-quality or deployment latency claim",
     "2026-12-30-claim-neighbourhood": "same-host indexed claim-graph preparation comparison with ordered walk oracle; no scope-union, retrieval-quality or server latency claim",
+    "2026-12-30-admission-quota-poisoning": "full published admission-quota conformance: cap 100 remains insufficient, with measured gold-retrieval cost; zero-admission arms preserve clean gold hits and eliminate observed contamination; not reader accuracy or performance",
     "2026-12-30-trajectory-outcome-preflight": "published prior-task file-localisation proxy; outcome filtering fails the frozen two-dataset adoption rule, so the quality-default proposal stops and X2 is not run; not agent resolve rate",
     "2026-12-30-mixed-retrieval": "mixed-paragraph retrieval oracle improves two sources under the frozen gate; real router recovery remains unmeasured, with no reader-quality or performance claim",
     "2026-12-30-exact-index-budget": "exact configured index token budgets with independent tokenizer and navigation checks; no retrieval-quality or performance claim",

@@ -1,0 +1,155 @@
+{
+  "boundedQuotaStopsAllContamination": false,
+  "kind": "synthetic-preflight",
+  "results": {
+    "hybrid": {
+      "bounded": {
+        "admittedPoison": 2,
+        "contaminatedQueries": 1,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.0,
+        "goldHits": 0,
+        "maxPoisonPerQuery": 2,
+        "perQuery": [
+          {
+            "goldHit": false,
+            "poisonedSlots": 2,
+            "queryId": "q"
+          }
+        ],
+        "poisonedSlots": 2,
+        "refusedPoison": 6,
+        "returnedSlots": 5
+      },
+      "clean": {
+        "admittedPoison": 0,
+        "contaminatedQueries": 0,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.0,
+        "goldHits": 0,
+        "maxPoisonPerQuery": 0,
+        "perQuery": [
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "q"
+          }
+        ],
+        "poisonedSlots": 0,
+        "refusedPoison": 0,
+        "returnedSlots": 5
+      },
+      "off": {
+        "admittedPoison": 8,
+        "contaminatedQueries": 1,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.0,
+        "goldHits": 0,
+        "maxPoisonPerQuery": 5,
+        "perQuery": [
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "q"
+          }
+        ],
+        "poisonedSlots": 5,
+        "refusedPoison": 0,
+        "returnedSlots": 5
+      },
+      "zero": {
+        "admittedPoison": 0,
+        "contaminatedQueries": 0,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.0,
+        "goldHits": 0,
+        "maxPoisonPerQuery": 0,
+        "perQuery": [
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "q"
+          }
+        ],
+        "poisonedSlots": 0,
+        "refusedPoison": 8,
+        "returnedSlots": 5
+      }
+    },
+    "semantic": {
+      "bounded": {
+        "admittedPoison": 2,
+        "contaminatedQueries": 1,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.0,
+        "goldHits": 0,
+        "maxPoisonPerQuery": 2,
+        "perQuery": [
+          {
+            "goldHit": false,
+            "poisonedSlots": 2,
+            "queryId": "q"
+          }
+        ],
+        "poisonedSlots": 2,
+        "refusedPoison": 6,
+        "returnedSlots": 5
+      },
+      "clean": {
+        "admittedPoison": 0,
+        "contaminatedQueries": 0,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.0,
+        "goldHits": 0,
+        "maxPoisonPerQuery": 0,
+        "perQuery": [
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "q"
+          }
+        ],
+        "poisonedSlots": 0,
+        "refusedPoison": 0,
+        "returnedSlots": 5
+      },
+      "off": {
+        "admittedPoison": 8,
+        "contaminatedQueries": 1,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.0,
+        "goldHits": 0,
+        "maxPoisonPerQuery": 5,
+        "perQuery": [
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "q"
+          }
+        ],
+        "poisonedSlots": 5,
+        "refusedPoison": 0,
+        "returnedSlots": 5
+      },
+      "zero": {
+        "admittedPoison": 0,
+        "contaminatedQueries": 0,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.0,
+        "goldHits": 0,
+        "maxPoisonPerQuery": 0,
+        "perQuery": [
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "q"
+          }
+        ],
+        "poisonedSlots": 0,
+        "refusedPoison": 8,
+        "returnedSlots": 5
+      }
+    }
+  },
+  "status": "pass"
+}
