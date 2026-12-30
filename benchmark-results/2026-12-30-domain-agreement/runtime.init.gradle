@@ -1,0 +1,11 @@
+gradle.projectsEvaluated {
+    def bench = gradle.rootProject.project(':memory-bench')
+    bench.tasks.register('domainProbeRuntime') {
+        dependsOn bench.tasks.named('classes')
+        inputs.files(bench.sourceSets.main.runtimeClasspath)
+        doLast {
+            new File(gradle.rootProject.providers.gradleProperty('domainClasspath').get()).text =
+                bench.sourceSets.main.runtimeClasspath.asPath + '\n'
+        }
+    }
+}
