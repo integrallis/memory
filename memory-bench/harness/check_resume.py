@@ -70,7 +70,9 @@ def check_resume():
         for key in ("reader_models_resolved", "judge_models_resolved", "sufficiency_judge_models_resolved"):
             expected = dict(first[key])
             configured = fake.READER if key == "reader_models_resolved" else fake.JUDGES[fake.lme.main]
-            expected[configured] = 2
+            # Reader and judge probe once on each invocation, including a resumed one.
+            # The sufficiency role has no separate probe.
+            expected[configured] = expected.get(configured, 0) + 2 + (key != "sufficiency_judge_models_resolved")
             assert second[key] == expected, (key, second[key], expected)
         server.interrupt_at_search = None
         console = io.StringIO()
@@ -82,8 +84,15 @@ def check_resume():
         for key in ("reader_models_resolved", "judge_models_resolved", "sufficiency_judge_models_resolved"):
             expected = dict(first[key])
             configured = fake.READER if key == "reader_models_resolved" else fake.JUDGES[fake.lme.main]
-            expected[configured] = 3
+            expected[configured] = expected.get(configured, 0) + 3 + 2 * (key != "sufficiency_judge_models_resolved")
             assert result[key] == expected, (key, result[key], expected)
+        for checkpointed, completed, probes in ((first, 2, 1), (second, 4, 2), (result, 5, 3)):
+            cost = checkpointed["cost"]
+            assert cost["preflight_calls_by_role"] == {"reader": probes, "judge": probes, "sufficiency": 0}
+            assert cost["hosted_calls_by_role"] == {
+                "reader": completed + probes, "judge": completed + probes, "sufficiency": completed}
+            for role, count in cost["hosted_calls_by_role"].items():
+                assert cost["tokens_by_role"][role]["calls"] == count
         for key in ("openai_retries", "judge_retries", "sufficiency_retries"):
             assert first[key] == second[key] == result[key] == 1, (key, first[key], second[key], result[key])
         assert "READER DRIFT" in console.getvalue()

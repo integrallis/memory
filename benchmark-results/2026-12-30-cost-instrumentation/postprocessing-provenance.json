@@ -1,0 +1,6 @@
+{
+  "cost_columns_source": "memory-bench/vps/summarize_replicates.py",
+  "source_commit": "2651fcd08f1a813e273aa1c31f4e575a885af8a0",
+  "source_sha256": "80535649818c44982477595d408a312577f13cd63a6e74471c0b05c23394669e",
+  "purpose": "pin the measured cost-column functions so retained summaries do not drift"
+}

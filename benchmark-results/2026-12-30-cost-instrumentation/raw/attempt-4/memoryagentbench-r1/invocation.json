@@ -1,0 +1,24 @@
+{
+  "options": [
+    "--base-url",
+    "http://127.0.0.1:49350",
+    "--model",
+    "local:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+    "--retrieve-num",
+    "2",
+    "--max-questions",
+    "3",
+    "--store-workers",
+    "1",
+    "--output-dir",
+    "../../audit-artifacts/issues-2026-12-30/memory-79-live-attempt-4/memoryagentbench-r1/results",
+    "--competency",
+    "Accurate_Retrieval",
+    "--max-samples",
+    "1",
+    "--max-answer-tokens",
+    "32"
+  ],
+  "runner": "run_memory_bench.py",
+  "started_utc": "2026-12-30T07:23:54.551071+00:00"
+}

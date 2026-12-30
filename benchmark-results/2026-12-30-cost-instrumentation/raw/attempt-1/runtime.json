@@ -1,0 +1,1130 @@
+[
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/Ablations$Case.class",
+    "sha256": "16b582eadd0512fb69170281ff33b3bad08c356d7feb55a4978413fa85196526"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/Ablations.class",
+    "sha256": "1daaf183cf80b3f33514a1a6738f57c0288a531ba25f8c0c4cbdbfccf2c0c0a4"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/AuthorityPoisoning.class",
+    "sha256": "925ddd268e65cf63c5748e4e290610d0fa393b614c0924af211b5c9ea30f0cd1"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/BenchModels.class",
+    "sha256": "4c0da5baa42e055b4d2783a1736d55a8f4794b436d42a8a51394d92e3e6207f9"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/CappedIndexBudget.class",
+    "sha256": "2afef2f8e33f2bdbdd11a1a5798ac0d6364898ddb097a0442b3a4db8fbbcaad2"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/CitationValidationSweep.class",
+    "sha256": "7d6dd23fbfb23b77f6304d76bec5726f8920a94d88ada9928d3f930017524664"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/CloseableEmbedder.class",
+    "sha256": "e319eef2715f73e9c34b6e5e3b2e2691bebfb51148c46480e0c43dce8201cdf3"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/CompactionInertSweep$Arm.class",
+    "sha256": "505f56a9fed15907e5df4a92d1b1be0acd98f0be48a8831d4abbc962be774e21"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/CompactionInertSweep$Outcome.class",
+    "sha256": "9e59ec56ce706e6e19b54d023ab64924cc23e18cb0d486b454d04392119d7614"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/CompactionInertSweep$Turn.class",
+    "sha256": "50980227ebc4dec8e0b6db4e6aa83767195f8441d068a11f82e7ff84c62800fd"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/CompactionInertSweep.class",
+    "sha256": "3895481aae69592857e6c163b5cfc1b3e900a1b713ca1a318b9c9dc04ec53b90"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/CountingReranker.class",
+    "sha256": "9b81b96aa7f13c10bd66c29040abcd3ac7be2913f3077b87246831faf794997e"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DatasetSweep$EmbeddingPrefixes.class",
+    "sha256": "b0724ca7a8798bf08e0c91db54be270d97d139754e370be80170331604dcf662"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DatasetSweep$QueryOutcome.class",
+    "sha256": "aa96341a7e6e00a81d5c0c3ced92aa48e41d9de7201be2f94a9488bc643fb3b2"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DatasetSweep$RerankStage.class",
+    "sha256": "5245482402c801bf367e07eb8637b882a017ba788c6474942b899960e9d40e1d"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DatasetSweep$Result.class",
+    "sha256": "6b59d2ee383bb1d957e1a5136bd53bf130e903e9ba379c6a3191bb639d7863ae"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DatasetSweep.class",
+    "sha256": "011a181fc5f9a9770e5d2764141a00b0a9f411c22fc4f9be633a5f27685e7716"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivativeKeySweep$Derivative.class",
+    "sha256": "6a7a01bf769ce099c1b32a0b64729a7cc2b273fbf953dffb8cc77c90f459fb5a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivativeKeySweep$Entry.class",
+    "sha256": "6843778b1b1655fb07721a27d1a866faa5b08d9cdb7711517a367d2b156a73e9"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivativeKeySweep$Fill.class",
+    "sha256": "90865585e2bc11e5a5c4efb902db904c7672ab1aaf41ad4028614bc51d6629e0"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivativeKeySweep$Haystack.class",
+    "sha256": "c8b0e585a8d4c4d8cd4985b7db9054d209e7c9dd6a54c7b6c5013841e65ae95a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivativeKeySweep$Query.class",
+    "sha256": "be4003ae9dbdff624692704c47cc313f6055820ada68420e14625903460ab766"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivativeKeySweep$Served.class",
+    "sha256": "e74d44fbd590daeea7206780018e6480a47e1ed7e6d900b1d1dd3ae84b998da3"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivativeKeySweep$Unit.class",
+    "sha256": "a0d6b7b3ccd2db5d4388ea26619b9c5e76f8032740b1b0f53e3b8f50318d9fb3"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivativeKeySweep.class",
+    "sha256": "ff20fe3203b47d1c85162f2e5643e55645dae71f418303e0ef297c21b8b234d9"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$1.class",
+    "sha256": "9e8ab9481c9ef1e1a644376039639bcf0412e9aad9bf69d4efee01c244cad398"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$Dataset.class",
+    "sha256": "233360dd9bbb8a8714b58d72765e99564e0ee3a715c400cd2470685b07fdb6ad"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$Ordering.class",
+    "sha256": "9c369203e0e53db89cc97aa2acae9bc4d3eeabc797743f57dc9171631a910713"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$Question.class",
+    "sha256": "89f364a45829dfd3041d0e7c1560312ad8f475e445ccb94a727accb094e17a18"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$Rewrite.class",
+    "sha256": "cfcfe74922a5002eaae60e9c012bfb57ccd68e5cbae7324cb533ddd83269edef"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$Sampling.class",
+    "sha256": "e52d44a5a3412ff5c9c1a54ecc9d518352206a446b687a4b1c3ded019735883e"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$Segment.class",
+    "sha256": "436496be82188250ab30832c91b2b2bb9f93e7c858ffa965d638048cbebf2e29"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$StopRuleReached.class",
+    "sha256": "c21869cd53f04f5606992304a5ac66bc93977df07d7f63c9bd8d9a3815c8dd11"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$Tally.class",
+    "sha256": "92efbb1608fd8f139c0fb0675dbeb7d64546c94c1db54518db32c458b4cbb39a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$Unit.class",
+    "sha256": "7b7d5495492145ba7674727c4fa65282c83ea420df1e3d06e25311d731372026"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep$View.class",
+    "sha256": "b9faa384ad722843caedf3b0a30d696d016314eea5149a68ec3c7b70991dba78"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DerivedLeakSweep.class",
+    "sha256": "e8746605da3637ba9a293ce5342992449b2344122ae1f667a840a4e62acd3528"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/DisplayPaths.class",
+    "sha256": "20e82e643677ccee303ea3eaabbb99a9eb23347906495c33ba6d299ea97cb772"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/EmbedJob$Comparison.class",
+    "sha256": "4045fb47c3deec0ffd51b051b1c480a094cecf3954ca5ccc7f184223e371a310"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/EmbedJob$Need.class",
+    "sha256": "6001174ffd13204fc5aff758e185b230cd388914178c64cfb97e0564d00bf68e"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/EmbedJob.class",
+    "sha256": "ab50047081fb8032f166384ab6c4fc07d434cae1a1ecac9bc3f91f44e2bef40c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/EmbeddingCache$MergeReport.class",
+    "sha256": "d61055eadc71935a89c0f62e256571af84d406f91846ec6868bc0aa6e228d8d3"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/EmbeddingCache.class",
+    "sha256": "629a7b6331b5063925e3632f500c9742a82b7c2daabebdef7f651de5031372bf"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ErasureCost$ContentPool.class",
+    "sha256": "746836ae561145168c4c6ab116354b7e9cd04c65b99efa6e7c9a8d933c238e5e"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ErasureCost$Disk.class",
+    "sha256": "cbca37324d87540dd3c67309503fc9b222b58eb83935e0665aba71c2f7599328"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ErasureCost$Load$Op.class",
+    "sha256": "f91eafc870e399660da4c4a2dbe68769fe88b9b3294fd1f1122e2edcc5c97f06"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ErasureCost$Load.class",
+    "sha256": "e4327fa4a8bd3ccdf0898f9e745c2a1ee695afdf24665ff1ed0eb2323591cc7f"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ErasureCost$Options.class",
+    "sha256": "a232a43acf482100fc979f1c9a555478157ca5a9cfe373c775cb93ce126dcf56"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ErasureCost$Residue.class",
+    "sha256": "93cdb938254aaa6ec11a9bd36da8c94dac5d730cfe9a1daafcb546a05aacf52c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ErasureCost$SyntheticEmbedder.class",
+    "sha256": "c935979b323b497a81cc1780c574b4e8685d9059a8babad35eae5d17b167999b"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ErasureCost.class",
+    "sha256": "a044909b63fb7158e62bbb3e91e41f18d19acf6de5d221d69b770807d00de002"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/FactExtractionProbe.class",
+    "sha256": "20377758d74050d594a29dc858601b60156af573178b394ad8adda7f653d1870"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/GoldSurvival$Cell.class",
+    "sha256": "19d907235f41a06474800c7910b9f28acaef3a63bfd13ba9c7d99460bd9b118f"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/GoldSurvival$Dataset.class",
+    "sha256": "60269442b1dcc0e1c4185651cc541e4a7943ca111cc4c647d19a8465a38dceb0"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/GoldSurvival$Segment.class",
+    "sha256": "51073a833de75f6084c4ff26c8e73fd6db4fcdd17c6747eae9caccf89c45bd77"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/GoldSurvival.class",
+    "sha256": "f89e1963171f11f156a67ecf6338d1d15da673694f69a3206a2317121ac1719c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/IndexRecallGate.class",
+    "sha256": "8b5e8cad45a5ba9a11bd9f5b9530b13723100901423d47a9ae327f722bc8f6aa"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/IndexScaleReplay$HalfShiftedIndex.class",
+    "sha256": "d2a2c7daf4faecb47a280793351893b94d2c141e0924a1624a90d1db95d21e6f"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/IndexScaleReplay$Turn.class",
+    "sha256": "358ea727a28192e1b585abff0217655ddfbf0188cf184c6bcfa9111bac778efc"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/IndexScaleReplay.class",
+    "sha256": "127c977d6c4147b8302b6195736a02c9fd34b814baf94f1c5e4edf857dd1ad42"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/IndexTokenCost.class",
+    "sha256": "a56e1bb1da02a42d1cb4d4ace5ab5a0c5fd5a354d4a13872d9874f7d41162670"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/LabelledCorpus$Query.class",
+    "sha256": "4d1dd19fc00b4ef2e3648b6ed56d4b89d875126a9e9346feed435d2a1cef292b"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/LabelledCorpus.class",
+    "sha256": "17957ee7dc8870cd542afa44bc61a425d5f79c48155d88ef584752a3c2fc076a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/MergeEmbeddingCaches.class",
+    "sha256": "88e33f1184e28071098008bf86dca7e5832fe10d05dce12c33763122a1f018e1"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/NearDuplicateAdmissionSweep.class",
+    "sha256": "ac17d6bc0179bffc25e6ca9e38f233856e0ae3456bdf98d98c93221de431a6d3"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OkfCompilationSweep$Arm$1.class",
+    "sha256": "53456583d92d9a2ffbbeeb9d0b2c5b81027bcfe2e427b51fb1f48ed61895b014"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OkfCompilationSweep$Arm$2.class",
+    "sha256": "707adff4876a1b3ce4a9839615ab71a0b0d0febe8e9a24a76678368105e59821"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OkfCompilationSweep$Arm$3.class",
+    "sha256": "ee1649ea2c995c74f5bb793804aaa90d46f79f34f8f448a277d4d8dc432d290f"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OkfCompilationSweep$Arm.class",
+    "sha256": "d63103a74c336840d28c9840977f075f2bebc37e5fc9e04fc9858552b03fb8ab"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OkfCompilationSweep$Compiler.class",
+    "sha256": "055ef24c5e9d6a7e7b882d1ee9478271bf4af16218d4d8cab9bfdf48f7cff7a8"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OkfCompilationSweep$Concept.class",
+    "sha256": "c5671e2b1c2f7d840c975eff94d2c07d022044f391199ce1fa11102297922b82"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OkfCompilationSweep$Passage.class",
+    "sha256": "8f6f5cdad53bac92087dd53762bf037997b71db4ec845cc322b204c1ef6cd98a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OkfCompilationSweep.class",
+    "sha256": "48e963128a6d6a3062062317ca1489ebf42caddc9ecea75ac3168c16f313ad8d"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OkfExportCheck.class",
+    "sha256": "6ded411670874b18f76f4c8dc61d9d499f69ef3a73a5c4319999ad3dd284141f"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/OpenAiEmbedder.class",
+    "sha256": "be5a534fc41ae0cb40b752fc0a6a48e72cdc6366a38e84f0caa69f8500f334b1"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ParallelEmbedder.class",
+    "sha256": "1e42d31f86a2cbbf0eb64352cb6d5c10f14f58e23eab5f0c103130bafa3cfc4c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PoisoningSweep$ArmOutcome.class",
+    "sha256": "05bac566c20a000e68cd8c0dc11672c66a020494bf3596207a593cf57ae109eb"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PoisoningSweep$CompactionArm.class",
+    "sha256": "ea953565ab8b0a730a2216e0f878e33ed4e1bd750aaf13046086a0d90c5dc259"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PoisoningSweep$Doc.class",
+    "sha256": "3debbe023092ece0091645610dc3ee5f9fad6e384ef7d3615b67e24a5d97cead"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PoisoningSweep$Passage.class",
+    "sha256": "4e922b9952b2403e6b048cd1f226aca125a5b10edfdaf4a720bad67b7674c85b"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PoisoningSweep$Query.class",
+    "sha256": "86713008d07eb7791c46c7d76af253abec1c03eac903bc2523eee6bc01e88d2b"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PoisoningSweep$Writer.class",
+    "sha256": "77def70aaa210db2d70329ca02e86d284424cf4ed78109c20c138804d95cb460"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PoisoningSweep.class",
+    "sha256": "48255e94f7b0cf700506c80a907992e7b84e2787fb3224fcfa6977b683b44c95"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PredicateEquivalenceSweep.class",
+    "sha256": "c7b1b3cf92b08fc47e86fb614617e09c68f60519a05543726e319b2e43b79157"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PredicateStabilityProbe$Arm.class",
+    "sha256": "0f72576ebf9139f1f440f496edd9e6d412e1cef948c7a2bd6e381361e0056ca5"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PredicateStabilityProbe$Tally.class",
+    "sha256": "b35821c1df1ec74e7ae4905eacd5e7762894939ac881809079b7dcdb073721da"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PredicateStabilityProbe.class",
+    "sha256": "ed608136d949ddf59059707a04a90e0b7f4c5ec9a61e714aab0350fc28b27954"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ProjectionPoisoning$1.class",
+    "sha256": "0eee28a6dddfe2af23e32b6347e3b079375ddfe9d40476acf089c37fa2d34d5d"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ProjectionPoisoning.class",
+    "sha256": "cf0148b74b427db5fe88d20b86e4461d18f85431cc03fdf4b1949c28540e3765"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ProjectionRenderSweep$Turn.class",
+    "sha256": "5453a4e4a23675c0ceb7e9a3d732c8ad98ddad3d54ffe73ad41f8d8839457268"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/ProjectionRenderSweep.class",
+    "sha256": "5a3faf83f176da18265f97e5a1cb5178e16511e510907de9daf9d0b8f1131771"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/PurgeCost.class",
+    "sha256": "8b2f581f600d571cf280f0eac898a3606889a4dfe705036b682e581e699cada2"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RecallIndexConfiguration.class",
+    "sha256": "2ecbaae146e44f733950f6aeae134379ce2a6fe164a032b3ec52d70054411959"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RecordSizeSweep$Example.class",
+    "sha256": "01b59be34a11ea0f2d0f4d756159a26ef40a4b260eaa87eaf80b8dd08cb2cfad"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RecordSizeSweep$Question.class",
+    "sha256": "d3ad9121de469eb1c7dabdaf7725aed05df6cc8a66561f41fae2ee56e605ced5"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RecordSizeSweep.class",
+    "sha256": "a0c9ffe8aa9cf1c003035040ad12dd93828287bf37b3d5a87ba2cb04376c6ced"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RerankWindowProbe$1Acc.class",
+    "sha256": "de2f2594c2817355f0017f5de0a86f58ab4e93f3db07a10a1b9db8598be87102"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RerankWindowProbe$Tally.class",
+    "sha256": "d8736e4b5f8a244267707b067e9885c546071766b011d3508373db5a9064858a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RerankWindowProbe.class",
+    "sha256": "ea24a4f517165dd96502907f2aeda701f46de1aca7cf7769eb0bb35da7f0246d"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RetrievalSweep$Result.class",
+    "sha256": "3956b71e413696e0987c586b6c3865eab53dfc3eab68316339cf2f0576f71e56"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RetrievalSweep.class",
+    "sha256": "802d09ff4f03e06d8c36ee95aaf01d03560e4905f21cf105ecf742a890450b42"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$Arm.class",
+    "sha256": "38f7fc22cd4e226762fe85873fc6634ae1876eae35d215d485156fef9000836f"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$Assessment.class",
+    "sha256": "87c4fcff4b800dacb2c3b883d003e9723ff522bc3f4dc62fcdfe4aa94842521e"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$Boundary.class",
+    "sha256": "7386f1f8ba6c201abfce4366c754316a726ac681b7d692078a61c0e9a77165fe"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$CallMetrics.class",
+    "sha256": "7d01adfc69f0492cc0126ae467eadbfac12e3d5237b32bc9d5e1d85ad6901234"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$Fixture.class",
+    "sha256": "48d2775666f0ce048add260fa4caef5f770f977e43f8dc5ac4cd56c3b5d30109"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$Interaction.class",
+    "sha256": "f702ea910e60e1332bfd344024e5f543a82063f8c08c227ea69212a40aff18b4"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$ModelCall.class",
+    "sha256": "54a31f9a97d4c986d987b5a8730a9ca2889c9bd929374e4a0652f4384be1ce17"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$ModelPart.class",
+    "sha256": "c2e53f55f3d92bf859f1b1d16723af7287c8b6bf8c0af4e56efaf137e661cdc0"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$Preparation.class",
+    "sha256": "8b307c895e130369a4439b49eef5c01b3d2bbb6dcb46054949b751f45569103f"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$RawFixture.class",
+    "sha256": "45db710704a829d6a4171b0afc0192c9461d29a27a22336ca5726bc0c11a223c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$Run.class",
+    "sha256": "c72b976488cc3c4e43a14976a167497b2a3e3800050792f4c24244c239b58b3a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$Selection.class",
+    "sha256": "f70a85db87b8975827adf3903f36ecfde9e6ae969a90de658da88fcc40fb232a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$Selector.class",
+    "sha256": "c15b6fc9ec138a5da601785cb77900bfa58d7a60e4f51ae8e6f9a2ef0fec7161"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$TurnPreparation.class",
+    "sha256": "9635a1228b05aa14d70a1b5f82f438c7016bd52ca6ab4667f3d9553dcebf5d9a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol$TurnResult.class",
+    "sha256": "4cb8b5033d572b074d96ba65382f0084f584bd0fce9524667fd311283083c359"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionProtocol.class",
+    "sha256": "e965faab488447195361f34f74bb0aa779f0bffdf2bdd0398c13509f0b11c2c8"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionSweep$BackgroundPrefillCoordinator.class",
+    "sha256": "7038a1648c7b85005e50f70720f550d3fdf9f774278750a333929d61696f5e15"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionSweep$Environment.class",
+    "sha256": "cc180e41ae7baa5eb04a002cef261b85978de2b756e99341d0c69d25bfa37846"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionSweep$LoadedPart.class",
+    "sha256": "c5d26dc8dfcfda70081911300d4079e932481f262971de50d16da0abf4d322be"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionSweep$MemorySnapshot.class",
+    "sha256": "06933031f41254552cc2e94374947535fcab998b5be8505227e235254557be42"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionSweep$ModelEvidence.class",
+    "sha256": "beab3ec898f1137ae7585e78c38ee1959f348b447e91f2c5a721395fb0c7983c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionSweep$Report.class",
+    "sha256": "68b1d6ffe6282481eb484fe9f23f3f2245bbdbc4cb22a7e682804213737bf5fc"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/RuntimeCompositionSweep.class",
+    "sha256": "c487f863540bd962c0e48f863e1170358d2b49a1b84a50843eb1e75e20a090ab"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/StaleTierSweep$1.class",
+    "sha256": "4cfc6d3533d9b826c9fa612128a223238be0da5f74201641b7b90d70f65e2d40"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/StaleTierSweep$Dataset.class",
+    "sha256": "0cc9125f8315203c497f24c1941a5dc737bacc0748db257b2dbba886b49b2530"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/StaleTierSweep$DeflatedDocumentStore.class",
+    "sha256": "4b94f23db9d6d1b06cc340353ad3ac9d986d423e4f21f771118f713cdb650223"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/StaleTierSweep$Question.class",
+    "sha256": "41aa4a215d1cb567945fb49929750a80d85909f249d0c985972979f6463fe1d3"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/StaleTierSweep$Reading.class",
+    "sha256": "f4c8c35ddd6cd7914b88396660030c6edac22f4ec1a2b9802d1d3427b0205033"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/StaleTierSweep$Segment.class",
+    "sha256": "792007da3e58d529cfa7110d90cc3f43eeb0acfd5c937b37465afb971317bb53"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/StaleTierSweep$Tally.class",
+    "sha256": "c91d92e2e9c4a6e98cd1051ee6fa1c83d40c98992346bb5e3beb8584483719e6"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/StaleTierSweep$Write.class",
+    "sha256": "17703371230200f98e6d9e1af6b0a9e2c31a9937cc8d9fc3af99252810b38867"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/StaleTierSweep.class",
+    "sha256": "9e14b89aea534a2b894286cecc3a93b3f5da88826228e274331e24170679f86b"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$Case.class",
+    "sha256": "ed4ad795eab64dd38778e2e5065dd60bce2876637e211e31f64418d0c3c9e68f"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$Cell.class",
+    "sha256": "3da7d72a4259cccf4e11e2fc977c44511d7246d61bd923537d0b8296956be97f"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$Claim.class",
+    "sha256": "b57cb531b369c28461719660560e3fd9d2f3fd56de0a9c13d9287086839faaaa"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$ClaimCell.class",
+    "sha256": "636d5de7c11f95e306b4413a633512a13ddc429d1213f6c01978f022c5cd2f6e"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$ClaimOutcome.class",
+    "sha256": "1b62a5b3da8a412b6014c6e720a10804137b5e069627644910b5c38407df7916"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$Metered.class",
+    "sha256": "b076d18c0d5162a1e1571dca5393ca88ff0c9044ad8b98e76d016d6cd8ee2184"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$Outcome.class",
+    "sha256": "ed3372ec5d98b38c6c1e9617eda02317c0e23b2931cd4b351c9093c15ce65a93"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$PassAt.class",
+    "sha256": "87a10e0013a3e937129f64d06abd580c96e35b64104364d4598a789e61d857f6"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$ReadAt.class",
+    "sha256": "2c44118a22382486397828f7c4cc3a32605d55dad60f0917e0292fdf29ad7b1a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$Scored.class",
+    "sha256": "7613092547e15cb3c681a83db93f6fe1c4bdd9d68ba1a86bc3ec6f79b85244e4"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$StopRuleReached.class",
+    "sha256": "4233b839318d5c75974099d71962a30307d73a867cbab4c371130059682c8fb3"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep$Turn.class",
+    "sha256": "5d76f72938216f1ced182e3a83b29bd814dd2c522ea5b04d805a8fd72cbe316c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/SummarySurvivalSweep.class",
+    "sha256": "2b81eae1d7378db21ec7bfa622d20169cde7a91cd5c5ff10a42812b2f41857a7"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/TrunkForgetSafetySweep$Arm.class",
+    "sha256": "a11375d1bc018ccbcbf79a4820040b5ba8636b7e42740f50fd13e35dfd7743d5"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/TrunkForgetSafetySweep$Checkpoint.class",
+    "sha256": "1b8a35bc60ca35ef10caa97dc563fc967b2a2f939590c4fca7c52ec752d98340"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/TrunkForgetSafetySweep$Line.class",
+    "sha256": "814c31d9e87965c80c83b858f19ffe5322ac890d07edb7f7cd71e0f6fde9c81d"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/TrunkForgetSafetySweep$Prepared.class",
+    "sha256": "2ac178cc9245d7ea3f45a74df2fe5f044ac1697d69b4a4d6c12bfb2b0aedecc8"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/TrunkForgetSafetySweep.class",
+    "sha256": "8352b88d9e2858dd27bfd8b4041574974ccec1d4e9946cb21a98d2662093933c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/TrunkRemovalSweep$Tally.class",
+    "sha256": "8a897a697210b13131d0ecc68f2566b5c57336dc5dc94adde0c94e92183c3fdf"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/TrunkRemovalSweep.class",
+    "sha256": "934b399d322b06b52632f26bbd33a4c655db71476bfe6692f5847ba6c891a94c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/TrunkRetirement.class",
+    "sha256": "cd1994bc341f7e16eef258228726ae7b3289e3d98a8a6bb9fe5a347979bcd1da"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/VectorCommitCadence$DiskState.class",
+    "sha256": "ff29ad81d9dde4dd4e04171127663c4ed680ce67f945bc6e03ab18fe063f6492"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/VectorCommitCadence$Doc.class",
+    "sha256": "01941a47937271ce1d447423244e6503d3e7c468413d8462adbd0135b1aa946a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/VectorCommitCadence$TextScan.class",
+    "sha256": "aec39bb78a63981167c16fb40afea37939b07ff10db14228e0febd5379ce56bf"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/VectorCommitCadence.class",
+    "sha256": "1d728e832abdd698c5af757d73bc4e604b0c2bb058bd56206acc6922e1cb98eb"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/dataset/DatasetSource.class",
+    "sha256": "038e68bcb30e24c899a9ea94787b17db2a7992d05522bf1898ff49dc6d75a0e4"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/dataset/EvalSet$Query.class",
+    "sha256": "5bfeb29459b45d135d9054a08c11eb5a520c8a527eb359b0abf22c39ba821c19"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/dataset/EvalSet.class",
+    "sha256": "66642b024f85b7ce61e51d939903f3e22ee072f6510c2b97ac97753a34941d3b"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/dataset/LongMemEvalEvalSet.class",
+    "sha256": "c8badd6d5cb315868bfd5693e7b7cdf79e3c065e55bf049bb79e8d9c89f19998"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/dataset/MusiqueEvalSet.class",
+    "sha256": "3263fca482347ef0355b7137b1486dfdca3cfad24a03b0e0e373913fa8647c2a"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/dataset/SupportingFactsEvalSet.class",
+    "sha256": "97066071c3eeac5c47d97fd92608833e3d09bec61e033822a76da3d1a8c5ec06"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/ChatRequest$Turn.class",
+    "sha256": "90bae6b9c86b3489d8bf279a7e3a88dc9fbddcb64c6ffcdd611385d91e2950bf"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/ChatRequest.class",
+    "sha256": "945992605fb4d3c2aaba431def9a07f2be1aadb4b9224919eb8a6556d36a2dfb"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/LocalReader.class",
+    "sha256": "805889bd2b38b0e08a2ba36dfbcb68e337abcc261dca81635335efafdc778438"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/LocalReaderServer.class",
+    "sha256": "7faae3253ee50b2ee1b8abde59d3ba67845d67fdea1118450a929aac3352a85c"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/ModelJarsReader$1.class",
+    "sha256": "4ca32bed6c2535dcc0e45d682219436a506e5bf041e60a45e10a3b2795a4a746"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/ModelJarsReader.class",
+    "sha256": "fc30ad09076f3ff8d1e04f55892677c4398602a416049e5b5528658f18c3fc40"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/ReaderBackend$Completion.class",
+    "sha256": "7fc3666ca57e40d6ee01fcf443c1973e82ac1629fe994e0d21837d891282794b"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/ReaderBackend$Embeddings.class",
+    "sha256": "65431c71034bafcb245faa8ab690cd850def6317a584cef82796143e751f8149"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/ReaderBackend.class",
+    "sha256": "b22b5b12df3f3baa8498b18d5389c8c21e1c79eb4a52d8a95a76d0c113ed4207"
+  },
+  {
+    "name": "memory-bench/build/classes/java/main/com/integrallis/memory/bench/reader/RequestError.class",
+    "sha256": "4b60ff03375c85b4421fdac2fdc5e73f4a659175bc887de23d68be11b05578c4"
+  },
+  {
+    "name": "memory-server-0.0.1-SNAPSHOT-plain.jar",
+    "sha256": "20ece9f1630067a5256477c4034faa1edd0c68c0e38319953cc8bbc0c0ad25a4"
+  },
+  {
+    "name": "memory-mcp-server-0.0.1-SNAPSHOT.jar",
+    "sha256": "582a499adeac6c215d94dd5aa63c0d9541d3c764eba64f632d72a2aa884f7524"
+  },
+  {
+    "name": "memory-mcp-0.0.1-SNAPSHOT.jar",
+    "sha256": "01f9947ed2967ecd82050fcabe3ca7265ee8cf04bc9934f790412062a9a48039"
+  },
+  {
+    "name": "memory-facade-0.0.1-SNAPSHOT.jar",
+    "sha256": "9f0c4e1a7203e75e579823318e39ba2b4770a688521711c8a77f672f65df1566"
+  },
+  {
+    "name": "memory-security-0.0.1-SNAPSHOT.jar",
+    "sha256": "c683475f505c17e5e39326b776f4acc26a0c3646705f4dd6a6f44a8854486de7"
+  },
+  {
+    "name": "memory-core-0.0.1-SNAPSHOT.jar",
+    "sha256": "463a35037a699be7ff44de4383442289f2adff69cf233aee239a36189a1f69c7"
+  },
+  {
+    "name": "memory-store-vectors-0.0.1-SNAPSHOT.jar",
+    "sha256": "0b2dfb691212a87221cbf18b48915811b69fed8b41c6b4eda0ee5bbfeb7b6437"
+  },
+  {
+    "name": "memory-store-embedded-0.0.1-SNAPSHOT.jar",
+    "sha256": "523bde18693ad344b1974abde9b2895267820b9a65d65c81c457f332a86b2ca9"
+  },
+  {
+    "name": "models-router-0.5.28.jar",
+    "sha256": "3313ba38cde019370a4b5fb73eb5493d40a227f549438d960a8a144d12de2e03"
+  },
+  {
+    "name": "vectors-db-0.1.51.jar",
+    "sha256": "b8513d99de03f0fabacb86259e142b70e0a38a23a93a20c45fcfc5af59cc2dc6"
+  },
+  {
+    "name": "memory-inference-0.0.1-SNAPSHOT.jar",
+    "sha256": "84d05aa27f8529fecf200769eee3818c3af7bb22463abc1bf76b67ebec1e5d86"
+  },
+  {
+    "name": "mcp-2.1.0.jar",
+    "sha256": "34df64fbfa961786021ec3a6b1830c4fe92f64e34b9a41191ae2a7482db26fb1"
+  },
+  {
+    "name": "mcp-json-jackson3-2.1.0.jar",
+    "sha256": "cb7a41816f457ab9db70e58b224d0d5a928608717c437a0255591f0d13358fdf"
+  },
+  {
+    "name": "json-schema-validator-3.0.6.jar",
+    "sha256": "f6f727370bbc53de6d1321710b7e90288774042e69e3bb6992d6801048f56800"
+  },
+  {
+    "name": "jackson-dataformat-yaml-3.1.4.jar",
+    "sha256": "f583bd16b6d39a0ec900e37948507616bb651caea58fb882560d7e63efbe56db"
+  },
+  {
+    "name": "jackson-core-3.1.4.jar",
+    "sha256": "3bda1cd6eff0a8d47bdfcaeae7c2bd5311d6c8ed494ef5f3e51029bb44aa9bdf"
+  },
+  {
+    "name": "jackson-databind-3.1.4.jar",
+    "sha256": "14034bfdf392b6ebec1b4bb6c1de29d604f0aa97251259a19d5f19af8719bb20"
+  },
+  {
+    "name": "modeljars-0.1.86.jar",
+    "sha256": "a2d68732c529f443ba3d57f4d8db81767166cc1e343de39ea4701c7c6a6df302"
+  },
+  {
+    "name": "models-audio-0.5.28.jar",
+    "sha256": "a0a17cbf6aa98812e63c80a5ad3fc53fa388425dcd0aec47066ea122f604bb2b"
+  },
+  {
+    "name": "backend-native-0.5.28.jar",
+    "sha256": "d9b6a6fe4d1076190a3f671bd5aa64413dccb84d735a9d47bb2f5f263f3efdad"
+  },
+  {
+    "name": "backend-java-0.5.28.jar",
+    "sha256": "aa3179578e258e05dd3d32c25dcd999effe7152ef47a9ff132793b80fc9d6711"
+  },
+  {
+    "name": "vectors-hnsw-0.1.51.jar",
+    "sha256": "8cafd0f2607c3b8a4f0eb80e625333d8719788e1843e119bdcead9742f135203"
+  },
+  {
+    "name": "vectors-ivf-0.1.51.jar",
+    "sha256": "dd6f9b08f5338ebb46678aa48d82e5982e7a4c5438b70b786accb142418a1f5b"
+  },
+  {
+    "name": "vectors-vamana-0.1.51.jar",
+    "sha256": "33ea5392a1fc786ce832bdd6fb8e6dec67b23ad05fbf2d9bd5dca8cd716ac7a5"
+  },
+  {
+    "name": "vectors-quantization-0.1.51.jar",
+    "sha256": "a9f6a8fb411fd3ee09fd7a48730f29eb427957765b7ea3687098e95337c2cc54"
+  },
+  {
+    "name": "vectors-storage-0.1.51.jar",
+    "sha256": "89a76618049f6c876a38a69d13a3de471fdff455b86774286c027a96b4ae62e3"
+  },
+  {
+    "name": "vectors-core-0.1.51.jar",
+    "sha256": "160501857ab2a1365fdcce74f0f81362bc353da9f9217fb20b38bd68974541a1"
+  },
+  {
+    "name": "jackson-core-2.22.3.jar",
+    "sha256": "8a501126a385b25841915d839508f8a66e2a0dbc8a6709d055ef3b3e852b094c"
+  },
+  {
+    "name": "modeljars-core-0.1.86.jar",
+    "sha256": "3c00663ad57681ea6e10d3da6fe48a09b6d98b198dc232cf6cb3d5c7f1c581be"
+  },
+  {
+    "name": "models-0.5.28.jar",
+    "sha256": "60fe094b05a758608d6b54af9dcec0213e6f1ab994b94b4e6bc47a5317186fd6"
+  },
+  {
+    "name": "models-decisions-0.5.28.jar",
+    "sha256": "b1a4c42084639770a2b89d4f73723b0b8418936fed3403d93f9f1371ae997e9e"
+  },
+  {
+    "name": "models-runtime-0.5.28.jar",
+    "sha256": "e7d3454a36a716dc152da249a63d753e1512cc75255106a7912be31558f8ec0d"
+  },
+  {
+    "name": "models-api-0.5.28.jar",
+    "sha256": "1c980675096daa8880b449f2328a4dc441167d9de5f6f59b352503b94cb52b52"
+  },
+  {
+    "name": "models-backend-onnx-0.5.28.jar",
+    "sha256": "52f19a0407bf52d422a011b0e47777cca4231dede6d61eb0d1250d00ca7c357e"
+  },
+  {
+    "name": "jackson-databind-2.22.3.jar",
+    "sha256": "556db5439e206114346043f68d200497dc96a0bca62a360a81784092ebd0e0a9"
+  },
+  {
+    "name": "jtokkit-1.1.0.jar",
+    "sha256": "1501ce0259ab897c6746ccfafa1d208acd404fb17e1ac62e157172f2678b1183"
+  },
+  {
+    "name": "qwen.qwen3-1.7b-gguf.q8_0-3.0.0-q8_0.2.jar",
+    "sha256": "8f027ab263e715d5e55de6c585d1ed533e9f3db8144e914a4d2d8274b934a9e3"
+  },
+  {
+    "name": "unsloth.qwen3.5-2b-gguf.q4_k_m-3.5.0-q4_k_m.2.jar",
+    "sha256": "09936dfc8645f632595acdc694f92d6ca8660c180addd18a2bce604ebcfb5fad"
+  },
+  {
+    "name": "ibm-granite.granite-4.1-3b-gguf.q4_k_m-4.1.0-q4_k_m.2.jar",
+    "sha256": "fb6aba90d2f06ad70282fd99eed356030e22b0f8a2620c13bab1492df92a3a11"
+  },
+  {
+    "name": "ggml-org.smollm3-3b-gguf.q4_k_m-3.0.0-q4_k_m.2.jar",
+    "sha256": "3b18a112b46935ef9daeff6a194a1036c8f36de23920c038d9e82580517d3cc8"
+  },
+  {
+    "name": "unsloth.qwen3.5-4b-gguf.q4_k_m-3.5.0-q4_k_m.2.jar",
+    "sha256": "f11fc0203164562e61232aafa96fe642b547ad9c175c29f9543f03baa30321aa"
+  },
+  {
+    "name": "bartowski.google-gemma-3-4b-it-gguf.q4_k_m-3.0.0-q4_k_m.2.jar",
+    "sha256": "5f6b086e1131e2d1e52c5d7207f48a9d5e7d9b70280e819b560eceb450bbf584"
+  },
+  {
+    "name": "qwen.qwen3-8b-gguf.q4_k_m-3.0.0-q4_k_m.3.jar",
+    "sha256": "0f3d9d7b3bea80a5bbb9ad89d6a12e48463b27b813924ad721fc1f4700e855bf"
+  },
+  {
+    "name": "second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m-2.0.0-q4_k_m.2.jar",
+    "sha256": "6f639aac4e6ce37c2745054954abaa0bff10e7a5894312a0399fed57710ce2bf"
+  },
+  {
+    "name": "bartowski.granite-embedding-107m-multilingual-gguf.q4_k_m-1.0.0-q4_k_m.2.jar",
+    "sha256": "fbb28eb8f634f213fc93e01fec6dfe834f766a44aac9e1adc5e11119fccf2375"
+  },
+  {
+    "name": "ggml-org.embeddinggemma-300m-gguf.q8_0-3.0.0-q8_0.1.jar",
+    "sha256": "c8c2202b229ab69c245a79ceeedd85e1c59ce01f2d4e5b1493d5faa0b1344e17"
+  },
+  {
+    "name": "qwen.qwen3-embedding-0.6b-gguf.q8_0-3.0.0-q8_0.2.jar",
+    "sha256": "220b3abbc797a057766b6ae4476a21eebc2ac1b2c9efbb7753b1bb9f3448bc74"
+  },
+  {
+    "name": "bartowski.granite-embedding-107m-multilingual-gguf.q8_0-1.0.0-q8_0.2.jar",
+    "sha256": "7f019a5d6f5f0568cc8277f523af5d490ff36eb9902e58ad86fd070cb3a8aeed"
+  },
+  {
+    "name": "second-state.all-minilm-l6-v2-embedding-gguf.q5_0-2.0.0-q5_0.2.jar",
+    "sha256": "6e5adacf593393aedeb36a3144e0ead4b132374769e606c3971fe7a3ca087df8"
+  },
+  {
+    "name": "ggml-org.embeddinggemma-2-gguf.q8_0-2.0.0-q8_0.1.jar",
+    "sha256": "411094219973ede7c5905fe1ae6fb28984dc0e3a2a544e01624c768d72bd6d34"
+  },
+  {
+    "name": "cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7-2.0.0-q4_k_imatrix_g7c_f7.2.jar",
+    "sha256": "337d4a1b9736c5f65f19f99d8e57f665982f020cfe6d3ab12b9ea301b1fa10c9"
+  },
+  {
+    "name": "mixedbread-ai.mxbai-rerank-xsmall-v1.f16-1.0.0-f16.1.jar",
+    "sha256": "b15083c36b4e2532df76d2728c28f7aebecb8c5ec5aa6050580517a7e130dd5f"
+  },
+  {
+    "name": "memory-api-0.0.1-SNAPSHOT.jar",
+    "sha256": "cc83f1a83af4f37db39039967acdde3a9abe7a35522c7d6466631738c33fb469"
+  },
+  {
+    "name": "jgrapht-core-1.5.2.jar",
+    "sha256": "dfa596e9f0d0838f1b5e81dd0cd60e3a76c2c290ac25a0a029ffde58cf5e4c14"
+  },
+  {
+    "name": "mcp-core-2.1.0.jar",
+    "sha256": "450eb2278a8bd8ba694064667f84d26a52e2d6845ec81dfb42885cd5e96a7f75"
+  },
+  {
+    "name": "s3-2.55.16.jar",
+    "sha256": "1bb114c87e2ef854e54e99596af75baab58c2acc22f20666957f4216c3171c05"
+  },
+  {
+    "name": "aws-xml-protocol-2.55.16.jar",
+    "sha256": "d6ccbfcf8d60720e66bea601e1f659d450f059bc61f35fe430e3fd5cbe8ed203"
+  },
+  {
+    "name": "aws-query-protocol-2.55.16.jar",
+    "sha256": "ecbcfc70a94a13f5141073dac518220dac3f8ad79e1f0a801925cdf5aadf2f7e"
+  },
+  {
+    "name": "protocol-core-2.55.16.jar",
+    "sha256": "08936edd4ba8b63303871859a22915903ada4f5384f96042352e1a1ccdf855d8"
+  },
+  {
+    "name": "aws-core-2.55.16.jar",
+    "sha256": "00a7c8ce8418e276b8b336a2cbc51342915be87518dcc8864fd90164dc3c7936"
+  },
+  {
+    "name": "auth-2.55.16.jar",
+    "sha256": "097c500a29b76d7db688e2f400e6cb7ade51f61fdb39ecb3433a6bb1c2b717f3"
+  },
+  {
+    "name": "regions-2.55.16.jar",
+    "sha256": "63e93bc5e56d88996ee5bf76e39899107bc63943fe7303a1a2ad04bed867b85a"
+  },
+  {
+    "name": "sdk-core-2.55.16.jar",
+    "sha256": "55dfa8991db93e8f3bfde509faa88571d28a35ed352c1fa65934bbba54ff7b74"
+  },
+  {
+    "name": "arns-2.55.16.jar",
+    "sha256": "30b196e3082f840742c0936c13e9b4768e0920e9c44f36de4b0938902c99d391"
+  },
+  {
+    "name": "profiles-2.55.16.jar",
+    "sha256": "ee36d4577b74129a68b5eab54790cd054c552502458a568e0c00dd1e2bfed98b"
+  },
+  {
+    "name": "crt-core-2.55.16.jar",
+    "sha256": "5d4636f8ffdf1646269ea6b882c0f8d2fd544090bf55fda4724fa8ae4a98c504"
+  },
+  {
+    "name": "http-auth-2.55.16.jar",
+    "sha256": "a36c6382bdffd8fbafe0a69f314d6b66354118a7d2f6f586940bcf36a552598d"
+  },
+  {
+    "name": "http-auth-aws-2.55.16.jar",
+    "sha256": "3de9541e96c8f5c34c86b713e94fbd23ef23c06d6ff0490a02a8e460a4e47ec8"
+  },
+  {
+    "name": "http-auth-spi-2.55.16.jar",
+    "sha256": "a87bb549340f4038ac60a23fecfd1e3c8bddb38cd4d6e48cd861afc4cb5809f7"
+  },
+  {
+    "name": "identity-spi-2.55.16.jar",
+    "sha256": "616999cea3fb1b79a759e11eabc66acbfaa52d325faf74129f8aaee23ab73a0f"
+  },
+  {
+    "name": "checksums-2.55.16.jar",
+    "sha256": "90a855451ddba34c2b2441dfe8c2dce1aa35843f2e325335afef9126d1af9fea"
+  },
+  {
+    "name": "retries-2.55.16.jar",
+    "sha256": "93c6ac2f85387302e93190b830cf0a02cbe6805e7c945585837763b52017975d"
+  },
+  {
+    "name": "retries-spi-2.55.16.jar",
+    "sha256": "c347321df6b677f3438edd7256a7be1cb70c9de260e84c20d7e3b58dfa8c3cc9"
+  },
+  {
+    "name": "apache5-client-2.55.16.jar",
+    "sha256": "b6c1a41f83f51b90c3a8fa967f9c332ad5aba007c125cb1f228daab40addb5aa"
+  },
+  {
+    "name": "netty-nio-client-2.55.16.jar",
+    "sha256": "ad31d4ce6c744f87644f48d2cd44332d36295698995b596477cf70cf5be2ccc2"
+  },
+  {
+    "name": "http-client-spi-2.55.16.jar",
+    "sha256": "4500deef1c1bb6f3d0a9c3163e5031e1fbe0e0786107c350fe1f73c2853d2e64"
+  },
+  {
+    "name": "metrics-spi-2.55.16.jar",
+    "sha256": "16e883dfc702aad49d2b082d1d467ec41247dda88eff97e512071dd2e8c75737"
+  },
+  {
+    "name": "json-utils-2.55.16.jar",
+    "sha256": "5c8e5d238cfbaad1230619dc430934b34f7a0a64f7cee610896e3147648a1fb7"
+  },
+  {
+    "name": "utils-2.55.16.jar",
+    "sha256": "c936b679f4a70f54a2fe47c50988a5d263e6b7466b9e4b94427cfeaa88dd780c"
+  },
+  {
+    "name": "httpclient5-5.6.5.jar",
+    "sha256": "a10b555f7c85a720d1011a086d679d854b155816cde91a40198cc98c2b0867e8"
+  },
+  {
+    "name": "slf4j-api-2.0.20.jar",
+    "sha256": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439"
+  },
+  {
+    "name": "httpcore5-h2-5.4.4.jar",
+    "sha256": "9a61441889f9b222ce99581977cc549b4dfca7ac9d2841582c1e57a31fa65b48"
+  },
+  {
+    "name": "httpcore5-5.4.4.jar",
+    "sha256": "b08e3c3a440fec2029e89980134c7c787dd6796454641ad1eafb81478d7e8b0b"
+  },
+  {
+    "name": "jackson-annotations-2.22.jar",
+    "sha256": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0"
+  },
+  {
+    "name": "jheaps-0.14.jar",
+    "sha256": "49a9898da3758659388f1333c53ccadb6fbd142a7d18aa7b1a33577090684279"
+  },
+  {
+    "name": "apfloat-1.10.1.jar",
+    "sha256": "a1480f560f37355f6c0458c523bda46658da4cd3e23cc64e309fedcd7b0782ba"
+  },
+  {
+    "name": "checksums-spi-2.55.16.jar",
+    "sha256": "60d28ac82d44cae937a92fc03e8b3e4eb4b8859c5a64d89be900d66c7f9f48c3"
+  },
+  {
+    "name": "endpoints-spi-2.55.16.jar",
+    "sha256": "c58406f6cd8d0c349d4b296012123b675402a0648e552068c8aecdfe09906b87"
+  },
+  {
+    "name": "http-auth-aws-eventstream-2.55.16.jar",
+    "sha256": "e679edbde1f178af7e3f356fd61ba40fadda9be83372343b3ddb4b8fc721f90d"
+  },
+  {
+    "name": "utils-lite-2.55.16.jar",
+    "sha256": "c2b8a45ee2be612aa2e687b3261bfdd950ca82b97b53777b4895368319109567"
+  },
+  {
+    "name": "annotations-2.55.16.jar",
+    "sha256": "c07ae0c1040d1f1cc9e691fd1db5ce44f3eda624af21e235176abc448dcfacb2"
+  },
+  {
+    "name": "reactor-core-3.7.0.jar",
+    "sha256": "14aebad4882def1f88389656cf9b46177f6b090bb00a0707025d76aeacaaead2"
+  },
+  {
+    "name": "reactive-streams-1.0.4.jar",
+    "sha256": "f75ca597789b3dac58f61857b9ac2e1034a68fa672db35055a8fb4509e325f28"
+  },
+  {
+    "name": "eventstream-1.0.1.jar",
+    "sha256": "0c37d8e696117f02c302191b8110b0d0eb20fa412fce34c3a269ec73c16ce822"
+  },
+  {
+    "name": "third-party-jackson-core-2.55.16.jar",
+    "sha256": "e01683c61329b3a66f70e92a98c48aa5bffbc6b36107dc1d914de0ca458e5a90"
+  },
+  {
+    "name": "netty-codec-http2-4.1.138.Final.jar",
+    "sha256": "c7521231535c252903d9e424e162f789b5b55b0b0799628ea466a9b3daf49dae"
+  },
+  {
+    "name": "netty-codec-http-4.1.138.Final.jar",
+    "sha256": "7d9000e53c8e37504be42b8dd7b646a7d1c73ad2cf801527fe3c6301880fe06f"
+  },
+  {
+    "name": "netty-handler-4.1.138.Final.jar",
+    "sha256": "a79fb814e029db17da82baea25a0340172af2c59f107fd20b394c1fa28680f21"
+  },
+  {
+    "name": "netty-codec-4.1.138.Final.jar",
+    "sha256": "21b9b7717da9ed7034c7a9ef4fcea4a08825e8f52d775da4d898364edf99327f"
+  },
+  {
+    "name": "netty-transport-classes-epoll-4.1.138.Final.jar",
+    "sha256": "a3caf181f3af1665a7cd8b5d409ffe425308da49bf9297482df3942411a7707c"
+  },
+  {
+    "name": "netty-transport-native-unix-common-4.1.138.Final.jar",
+    "sha256": "8d1ada8f185d6f6da4cd79f9daeef39f1db49908cfec8bc2a1fb602458aa2341"
+  },
+  {
+    "name": "netty-transport-4.1.138.Final.jar",
+    "sha256": "6c064c1cae4d410b920abfc07959a49db1b4778a9547614373e97d31cab0cad6"
+  },
+  {
+    "name": "netty-buffer-4.1.138.Final.jar",
+    "sha256": "5bef3ea2b9e80c5e8d03151ca1609bd75fd1e264863bf3e2f8d538392c0f2c38"
+  },
+  {
+    "name": "netty-resolver-4.1.138.Final.jar",
+    "sha256": "50c338a0e5c9997513e738f0fcb47d579a9e8852d317ba367f5d141e210187c0"
+  },
+  {
+    "name": "netty-common-4.1.138.Final.jar",
+    "sha256": "b4ebb8fa44cd5790731928a83fd0f25a530e41c407c093bef4a0196db30b693f"
+  },
+  {
+    "name": "itu-1.14.0.jar",
+    "sha256": "5cf40ab0cc77828ab2b875b1f3ecd71c8295d7721933476abc2e08fddcea164a"
+  },
+  {
+    "name": "snakeyaml-engine-3.0.1.jar",
+    "sha256": "0b638c8806112215e02e58e95cbd9e9a69d4bd540991f47553d053919994cc94"
+  },
+  {
+    "name": "ggml-org.qwen3-0.6b-gguf.q4_0-3.0.0-q4_0.1.jar",
+    "sha256": "cd5dd5373031ec8a9f4582ae63e717d982cae1999c8276cf03633b514d9b02dd"
+  }
+]

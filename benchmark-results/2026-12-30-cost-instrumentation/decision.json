@@ -1,0 +1,161 @@
+{
+  "aggregate": {
+    "locomo": {
+      "hosted_calls_total": 0,
+      "ingest_wall_s": 36.6,
+      "local_calls_total": 4,
+      "reader_tokens_in_mean": 161.3,
+      "search_ms_p50": 35.0,
+      "search_ms_p95": 121.3,
+      "store_rejections": 0
+    },
+    "longmemeval": {
+      "hosted_calls_total": 0,
+      "ingest_wall_s": 64.3,
+      "local_calls_total": 8,
+      "reader_tokens_in_mean": 869.0,
+      "search_ms_p50": 33.4,
+      "search_ms_p95": 101.5,
+      "store_rejections": 0
+    },
+    "memoryagentbench": {
+      "hosted_calls_total": 0,
+      "ingest_wall_s": 766.1,
+      "local_calls_total": 3,
+      "reader_tokens_in_mean": 2162.4,
+      "search_ms_p50": 51.5,
+      "search_ms_p95": 177.0,
+      "store_rejections": 0
+    }
+  },
+  "cells": [
+    {
+      "cost": {
+        "hosted_calls_total": 0,
+        "ingest_wall_s": 61.504,
+        "local_calls_total": 8,
+        "reader_tokens_in_mean": 817.0,
+        "search_ms_p50": 27.6,
+        "search_ms_p95": 78.7,
+        "store_rejections": 0
+      },
+      "dataset": "longmemeval",
+      "replicate": 1,
+      "status": "ok"
+    },
+    {
+      "cost": {
+        "hosted_calls_total": 0,
+        "ingest_wall_s": 59.642,
+        "local_calls_total": 8,
+        "reader_tokens_in_mean": 971.7,
+        "search_ms_p50": 32.7,
+        "search_ms_p95": 118.9,
+        "store_rejections": 0
+      },
+      "dataset": "longmemeval",
+      "replicate": 2,
+      "status": "ok"
+    },
+    {
+      "cost": {
+        "hosted_calls_total": 0,
+        "ingest_wall_s": 71.903,
+        "local_calls_total": 8,
+        "reader_tokens_in_mean": 818.3,
+        "search_ms_p50": 39.9,
+        "search_ms_p95": 106.9,
+        "store_rejections": 0
+      },
+      "dataset": "longmemeval",
+      "replicate": 3,
+      "status": "ok"
+    },
+    {
+      "cost": {
+        "hosted_calls_total": 0,
+        "ingest_wall_s": 35.448,
+        "local_calls_total": 4,
+        "reader_tokens_in_mean": 161.3,
+        "search_ms_p50": 36.8,
+        "search_ms_p95": 136.7,
+        "store_rejections": 0
+      },
+      "dataset": "locomo",
+      "replicate": 1,
+      "status": "ok"
+    },
+    {
+      "cost": {
+        "hosted_calls_total": 0,
+        "ingest_wall_s": 34.756,
+        "local_calls_total": 4,
+        "reader_tokens_in_mean": 161.3,
+        "search_ms_p50": 34.1,
+        "search_ms_p95": 106.6,
+        "store_rejections": 0
+      },
+      "dataset": "locomo",
+      "replicate": 2,
+      "status": "ok"
+    },
+    {
+      "cost": {
+        "hosted_calls_total": 0,
+        "ingest_wall_s": 39.476,
+        "local_calls_total": 4,
+        "reader_tokens_in_mean": 161.3,
+        "search_ms_p50": 34.0,
+        "search_ms_p95": 120.5,
+        "store_rejections": 0
+      },
+      "dataset": "locomo",
+      "replicate": 3,
+      "status": "ok"
+    },
+    {
+      "cost": {
+        "hosted_calls_total": 0,
+        "ingest_wall_s": 664.541,
+        "local_calls_total": 3,
+        "reader_tokens_in_mean": 2161.3,
+        "search_ms_p50": 44.8,
+        "search_ms_p95": 156.1,
+        "store_rejections": 0
+      },
+      "dataset": "memoryagentbench",
+      "replicate": 1,
+      "status": "ok"
+    },
+    {
+      "cost": {
+        "hosted_calls_total": 0,
+        "ingest_wall_s": 797.051,
+        "local_calls_total": 3,
+        "reader_tokens_in_mean": 2164.3,
+        "search_ms_p50": 50.3,
+        "search_ms_p95": 182.8,
+        "store_rejections": 0
+      },
+      "dataset": "memoryagentbench",
+      "replicate": 2,
+      "status": "ok"
+    },
+    {
+      "cost": {
+        "hosted_calls_total": 0,
+        "ingest_wall_s": 836.667,
+        "local_calls_total": 3,
+        "reader_tokens_in_mean": 2161.7,
+        "search_ms_p50": 59.3,
+        "search_ms_p95": 192.0,
+        "store_rejections": 0
+      },
+      "dataset": "memoryagentbench",
+      "replicate": 3,
+      "status": "ok"
+    }
+  ],
+  "decision": "PASS",
+  "meaning": "cost instrumentation only; no quality or performance qualification"
+}

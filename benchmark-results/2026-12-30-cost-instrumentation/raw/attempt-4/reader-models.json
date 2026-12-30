@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "created": 0,
+      "id": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+      "modeljars": {
+        "coordinate": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+        "kind": "chat",
+        "modeljars_jar": "modeljars-0.1.86.jar",
+        "models.purejava.maxContextLength": "8192",
+        "models_runtime_jar": "models-runtime-0.5.28.jar",
+        "runtime": "modeljars/pure-java template=chatml-no-think"
+      },
+      "object": "model",
+      "owned_by": "modeljars"
+    }
+  ],
+  "object": "list"
+}

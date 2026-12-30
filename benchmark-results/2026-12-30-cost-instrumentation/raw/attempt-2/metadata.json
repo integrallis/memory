@@ -1,0 +1,20 @@
+{
+  "amendment_sha256": {
+    "AMENDMENT-preflight.md": "e468a843576150a9c262ada7c28273ed54251ddd698b291db7a249274512518e"
+  },
+  "commit": "ec62320abdbce0cee358815b5831e03f9f538d76",
+  "hardware": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz\n6\n12\n34359738368\n",
+  "input_sha256": {
+    "locomo10.json": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+    "longmemeval-s.json": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442"
+  },
+  "jvm": "openjdk version \"25.0.3\" 2026-04-21 LTS\nOpenJDK Runtime Environment Temurin-25.0.3+9 (build 25.0.3+9-LTS)\nOpenJDK 64-Bit Server VM Temurin-25.0.3+9 (build 25.0.3+9-LTS, mixed mode)\n",
+  "measurement": "instrumentation smoke; busy local host; no quality or performance qualification",
+  "platform": "Darwin Brians-MacBook-Pro.local 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:11:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_X86_64 x86_64",
+  "protocol_sha256": "f441942ce72299800330fdbdbfbbc961e0e7bd53eb680f3f6def9b3027e35bf5",
+  "python": "3.14.8 (main, Sep 30 2026, 17:55:09) [Clang 21.0.0 (clang-2100.1.1.101)]",
+  "reader": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+  "runtime_sha256": "c7a9de6d80fb5f65e0505a27cfff9ef83c150665e2855ff75156d52be116ad69",
+  "server_jar_sha256": "203a62a5d44a66838d9f8e741ca8172b32704cdb92ea13088a2cf7c39777b921",
+  "started_utc": "2026-12-30T06:52:59.158959+00:00"
+}

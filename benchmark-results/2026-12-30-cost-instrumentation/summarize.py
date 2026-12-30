@@ -8,8 +8,7 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "memory-bench/vps"))
-from summarize_replicates import cost_aggregate, cost_fields
+from cost_columns import cost_aggregate, cost_fields
 
 
 def require(condition, message):
@@ -77,7 +76,7 @@ def summarize(raw):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--raw", type=Path, default=HERE / "raw")
+    parser.add_argument("--raw", type=Path, default=HERE / "raw/attempt-4")
     args = parser.parse_args()
     report = summarize(args.raw)
     (HERE / "decision.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
