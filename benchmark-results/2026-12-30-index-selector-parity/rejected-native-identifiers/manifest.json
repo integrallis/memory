@@ -1,0 +1,56 @@
+{
+  "files": {
+    "build.log": {
+      "bytes": 2842,
+      "gzipSha256": "053b304ccc80919fcf6e0e7838a723c5211b0b4dfa49268077262f7aa79661c5",
+      "sha256": "d57de152afe49399afb833a630c2a8681a041119f388ac3d6a4f6f6b789ae542"
+    },
+    "receipt.json": {
+      "bytes": 32809,
+      "gzipSha256": "a5b9e247908f81cd8dcac43d18d98cf203ada0eddaf2d9ca866aedd60167729f",
+      "sha256": "5008ae52f2cd7d5e362db7ce0772435742bcf500409a1c75c94900b9225ea7f3"
+    },
+    "replicate-1.log": {
+      "bytes": 2457,
+      "gzipSha256": "8502d31befea6205e18109285e831e9e4f32b6bb66b8cfdeefa77d02dee7487c",
+      "sha256": "21fea23c42c2cdb62766a87406c904eafd57f9bc3265e55af6fcbb65f97798ce"
+    },
+    "replicate-1/queries.jsonl": {
+      "bytes": 3503321,
+      "gzipSha256": "6fd508397038c764af29fea2b9889c97535b6daebc59d6ee207cebd3c022ecc8",
+      "sha256": "f3eb890211fa5ffd728563eed50ff0c8ea6775f5dd65967557fcd62ae37b4d8a"
+    },
+    "replicate-1/run.json": {
+      "bytes": 715,
+      "gzipSha256": "2aae5240daf1abf9028391f56106d254156be1b49911e6192c1aa23fd66b255a",
+      "sha256": "cbe37e7224a836015f653ee2db67f5a6ad32a51ea6f7f68db010be43f3fe634c"
+    },
+    "replicate-2.log": {
+      "bytes": 2457,
+      "gzipSha256": "a7d784b736269222074053a1ff211d539073f95905a2402d641fe0e1177ff878",
+      "sha256": "aaa2863021fcb81d26c434e2304eeeb8a397b4bbf84584d3d2d8b992a4deef3f"
+    },
+    "replicate-2/queries.jsonl": {
+      "bytes": 3503321,
+      "gzipSha256": "6fd508397038c764af29fea2b9889c97535b6daebc59d6ee207cebd3c022ecc8",
+      "sha256": "f3eb890211fa5ffd728563eed50ff0c8ea6775f5dd65967557fcd62ae37b4d8a"
+    },
+    "replicate-2/run.json": {
+      "bytes": 715,
+      "gzipSha256": "9401773e5c3cd2023ce9f95ec54e36dc51295ea40b24745ed5dfe916d05f3d78",
+      "sha256": "16afccadc6f2d9e9d6132e029361c2284dad36edacce2239d0f28835108cd84e"
+    },
+    "replicate-3.log": {
+      "bytes": 119,
+      "gzipSha256": "bef55e47db671be9a44a9e8c8dd6c5213edf8a7bb16d783179ddddc037580b2e",
+      "sha256": "0930f33bc05e4af1b1635ccdd2bb3b802b736334b13e4ac13c4b025d97a92f50"
+    },
+    "replicate-3/run.json": {
+      "bytes": 551,
+      "gzipSha256": "aece4552c31f6b9d4c5310ddcb6b553c900e51cbd42eb50e4bef1bb16a9d0b96",
+      "sha256": "2c9e80df74327e68a7f476b4b902a1d020ecbf1218c4ba11156d336d5ba5037e"
+    }
+  },
+  "source": "40e38537ed2e47d31aeae5d6d7d90ee36d25682f",
+  "status": "inadmissible-label-bearing-ids"
+}

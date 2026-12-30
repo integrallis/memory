@@ -443,6 +443,14 @@ tasks.register<JavaExec>("cappedIndexBudget") {
     classpath = sourceSets["main"].runtimeClasspath + localReaderModels
 }
 
+tasks.register<JavaExec>("cappedIndexParity") {
+    group = "application"
+    description = "Compares capped projection selectors with matched-k published-data recall."
+    mainClass.set("com.integrallis.memory.bench.CappedIndexParity")
+    classpath = sourceSets["main"].runtimeClasspath + localReaderModels
+    maxHeapSize = "4g"
+}
+
 // #20: an OKF export of a real scope (LongMemEval-S turns) held to the OKF validator port.
 tasks.register<JavaExec>("okfExportCheck") {
     group = "application"

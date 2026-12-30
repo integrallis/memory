@@ -221,7 +221,9 @@ refuses rendering before modifying an on-disk projection. This does not limit th
 individual record files or overflow pages a caller explicitly opens.
 
 The library equivalent is `ProjectionPolicy` with an optional `TokenBudget` holding the
-allowance, tokenizer identity and exact counting function. Selector parity remains open in #135.
+allowance, tokenizer identity and exact counting function. The [selector qualification](../benchmark-results/2026-12-30-index-selector-parity/README.md)
+found that neither tested static selector meets retrieval parity; use the cap for navigation and
+query-driven recall for relevant records.
 
 `index.md` and `history/index.md` list the same concepts as `- [<stem>](<stem>.md) - <description>`,
 with an ASCII hyphen. OKF's drift check compares a listing with its concept's description only
@@ -262,8 +264,8 @@ tier) to reach records outside it. The byte/line limits can reduce the actual
 listing below the requested entry cap. These measurements establish size and
 render cost, not that vectors outperform lexical retrieval or that newest-first
 capping preserves recall. The projection is a **view, not a qualified retrieval
-path**; projection/hybrid parity and cap selection remain #135's work. No default
-is changed from this single-corpus measurement.
+path**. The [selector comparison](../benchmark-results/2026-12-30-index-selector-parity/README.md)
+retains the negative parity result and the unlimited default.
 
 ## `log.md`
 
