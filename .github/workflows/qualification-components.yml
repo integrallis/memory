@@ -9,7 +9,7 @@ on:
         description: Frozen experiment to run at the selected ref
         required: true
         type: choice
-        options: [recipe-rebuild, claim-neighbourhood]
+        options: [recipe-rebuild, claim-neighbourhood, trunk-write-latency]
 
 permissions:
   contents: read
@@ -20,8 +20,8 @@ concurrency:
 
 jobs:
   qualify:
-    runs-on: ${{ (inputs.experiment == 'recipe-rebuild' || github.ref_name == 'bench/34-recipe-rebuild') && 'ubuntu-latest' || 'macos-latest' }}
-    timeout-minutes: 35
+    runs-on: ${{ (inputs.experiment == 'recipe-rebuild' || inputs.experiment == 'trunk-write-latency' || github.ref_name == 'bench/34-recipe-rebuild') && 'ubuntu-latest' || 'macos-latest' }}
+    timeout-minutes: ${{ inputs.experiment == 'trunk-write-latency' && 240 || 35 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -29,6 +29,13 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-python@v5
+        if: inputs.experiment == 'trunk-write-latency'
+        with:
+          python-version: '3.12'
+      - name: Install bounded HTTP driver dependency
+        if: inputs.experiment == 'trunk-write-latency'
+        run: python3 -m pip install requests==2.32.5
       - name: Run the frozen control and qualification
         shell: bash
         env:
@@ -53,6 +60,12 @@ jobs:
             claim-neighbourhood)
               python3 benchmark-results/2026-12-30-claim-neighbourhood/run.py "$RUNNER_TEMP/qualification/measured"
               ;;
+            trunk-write-latency)
+              python3 benchmark-results/2026-12-30-trunk-write-latency/run.py "$RUNNER_TEMP/qualification/trunk-latency"
+              python3 benchmark-results/2026-12-30-trunk-write-latency/report.py \
+                "$RUNNER_TEMP/qualification/trunk-latency" \
+                "$RUNNER_TEMP/qualification/trunk-latency-private/MQuAKE-CF-3k-v2.json"
+              ;;
             *) exit 2 ;;
           esac
       - name: Retain every attempt, including failed preflights
@@ -62,6 +75,8 @@ jobs:
           name: component-qualification-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/qualification/**/*.json
+            ${{ runner.temp }}/qualification/**/*.jsonl
             ${{ runner.temp }}/qualification/**/*.log
+            !${{ runner.temp }}/qualification/*-private/**
           if-no-files-found: error
           retention-days: 30
