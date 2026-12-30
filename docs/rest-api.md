@@ -452,6 +452,14 @@ stamped below the new epoch and the next pass purges it (tested by beginning an 
 without deleting). A process killed mid-rename was not tested. `Memory.close()` waits up to 30
 seconds for a running pass before it closes the stores.
 
+**Retries.** A tenant's `requestId` identifies one erasure, regardless of the retry time or
+approver. Reusing it for a different partition or a different selection is refused. Repeating a
+completed whole-partition erasure returns its current certificate without rerunning deletion
+callbacks or removing records, sessions, or membership created afterward. An interrupted erasure
+resumes its original epoch and retains its original request time, approver and purge deadline.
+Team membership is epoch-stamped too: the write-ahead step hides old grants, and retries and
+restore cleanup retain membership created at the new epoch.
+
 **Restart.** On start the server resumes the ledger before it accepts a request. A pending purge
 whose deadline passed while the server was down is purged at once and logged as late
 (`purgedAt` after `purgeDeadline`); the others keep their deadline, and the journal hides their
@@ -460,7 +468,7 @@ lines again.
 **Restore guard.** On start, before a request is accepted, every ledger entry is checked against
 every store, and whatever a store holds for the segment from before that erasure is erased again:
 
-- records, review items and sessions stamped below the erasure's epoch (a restored store also rolls
+- records, review items, sessions and partition membership stamped below the erasure's epoch (a restored store also rolls
   the epoch back, so the store's epoch is raised to the ledger's);
 - journal lines of the segment written under an epoch below the erasure's (every journal line is
   stamped with its segment's epoch as it is recorded; `EXCISED` lines carry the erasure's epoch and

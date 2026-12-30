@@ -490,7 +490,7 @@ class StagedDiscardJournalTest {
     sessions.get(expired, later.plusSeconds(1));
     assertThat(gone).containsExactly(deleted, expired);
 
-    sessions.erase(SEGMENT, later);
+    sessions.eraseRestored(SEGMENT, 1);
     assertThat(gone).contains(erased).doesNotHaveDuplicates();
   }
 
@@ -522,7 +522,7 @@ class StagedDiscardJournalTest {
     sessions.get(expired, later);
     assertThat(sessions.attachment(expired, id)).isEmpty();
 
-    sessions.erase(SEGMENT, later);
+    sessions.eraseRestored(SEGMENT, 1);
     assertThat(sessions.attachment(erased, id)).isEmpty();
     assertThat(sessions.attachment(other, id)).contains("big data");
   }

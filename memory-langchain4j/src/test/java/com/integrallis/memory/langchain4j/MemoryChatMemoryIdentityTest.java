@@ -909,7 +909,7 @@ class MemoryChatMemoryIdentityTest {
                     .digest(base64.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     assertThat(sessions.attachment(SESSION, id)).contains(base64);
 
-    sessions.erase(MemoryScope.of("acme", "jordan"), clock.instant());
+    sessions.eraseRestored(MemoryScope.of("acme", "jordan"), 1);
 
     assertThat(sessions.attachment(SESSION, id)).isEmpty();
   }
@@ -931,7 +931,7 @@ class MemoryChatMemoryIdentityTest {
     assertThat(memory.conversationsViewed())
         .isLessThanOrEqualTo(MemoryChatMemoryProvider.CONVERSATIONS);
 
-    sessions.erase(MemoryScope.of("acme", "jordan"), clock.instant());
+    sessions.eraseRestored(MemoryScope.of("acme", "jordan"), 1);
 
     assertThat(memory.conversationsViewed()).isZero();
   }

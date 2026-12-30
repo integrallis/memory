@@ -66,7 +66,7 @@ class PartitionAclsTest {
   void aclsInAStoreAreInForceForTheNextInstance(@TempDir Path dir) {
     var log = dir.resolve("attachments.log");
     try (var store = new FileDocumentStore(log)) {
-      var first = new PartitionAcls(store);
+      var first = new PartitionAcls(store, ignored -> 0);
       first.put(LEADERSHIP, "u-mei", Role.OWNER, Kind.SHARED);
       first.put(LEADERSHIP, "u-priya", Role.MEMBER, Kind.PERSON);
       first.put(LEADERSHIP, "group:board", Role.READER, Kind.PERSON);
@@ -74,7 +74,7 @@ class PartitionAclsTest {
       first.remove(TOM, "tom-assistant");
     }
     try (var store = new FileDocumentStore(log)) {
-      var reopened = new PartitionAcls(store);
+      var reopened = new PartitionAcls(store, ignored -> 0);
       var leadership = reopened.find(LEADERSHIP).orElseThrow();
       // An existing ACL keeps the kind it was created with.
       assertThat(leadership.kind()).isEqualTo(Kind.SHARED);
@@ -87,7 +87,7 @@ class PartitionAclsTest {
       assertThat(reopened.drop(TOM)).isFalse();
     }
     try (var store = new FileDocumentStore(log)) {
-      var afterDrop = new PartitionAcls(store);
+      var afterDrop = new PartitionAcls(store, ignored -> 0);
       assertThat(afterDrop.find(TOM)).isEmpty();
       assertThat(afterDrop.find(LEADERSHIP)).isPresent();
     }
@@ -101,14 +101,14 @@ class PartitionAclsTest {
         com.integrallis.memory.api.security.Principal.user("ops", "acme"),
         LEADERSHIP,
         com.integrallis.memory.api.security.AccessMode.READ_ONLY);
-    var acls = new PartitionAcls(store);
+    var acls = new PartitionAcls(store, ignored -> 0);
     acls.put(LEADERSHIP, "u-mei", Role.OWNER, Kind.SHARED);
     acls.replace(LEADERSHIP, Kind.SHARED, Map.of("u-priya", Role.MEMBER));
-    assertThat(new PartitionAcls(store).find(LEADERSHIP).orElseThrow().entries())
+    assertThat(new PartitionAcls(store, ignored -> 0).find(LEADERSHIP).orElseThrow().entries())
         .containsExactlyEntriesOf(Map.of("u-priya", Role.MEMBER));
     // Each reads its own prefix: neither mistakes the other's entries for its own.
     assertThat(new Attachments(store).count()).isEqualTo(1);
-    assertThat(new PartitionAcls(store).find(LEADERSHIP)).isPresent();
+    assertThat(new PartitionAcls(store, ignored -> 0).find(LEADERSHIP)).isPresent();
     assertThat(store.keysWithPrefix(PartitionAcls.KEY_PREFIX)).hasSize(1);
   }
 
@@ -116,7 +116,45 @@ class PartitionAclsTest {
   void anUnreadableStoredAclStopsTheOpenRatherThanDroppingIt() {
     var store = new InMemoryDocumentStore();
     store.put(PartitionAcls.KEY_PREFIX + LEADERSHIP.segmentKey(), "SHARED\nNOT_A_ROLE u-mei");
-    assertThatIllegalStateException().isThrownBy(() -> new PartitionAcls(store));
+    assertThatIllegalStateException().isThrownBy(() -> new PartitionAcls(store, ignored -> 0));
+  }
+
+  @Test
+  void aRacingErasureCannotRestampOldGrantsAsFresh() {
+    var epoch = new java.util.concurrent.atomic.AtomicLong();
+    var advanceOnRead = new java.util.concurrent.atomic.AtomicBoolean();
+    var acls =
+        new PartitionAcls(
+            null,
+            ignored -> advanceOnRead.getAndSet(false) ? epoch.getAndIncrement() : epoch.get());
+    acls.put(LEADERSHIP, "old-owner", Role.OWNER, Kind.SHARED);
+    advanceOnRead.set(true);
+    acls.put(LEADERSHIP, "racing-member", Role.MEMBER, Kind.SHARED);
+    assertThat(acls.find(LEADERSHIP)).isEmpty();
+    acls.put(LEADERSHIP, "fresh-member", Role.MEMBER, Kind.SHARED);
+    assertThat(acls.find(LEADERSHIP).orElseThrow().entries()).containsOnlyKeys("fresh-member");
+  }
+
+  @Test
+  void persistedEpochsHideRestoredGrantsAndKeepFreshMembership(@TempDir Path dir) {
+    var epoch = new java.util.concurrent.atomic.AtomicLong(2);
+    var path = dir.resolve("acl.log");
+    try (var store = new FileDocumentStore(path)) {
+      new PartitionAcls(store, ignored -> epoch.get())
+          .put(LEADERSHIP, "old-agent", Role.OWNER, Kind.SHARED);
+    }
+    epoch.set(3);
+    try (var store = new FileDocumentStore(path)) {
+      var restored = new PartitionAcls(store, ignored -> epoch.get());
+      assertThat(restored.find(LEADERSHIP)).isEmpty();
+      assertThat(restored.dropBelow(LEADERSHIP, 3)).isTrue();
+      restored.put(LEADERSHIP, "fresh-agent", Role.MEMBER, Kind.SHARED);
+    }
+    try (var store = new FileDocumentStore(path)) {
+      var reopened = new PartitionAcls(store, ignored -> epoch.get());
+      assertThat(reopened.dropBelow(LEADERSHIP, 3)).isFalse();
+      assertThat(reopened.find(LEADERSHIP).orElseThrow().entries()).containsOnlyKeys("fresh-agent");
+    }
   }
 
   @Test

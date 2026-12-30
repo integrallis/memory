@@ -63,3 +63,21 @@ write-back, bounds, scoped pagination and erasure races. `MultiScopeRecallTest` 
 library path, including clearance and same-ID records. Enterprise scenario `61-ent-02` exercises
 the packaged server's one-request project recall. These are functional fixtures, not quality or
 performance benchmarks; team-memory ranking measurement remains #388.
+
+## Team lifecycle
+
+A team uses an ordinary `SHARED` partition and the credential-authenticated membership and memory
+routes; there is no second team store. Give each agent membership in the team partition and only
+its own private partition. Use `scopes` when a request needs both. Private partitions must have
+separate membership: an `agentId` filter alone is not a private storage boundary.
+
+Whole-partition erasure opens one epoch for the team. Old records, sessions and membership are
+hidden at that boundary; other teams and private partitions keep their state. Recreating a team
+requires new membership. A retry with the same erasure request ID returns the existing completed
+certificate and preserves that new membership and new records. Interrupted erasures resume the
+original epoch, including after restart; copied old ACLs cannot revive access.
+
+`TeamLifecycleHttpTest` exercises two authenticated agents, private and other-team isolation,
+authorized and refused erasure, concurrent reads during the write-ahead window, and recreation
+followed by a retry. Packaged-server scenario `269-team-erasure-retry` covers the retry regression.
+These checks establish lifecycle and access behavior; they do not qualify cross-partition ranking.
