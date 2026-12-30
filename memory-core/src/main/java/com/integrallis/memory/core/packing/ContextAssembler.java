@@ -188,9 +188,9 @@ public final class ContextAssembler {
   }
 
   // Agent and session are attributes within a storage segment, not record identity.
-  private record RecordKey(String segment, String id) {}
+  record RecordKey(String segment, String id) {}
 
-  private static RecordKey key(MemoryRecord memory) {
+  static RecordKey key(MemoryRecord memory) {
     return new RecordKey(memory.scope().segmentKey(), memory.id());
   }
 
@@ -226,7 +226,7 @@ public final class ContextAssembler {
     return text.toString();
   }
 
-  private static String missingCurrentVersionNote(MemoryRecord record, Set<RecordKey> present) {
+  static String missingCurrentVersionNote(MemoryRecord record, Set<RecordKey> present) {
     var expected = new java.util.LinkedHashSet<String>();
     var current = record.metadata().get(MemoryStore.CURRENT_VERSION_KEY);
     if (current != null) {

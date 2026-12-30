@@ -248,6 +248,18 @@ class RoutePrincipalConformanceTest {
 
   private static Map<String, String> allowed() {
     var allowed = new TreeMap<String, String>();
+    for (var site :
+        List.of(
+            "ConfigController#config#1",
+            "MemoryApiController#tieredContext#1",
+            "MemoryTools#lambda$context$0#1")) {
+      allowed.put(
+          "no-principal Memory#contextTiers()Lapi/packing/ContextTiers; at " + site,
+          "Immutable server-wide tier switches only; no record, scope, grant or caller data. Actual context and expansion use principal-taking facade methods.");
+    }
+    allowed.put(
+        "no-principal Memory#contextWindowLimits()Lfacade/Memory$ContextWindowLimits; at ConfigController#config#1",
+        "Configured maximum and TTL only; never active window IDs, counts, hashes or principals.");
     allowed.put(
         "unchecked-twin Memory#recall(Ljava/util/SequencedMap;Ljava/lang/String;ILapi/query/MemoryFilter;Z)Ljava/util/List; at MemoryApiController#search#1",
         "explicit multi-partition recall (#476): recallCallers resolves every named partition's"
@@ -629,9 +641,8 @@ class RoutePrincipalConformanceTest {
     // #612: MCP memory_get marks the record it already read through Memory.get, as the caller,
     // by the same server-wide setting.
     allowed.put(
-        "no-principal Memory#engine()Lcore/MemoryStore; at MemoryTools#lambda$get$0#1", STALE_MARK);
-    allowed.put(
-        "no-principal MemoryStore#excludeStale()Z at MemoryTools#lambda$get$0#1", STALE_MARK);
+        "no-principal Memory#engine()Lcore/MemoryStore; at MemoryTools#renderRead#1", STALE_MARK);
+    allowed.put("no-principal MemoryStore#excludeStale()Z at MemoryTools#renderRead#1", STALE_MARK);
     return allowed;
   }
 
@@ -781,6 +792,8 @@ class RoutePrincipalConformanceTest {
         List.of(
             "MemoryApiController#createMemory",
             "MemoryApiController#searchMemories",
+            "MemoryApiController#tieredContext",
+            "MemoryApiController#expandContext",
             "MemoryApiController#callTool",
             "SessionController#append",
             "RecordController#records",

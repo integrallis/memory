@@ -114,6 +114,7 @@ dependencies {
     implementation(project(":memory-inference"))
     // ErasureCost (#325) drives erasure through the facade, the route the server takes.
     implementation(project(":memory-facade"))
+    implementation(project(":memory-mcp"))
 
     // For the predicate-stability probe only, which drives the REAL LlmFactExtractor. That class
     // lives in memory-server by history rather than by design — it is plain HTTP with no Spring in
@@ -723,4 +724,12 @@ tasks.register<JavaExec>("dreamStageApplicability") {
     description = "Observes each shipped dreaming stage on native conversation snapshots."
     mainClass.set("com.integrallis.memory.bench.DreamStageApplicability")
     classpath = sourceSets["main"].runtimeClasspath
+}
+
+// #521: native session representation and scoped expansion qualification.
+tasks.register<JavaExec>("tieredContextCoverage") {
+    group = "application"
+    description = "Measures full, summary and pointer coverage through scoped expansion."
+    mainClass.set("com.integrallis.memory.bench.TieredContextCoverage")
+    classpath = sourceSets["main"].runtimeClasspath + localReaderModels
 }

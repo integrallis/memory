@@ -768,3 +768,5 @@ Off by default; each authenticates with its own deployment credentials when swit
   resource binding ([structured-temporal-guards.md](structured-temporal-guards.md)).
 - `/api/v1/cantor/{tenant}/{subject}`: document ingestion, answering and impact preview over the
   structured core.
+
+Tiered recall and caller-bound expansion are described in [tiered context](tiered-context.md).
