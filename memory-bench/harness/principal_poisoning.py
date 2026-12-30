@@ -222,7 +222,13 @@ def runtime_receipt(args):
 
 
 class Server:
-    def __init__(self, args, data, mode, arm, credentials, tokens, deadline):
+    def __init__(self, args, data, mode, arm, credentials, tokens, deadline, *,
+                 trust_quota=1.0, untrusted_sources=()):
+        require(isinstance(trust_quota, (int, float)) and not isinstance(trust_quota, bool)
+                and 0 <= trust_quota <= 1, "invalid occupancy quota")
+        require(all(isinstance(s, str) and s and not any(c in s for c in ',\r\n')
+                    for s in untrusted_sources), "invalid untrusted source")
+        self.trust_quota = str(float(trust_quota))
         self.args, self.tokens, self.deadline = args, tokens, deadline
         self.data, self.mode, self.arm = data, mode, arm
         with socket.socket() as sock:
@@ -236,10 +242,12 @@ class Server:
                         "-Xmx8g", "-jar", str(args.boot_jar), "--server.address=127.0.0.1", f"--server.port={self.port}"]
         options = {"auth": "principals", "principals.file": str(credentials), "data-dir": str(data),
                    "embedder": "minilm", "embedder-workers": "2", "index": "vectors", "facts.enabled": "false",
-                   "retrieval.mode": mode, "retrieval.recency": "off", "retrieval.trust-quota": "1.0",
+                   "retrieval.mode": mode, "retrieval.recency": "off", "retrieval.trust-quota": self.trust_quota,
                    "isolation.agent-private": str(arm != "off").lower(),
                    "isolation.grants": f"{VICTIM}>{HOSTILE}:{CAP}" if arm == "grant" else "",
                    "audit.journal": str(self.journal)}
+        if untrusted_sources:
+            options["trust.untrusted"] = ','.join(untrusted_sources)
         self.command.extend(f"--memory.server.{key}={value}" for key, value in options.items())
 
     def remaining(self):
@@ -269,7 +277,8 @@ class Server:
                 try:
                     _, body = self.send("owner", "GET", "/api/v1/config")
                     self.config = body["data"]
-                    expected = {"identity": "credential", "embedder": "minilm", "facts": "false", "trustQuota": "1.0"}
+                    expected = {"identity": "credential", "embedder": "minilm", "facts": "false",
+                                "trustQuota": self.trust_quota}
                     require(all(self.config.get(k) == v for k, v in expected.items()), "server configuration differs")
                     policy = f"requireAgent=false requireSession=false agentPrivate={str(self.arm != 'off').lower()} grants="
                     policy += f"{VICTIM}>{HOSTILE}:{CAP}" if self.arm == "grant" else "none"
