@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Session compaction retains engine-owned source-turn coverage across repeated summaries (#460).
+  Author/type erasure removes summaries containing selected turns while retaining other original
+  records and unselected transcript turns. Public saves cannot issue or rewrite the proof, and
+  replacing the summary discards it. Repeated restores hide and physically purge covered summaries;
+  erasure during compaction prevents the late summary from restoring removed content. Unattributed
+  summaries, attachments/task state and unsupported deployment stores still refuse.
+
 - Object-store recovery releases a failed checkpoint waiter when a newer ordered upload has
   finished. This lets the floor retry promptly after storage recovers, without treating a failed
   upload as durable. Full and incremental restore tests cover an intervening erasure.

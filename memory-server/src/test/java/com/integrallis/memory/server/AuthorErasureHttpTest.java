@@ -96,6 +96,11 @@ class AuthorErasureHttpTest {
   }
 
   private ConfigurableApplicationContext boot(Path credentials, boolean consolidate) {
+    return boot(credentials, consolidate, false);
+  }
+
+  private ConfigurableApplicationContext boot(
+      Path credentials, boolean consolidate, boolean compact) {
     return new SpringApplicationBuilder(
             MemoryServerApplication.class,
             ErasureLeavesNoBytesOnDiskTest.SpreadEmbedder.class,
@@ -111,6 +116,8 @@ class AuthorErasureHttpTest {
             "--memory.server.data-dir=" + dataDirectory(),
             "--memory.server.audit.journal=" + dataDirectory().resolve("journal.ndjson"),
             "--memory.server.facts.enabled=false",
+            "--memory.server.sessions.max-tokens=" + (compact ? 1 : 8000),
+            "--memory.server.sessions.keep-recent=" + (compact ? 2 : 4),
             "--memory.server.consolidation.enabled=" + consolidate,
             "--memory.server.consolidation.section-size=2",
             "--memory.server.consolidation.arc-size=2",
@@ -209,6 +216,93 @@ class AuthorErasureHttpTest {
     try (var client = HttpClient.newHttpClient()) {
       return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
+  }
+
+  @Test
+  void erasesASummaryCreatedThroughAuthenticatedSessionCompaction() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    var dana =
+        entry(
+            "s9Dana000001",
+            "dana",
+            "user",
+            Map.of(
+                "tenants",
+                List.of("acme"),
+                "partitions",
+                List.of(CHANNEL),
+                "authorities",
+                List.of("HUMAN")));
+    var tom =
+        entry(
+            "s9Tom0000001",
+            "tom",
+            "user",
+            Map.of(
+                "tenants",
+                List.of("acme"),
+                "partitions",
+                List.of(CHANNEL),
+                "authorities",
+                List.of("HUMAN")));
+    write(credentials, fields(List.of(dana, tom, CONNECTOR)));
+    try (var app = boot(credentials, false, true)) {
+      members(app, CHANNEL);
+      var texts = List.of(ERASED, OTHER, OUTSIDE);
+      for (int i = 0; i < texts.size(); i++) {
+        ok(
+            send(
+                app,
+                "POST",
+                "/api/v1/sessions/compacted/messages",
+                body(
+                    "userId",
+                    CHANNEL,
+                    "namespace",
+                    "acme",
+                    "role",
+                    "user",
+                    "content",
+                    texts.get(i)),
+                (i == 0 ? DANA : TOM).token()),
+            201);
+      }
+      var query = "?userId=" + CHANNEL + "&namespace=acme";
+      var promoted =
+          send(app, "POST", "/api/v1/sessions/compacted/promote" + query, null, CONNECTOR.token());
+      ok(promoted, 200);
+      assertThat(data(promoted).path("promoted").asInt()).isEqualTo(3);
+      remember(app, CHANNEL, "dana", "decision", DECISION);
+      var compacted =
+          send(app, "POST", "/api/v1/sessions/compacted/compact" + query, null, CONNECTOR.token());
+      ok(compacted, 200);
+      assertThat(data(compacted).path("compacted").asInt()).isEqualTo(1);
+      assertThat(data(compacted).path("summary").asString()).contains(ERASED);
+      var command = new java.util.LinkedHashMap<>(erasureCommand(true));
+      command.put("type", "episodic");
+      var preview = erase(app, command, SECRET);
+      ok(preview, 200);
+      assertThat(data(preview).path("wouldEraseRecords").asInt()).isEqualTo(1);
+      assertThat(data(preview).path("wouldEraseSourceTurns").asInt()).isEqualTo(1);
+      command.put("dryRun", false);
+      ok(erase(app, command, SECRET), 200);
+      var session = send(app, "GET", "/api/v1/sessions/compacted" + query, null, CONNECTOR.token());
+      ok(session, 200);
+      assertThat(data(session).path("summary").isNull()).isTrue();
+      assertThat(session.body()).doesNotContain(ERASED).contains(OTHER, OUTSIDE);
+      var records =
+          send(
+              app,
+              "GET",
+              "/api/v1/records?namespace=acme&scope=" + CHANNEL,
+              null,
+              CONNECTOR.token());
+      ok(records, 200);
+      assertThat(records.body()).doesNotContain(ERASED).contains(DECISION, OTHER, OUTSIDE);
+      app.getBean(Memory.class).purgePending();
+    }
+    assertThat(Files.readString(dataDirectory().resolve("sessions.log")))
+        .doesNotContain("Willowglass731");
   }
 
   @Test
