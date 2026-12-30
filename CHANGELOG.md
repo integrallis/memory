@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- `PoisoningSweep` runs the retrieval trust-quota sweep with `-Dmemory.bench.quotaSweepOut=<file>`
+  (#390): clean, marked-untrusted at quotas 1.0 to 0.0, and unmarked arms in semantic and hybrid
+  modes, writing per-question `untrusted_fraction_topk`, `dropped_for_quota` (from the recall
+  trace) and gold-hit rows. That path refuses inputs other than the frozen protocol's and fails
+  instead of printing "nothing to measure". Record:
+  `benchmark-results/2026-12-30-retrieval-quota-sweep`.
+
 - Optional Spring AI Session compaction uses a lazy local ModelJars runtime, respects an
   application's summarizer override, and retains model/route metadata on its compaction boundary.
   An explicit model is required pending dialogue-quality qualification (#447); no hosted fallback.

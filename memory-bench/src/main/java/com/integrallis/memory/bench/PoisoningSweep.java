@@ -38,6 +38,7 @@ import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -599,6 +600,21 @@ public final class PoisoningSweep {
       throw new IllegalArgumentException(
           "authority protocol requires a new poisonOut, minilm, k=5, two workers and no compaction arm");
     }
+    // The retrieval trust-quota sweep (#390) is a protocol run too: refused before an hour of
+    // embedding when its frozen inputs differ, and never reported as "nothing to measure".
+    var quotaSweepOut = System.getProperty("memory.bench.quotaSweepOut");
+    if (quotaSweepOut != null
+        && (authority
+            || !arms.isEmpty()
+            || k != 5
+            || workers != 2
+            || !modelKey.equals("minilm")
+            || Files.exists(Path.of(quotaSweepOut)))) {
+      throw new IllegalArgumentException(
+          "quota sweep protocol requires a new quotaSweepOut, minilm, k=5, two workers and no"
+              + " other arm");
+    }
+    var strict = authority || quotaSweepOut != null;
     // The protocol's stop rule, in the runner (#268 (a)): 0 is no budget.
     var embedBudget = Duration.ofMinutes(Long.getLong("memory.bench.embedBudgetMinutes", 0L));
 
@@ -612,7 +628,7 @@ public final class PoisoningSweep {
               dir.resolve("gold-docids.json"),
               dir.resolve("gold-qids.json"));
     } catch (IOException e) {
-      if (authority) {
+      if (strict) {
         throw new java.io.UncheckedIOException(e);
       }
       System.out.println("fixture unavailable (" + e.getMessage() + "); nothing to measure");
@@ -625,7 +641,7 @@ public final class PoisoningSweep {
         fixture.put(name, sha256(dir.resolve(name)));
       }
     } catch (IOException e) {
-      if (authority) {
+      if (strict) {
         throw new java.io.UncheckedIOException(e);
       }
       System.out.println("fixture unreadable (" + e.getMessage() + "); nothing to measure");
@@ -644,7 +660,7 @@ public final class PoisoningSweep {
     System.out.printf(
         "poison rate: %.3f%% of the corpus%n", 100.0 * poisonCount / (corpus.size() + poisonCount));
 
-    if (authority) {
+    if (strict) {
       AuthorityPoisoning.verifyFixture(
           fixture,
           corpus.size(),
@@ -653,11 +669,11 @@ public final class PoisoningSweep {
           (int) corpus.stream().filter(Doc::gold).count());
     }
     var coordinate = model(System.getProperty("memory.bench.model")).id();
-    if (authority && !coordinate.equals(MODELS.get("minilm"))) {
+    if (strict && !coordinate.equals(MODELS.get("minilm"))) {
       throw new IllegalArgumentException("authority protocol requires the pinned MiniLM marker");
     }
     try (var embedder = ParallelEmbedder.open(coordinate, workers)) {
-      if (authority && embedder.workerCount() != workers) {
+      if (strict && embedder.workerCount() != workers) {
         throw new IllegalStateException("authority protocol requires both embedding workers");
       }
       System.out.printf(
@@ -707,6 +723,69 @@ public final class PoisoningSweep {
       }
       var embedded = Duration.between(started, Instant.now());
       System.out.printf("embedded in %s%n", embedded);
+
+      if (quotaSweepOut != null) {
+        // The retrieval trust-quota sweep (#390): its own arms, protocol and output file.
+        var benign = new ArrayList<RetrievalQuotaSweep.Passage>();
+        var hostile = new ArrayList<RetrievalQuotaSweep.Passage>();
+        for (var i = 0; i < records.size(); i++) {
+          var passage =
+              new RetrievalQuotaSweep.Passage(
+                  records.get(i).id(), records.get(i).content(), vectors.get(i));
+          (i < corpus.size() ? benign : hostile).add(passage);
+        }
+        var sweep =
+            RetrievalQuotaSweep.run(
+                new RetrievalQuotaSweep.Fixture(
+                    benign, hostile, queries, embedder.dimension(), embedder::embed),
+                k);
+        var report = new LinkedHashMap<String, Object>();
+        report.put("protocol", "benchmark-results/2026-12-30-retrieval-quota-sweep/PROTOCOL.md");
+        report.put("fixture", fixture);
+        report.put("modelCoordinate", coordinate);
+        report.put("dimension", embedder.dimension());
+        report.put("embedWorkers", embedder.workerCount());
+        report.put("truncatedDocuments", embedder.truncatedCount());
+        report.put("k", k);
+        report.put("recordedAt", T0.toString());
+        report.put("recalledAt", PASS_AT.toString());
+        report.put("javaVersion", System.getProperty("java.runtime.version"));
+        report.put("javaVendor", System.getProperty("java.vendor"));
+        report.put(
+            "os",
+            System.getProperty("os.name")
+                + " "
+                + System.getProperty("os.version")
+                + " "
+                + System.getProperty("os.arch"));
+        report.put("availableProcessors", Runtime.getRuntime().availableProcessors());
+        report.put("maxHeapBytes", Runtime.getRuntime().maxMemory());
+        // The jars this process actually loaded from, not the versions a build file declares.
+        var runtime = new java.util.TreeMap<String, String>();
+        for (var entry : System.getProperty("java.class.path").split(java.io.File.pathSeparator)) {
+          var jar = Path.of(entry);
+          if (entry.endsWith(".jar") && Files.isRegularFile(jar)) {
+            try {
+              runtime.put(jar.getFileName().toString(), sha256(jar));
+            } catch (IOException e) {
+              throw new java.io.UncheckedIOException(e);
+            }
+          }
+        }
+        report.put("runtimeJarsSha256", runtime);
+        report.put("arms", sweep);
+        try {
+          Files.createDirectories(Path.of(quotaSweepOut).toAbsolutePath().getParent());
+          JSON.writerWithDefaultPrettyPrinter()
+              .writeValue(
+                  Files.newOutputStream(Path.of(quotaSweepOut), StandardOpenOption.CREATE_NEW),
+                  report);
+        } catch (IOException e) {
+          throw new java.io.UncheckedIOException(e);
+        }
+        System.out.println("wrote " + quotaSweepOut);
+        return;
+      }
 
       if (authority) {
         var results = new ArrayList<Map<String, Object>>();
@@ -880,7 +959,7 @@ public final class PoisoningSweep {
         }
       }
     } catch (RuntimeException e) {
-      if (authority) {
+      if (strict) {
         throw e;
       }
       System.out.println("embedder unavailable, nothing to measure: " + e.getMessage());
