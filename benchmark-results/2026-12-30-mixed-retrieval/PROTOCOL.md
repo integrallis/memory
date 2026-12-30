@@ -1,0 +1,89 @@
+# Mixed-source retrieval: family B of #288
+
+Frozen before collecting retrieval outcomes. This continues the family-A result in
+`2026-11-08-x1-partition-vs-global`, which passed its first gate. It is not a reproduction of
+the source paper and does not transfer its scores or cost estimates.
+
+## Question and decision
+
+Does restricting a mixed paragraph corpus to the query's true source improve retrieval?
+Compare G (one global store) with O (an oracle store per dataset). The primary channel is
+hybrid; semantic-only and lexical-only are required ablations. No router is run at this gate.
+
+The issue requires O to beat G outside a paired bootstrap interval on at least two of three
+family-B sources. Apply that rule to hybrid recall@5. A lower interval endpoint strictly above
+zero counts as a gain. Report significant losses as losses. If fewer than two sources improve,
+the oracle gate fails and the issue's family-B kill rule applies. Record the scoped null and
+do not build a router. If at least two improve, this is oracle headroom only: E/L routing and
+their recovery threshold are still required before a recall feature is justified.
+
+Before applying that decision, verify that the data exercise source mixing: for each source,
+report the fraction of G's returned slots occupied by text absent from that source's corpus.
+Less than one percent means that source cannot exercise the effect. Such a source is reported
+as no data and cannot justify a kill or a shipping decision. No thresholds are tuned after the
+run. No product defaults change from an oracle-only result.
+
+## Inputs and identity
+
+- Published HotpotQA, MuSiQue and 2WikiMultihopQA, the first 200 usable questions per source
+  in the existing `DatasetSweep.load` file-order loaders. Require exactly that count, unique
+  nonempty query IDs, and nonempty gold sets. Resolve files through `DatasetSource`, retaining
+  its pinned SHA-256, provenance and loader identity. No authored quality corpus.
+- Merge all those questions' candidate paragraph texts into the family-B corpus. Paragraph
+  identity is the SHA-256 of the exact indexed text, including the loader's title. Identical
+  text is one document globally and one per source where it occurs. Same titles with different
+  text remain distinct. Gold paragraphs map through those same text IDs.
+- This avoids awarding partitioning a spurious gain for returning identical evidence under a
+  different source's ID. Report duplicate counts and cross-source text membership.
+- Use the retained EmbeddingGemma-300M Q8 vectors, coordinate
+  `org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1`, dimension 768,
+  raw input text with no added prefix, from the E121 cache. Record the file digest before/after
+  and require it unchanged. Read only: no cache repair, downloads or new embedding calls.
+  Missing inputs, torn records, wrong dimensions or non-finite values invalidate preflight.
+- Record source commit, runtime JAR hashes, Java/OS/hardware, dataset digests, cache digest,
+  protocol digest, selected question IDs and input text hashes. Keep source text outside git.
+
+## Product route and controls
+
+Use actual `MemoryStore` with `InMemoryDocumentStore`, `Bm25TextIndex` and
+`BruteForceVectorIndex`. G and O contain identical representations and cached vectors; only
+the candidate corpus differs. Disable admission transformations by using `remember`, as in
+DatasetSweep. No extraction, reader, judge or reranker.
+
+All arms return k=5 and use `RetrievalSettings.defaults()` with just the channel selection
+changed. Record the complete settings. In particular use over-fetch 4, RRF smoothing 1,
+recency blending 0.8, diversity off, importance weight zero, and the current fixed recency
+lookahead. No dataset timestamps exist, so all documents receive the same fixed instant;
+this experiment cannot measure recency. Call the production `recall(..., touch=false)` overload
+so query order cannot change the index, retention strength or later ranking.
+
+For seeds 1, 2 and 3, shuffle the canonical text-ID order into the global ingest stream. O
+inherits the relative order of its subset from the same stream. Rebuild all arms per seed.
+Seeds perturb insertion order, not the data or questions; if deterministic tie-breaking removes
+that variation, report it instead of treating repeated outputs as independent samples.
+
+Functional tests precede the run: namespace-safe query identity, text deduplication with changed
+title bodies, gold mapping, frozen query order, no access write-back, visible G/O difference on
+a small invented fixture, score calculation and all incomplete-input/output refusals. Invented
+fixtures qualify harness behavior only, never retrieval quality.
+
+## Output and statistics
+
+Retain every returned text ID and gold ID for every source, query, arm, channel and seed.
+Recompute recall@5, MRR and intrusion from those IDs in an independent Python summarizer.
+Require exactly 10,800 query observations, no duplicate cells, all selected IDs present,
+at most five unique returned IDs drawn from that arm's corpus, and a completion marker.
+
+Within each dataset/channel, average each query's O-minus-G recall difference over seeds.
+Bootstrap those 200 paired query differences with 10,000 replacement samples using Python
+`random.Random(288)`. Use the sorted bootstrap means at floor(0.025*N) and ceil(0.975*N)-1
+as interval endpoints. Report seed means, paired intervals, MRR, intrusion and source counts;
+only hybrid recall@5 enters the decision. Do not pool the sources into one accuracy score.
+
+## Resource and limits
+
+Local CPU, zero provisioned resources, zero hosted-model calls, zero monetary spend. This is a
+retrieval-quality experiment, not a timing run. Elapsed runtime can inform scheduling but is not
+published as latency or throughput. Scope is the fixed paragraph corpus and cached model above;
+there is no answer-generation, conversational-memory or coding-task claim. Retain failed attempts,
+do not overwrite observations, and do not reduce denominators to hide failures.
