@@ -8,8 +8,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (#460). Discovered copy IDs are durably retained separately from the frozen author/type
   selection before rewriting or clearing sessions, so a later backup containing only an indirect
   copy cannot resurrect it. Ledger updates retain copy obligations when writers race; an older
-  purge result cannot certify newly discovered copies. Source-turn and tier erasure remain
-  unsupported and continue to refuse before mutation.
+  purge result cannot certify newly discovered copies. Discovery wakes the purge scheduler, and
+  concurrent provenance removal cannot hide a new tombstone from a reader. Source-turn and tier
+  erasure remain unsupported and continue to refuse before mutation.
 
 - Qualify each of the eleven allowlisted Maven publications with independent Maven and Gradle
   consumers before upload (#49). Both graphs must agree and resolve the configured family pins.

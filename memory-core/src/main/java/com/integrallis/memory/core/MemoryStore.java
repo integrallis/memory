@@ -1653,6 +1653,17 @@ public final class MemoryStore implements AutoCloseable {
                     }));
   }
 
+  private volatile Runnable erasureCopyListener = () -> {};
+
+  /**
+   * Notifies the host after discovered copy obligations have been recorded durably.
+   *
+   * @param listener a non-blocking notification, used by the facade to schedule their purge
+   */
+  public void onErasureCopiesDiscovered(Runnable listener) {
+    erasureCopyListener = Objects.requireNonNull(listener, "listener");
+  }
+
   /** Monotonic in-process selection revision; does not change the segment's storage epoch. */
   public long recordErasureRevision(MemoryScope scope) {
     return erasedRecordIds.getOrDefault(scope.segmentKey(), java.util.Set.of()).size();
@@ -1896,7 +1907,11 @@ public final class MemoryStore implements AutoCloseable {
   java.util.Set<String> selectedCopyIds(MemoryScope scope, List<MemoryRecord> staged) {
     var roots = erasedRecordIds.getOrDefault(scope.segmentKey(), java.util.Set.of());
     if (roots.isEmpty()) return java.util.Set.of();
-    return selectedClosure(roots, erasureCandidates(scope, staged));
+    var candidates = erasureCandidates(scope, staged);
+    // A concurrent purge persists copy IDs before deleting their provenance. Read the monotonic
+    // tombstones after the graph snapshot, so a disappearing edge remains covered by its ID.
+    return selectedClosure(
+        erasedRecordIds.getOrDefault(scope.segmentKey(), java.util.Set.of()), candidates);
   }
 
   private List<MemoryRecord> erasureCandidates(MemoryScope scope, List<MemoryRecord> staged) {
@@ -1939,6 +1954,7 @@ public final class MemoryStore implements AutoCloseable {
         var updated = entry.withCopies(copies);
         erasureLedger.record(updated);
         installSelection(updated);
+        erasureCopyListener.run();
       }
     }
   }

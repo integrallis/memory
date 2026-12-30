@@ -168,6 +168,7 @@ public final class ErasurePurge implements AutoCloseable {
     } else {
       this.scheduler = null;
     }
+    engine.onErasureCopiesDiscovered(this::erased);
   }
 
   /**
