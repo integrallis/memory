@@ -45,10 +45,19 @@ public final class CappedIndexBudget {
   /**
    * Runs the frozen reader-budget arms.
    *
-   * @param args a new output directory, the pinned LongMemEval-S file, and tokenizer model id
+   * @param args a new output directory, the pinned LongMemEval-S file, tokenizer model id, and
+   *     optional "exact" enforcement
    * @throws Exception if an input, model, corpus, or output operation fails
    */
   public static void main(String[] args) throws Exception {
+    if (args.length != 3 && (args.length != 4 || !args[3].equals("exact")))
+      throw new IllegalArgumentException("expected output, dataset, tokenizer, optional exact");
+    boolean exact = args.length == 4;
+    var exactCounter =
+        exact
+            ? com.integrallis.memory.inference.ModelTokenizer.open(
+                args[2].replaceFirst("^modeljars:", ""))
+            : null;
     var out = Path.of(args[0]);
     if (Files.exists(out)) {
       throw new IllegalArgumentException("output must be a new directory");
@@ -98,12 +107,17 @@ public final class CappedIndexBudget {
         var cap = budget * 10 / 664;
         var arm = context == 0 ? "unlimited" : "context-" + context;
         var directory = Files.createDirectory(out.resolve(arm));
+        var policy = cap == 0 ? ProjectionPolicy.unlimited() : ProjectionPolicy.capped(cap);
+        if (exact && cap > 0)
+          policy =
+              new ProjectionPolicy(
+                  cap,
+                  policy.selector(),
+                  java.util.Optional.of(
+                      new ProjectionPolicy.TokenBudget(budget, args[2], exactCounter)));
         var tree =
             Projection.renderTree(
-                records,
-                store.journalEntries(scope),
-                cap == 0 ? ProjectionPolicy.unlimited() : ProjectionPolicy.capped(cap),
-                store.constructionOf(scope));
+                records, store.journalEntries(scope), policy, store.constructionOf(scope));
         for (var record : records) {
           if (!tree.containsKey(Projection.fileStem(record.id()) + ".md")) {
             throw new IllegalStateException("projection lost a record file");
@@ -119,6 +133,7 @@ public final class CappedIndexBudget {
         var index = tree.get("MEMORY.md");
         var result = new LinkedHashMap<String, Object>();
         result.put("arm", arm);
+        if (exact) result.put("tokenBudgetEnforced", cap > 0);
         result.put("entries", SIZE);
         result.put("readerContextTokens", context);
         result.put("indexBudgetTokens", budget);

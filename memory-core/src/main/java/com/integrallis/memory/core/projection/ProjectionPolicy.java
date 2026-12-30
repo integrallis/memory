@@ -24,10 +24,34 @@ package com.integrallis.memory.core.projection;
  *
  * @param maxMemories at most this many entries in MEMORY.md; zero means unlimited
  * @param selector which records to keep when capping applies
+ * @param tokenBudget optional exact tokenizer ceiling, including index headers and navigation
  */
-public record ProjectionPolicy(int maxMemories, Selector selector) {
+public record ProjectionPolicy(
+    int maxMemories, Selector selector, java.util.Optional<TokenBudget> tokenBudget) {
+
+  public ProjectionPolicy(int maxMemories, Selector selector) {
+    this(maxMemories, selector, java.util.Optional.empty());
+  }
+
+  /** Exact count of the rendered index, including its navigation; no chat-template overhead. */
+  public record TokenBudget(
+      int maxTokens, String tokenizer, java.util.function.ToIntFunction<String> counter) {
+    public TokenBudget {
+      if (maxTokens <= 0) throw new IllegalArgumentException("maxTokens must be positive");
+      if (tokenizer == null || tokenizer.isBlank())
+        throw new IllegalArgumentException("tokenizer identity is required");
+      java.util.Objects.requireNonNull(counter, "counter");
+    }
+
+    boolean fits(String text) {
+      int count = counter.applyAsInt(text);
+      if (count < 0) throw new IllegalStateException("tokenizer returned a negative count");
+      return count <= maxTokens;
+    }
+  }
 
   public ProjectionPolicy {
+    java.util.Objects.requireNonNull(tokenBudget, "tokenBudget");
     if (maxMemories < 0) {
       throw new IllegalArgumentException("maxMemories must not be negative: " + maxMemories);
     }
@@ -53,13 +77,13 @@ public record ProjectionPolicy(int maxMemories, Selector selector) {
     return new ProjectionPolicy(0, Selector.BY_ID);
   }
 
-  /** Cap at N* with the safest known rule (by recency). */
+  /** Cap by recency; retrieval quality depends on the workload and is not assumed here. */
   public static ProjectionPolicy capped(int maxMemories) {
     return new ProjectionPolicy(maxMemories, Selector.MOST_RECENT);
   }
 
   public boolean isCapped() {
-    return maxMemories > 0;
+    return maxMemories > 0 || tokenBudget.isPresent();
   }
 
   /** Which records survive when the index is capped. */

@@ -11,6 +11,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   new member cannot revive old grants. Auxiliary server stores use their recorded erasure
   watermarks when resuming. Authenticated HTTP and packaged-server tests cover team isolation,
   erasure and recreation.
+- Projection indexes accept an optional exact token budget and explicit ModelJars tokenizer
+  (#135). The complete `MEMORY.md`, including navigation, is counted before rendering; excess
+  entries remain on linked overflow pages. The default is off and loads no tokenizer. Config
+  reports the actual policy. Entry-count estimates remain insufficient on their own.
 
 - Qualify source-turn forgetting on artificial pairs of full LongMemEval-S histories, with a
   retained question beside each forget target, and recheck LoCoMo's native mapping (#278).
