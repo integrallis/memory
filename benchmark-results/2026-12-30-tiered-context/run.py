@@ -38,6 +38,10 @@ def main():
                'java': subprocess.run([java, '-version'], text=True, capture_output=True, check=True).stderr,
                'instruments': {path.name: digest(path) for path in HERE.iterdir() if path.is_file()},
                'attempts': []}
+    if platform.system() == 'Darwin':
+        receipt['hardware'] = {key: subprocess.check_output(['sysctl', '-n', key], text=True).strip()
+                               for key in ('machdep.cpu.brand_string', 'hw.memsize', 'hw.physicalcpu', 'hw.logicalcpu')}
+    receipt['jvmFlags'] = ['-Xms512m', '-Xmx4g', '--add-modules=jdk.incubator.vector', '--enable-native-access=ALL-UNNAMED']
     receipt_path = out / 'receipt.json'
     def save(): receipt_path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + '\n')
     save()
