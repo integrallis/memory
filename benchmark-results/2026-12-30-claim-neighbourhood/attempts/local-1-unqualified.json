@@ -1,0 +1,17 @@
+{
+  "original_sha256": {
+    "1-full.json": "854e644a262e7ef436c85a9bc4f980de04f4ea824b2d5572a66b54711c6bffe0",
+    "1-full.log": "b24438418ca430ac148e3e2989f776928f419dfb6494bca58077ce4a4a871325",
+    "2-indexed.json": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "2-indexed.log": "638e7a591cc54cb6004ebb63f3fc0f24266d33d423d40cc8594afce1f66e4ef6",
+    "INTERRUPTION.json": "16cd24ed9483ae9634d968862a747ce73cd49304cade2b3c739f2e49e68b3ea1",
+    "artifacts.json": "eb258901d9bbbf565890fa131f88efca2d409ffd91d5d110b87f78ad503b2d45",
+    "build.log": "d83bd53e3eb8c504b46563f41f93835c0e001d9c6420c99d240a14ccc8726792",
+    "host.json": "fb3fc6c28c164e8cdfe684b865e5dfcc2352a0046241fb2a098557b75ba65f9f",
+    "jar.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "javac.log": "009db4d37f7f8c4e9a542d7b8510d729f2134bd0cc00175a81512538b120bc3d",
+    "oracle.log": "8bfbd1371187ec43a7bdff102a8dd4232efae6782b529dc86a94ee1e7b7c853f"
+  },
+  "reason": "No idle preflight; stopped before adoption analysis. No timing values used or inspected. Originals retained outside git.",
+  "status": "interrupted-unqualified"
+}

@@ -1,0 +1,10 @@
+{
+  "idle_percent": [
+    10.2,
+    23.26,
+    28.5,
+    3.5
+  ],
+  "active_workload_pids": [],
+  "free_bytes": 102669983744
+}

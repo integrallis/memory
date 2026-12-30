@@ -1,0 +1,13 @@
+{
+  "apfloat-1.10.1.jar": "a1480f560f37355f6c0458c523bda46658da4cd3e23cc64e309fedcd7b0782ba",
+  "commons-math3-3.6.1.jar": "1e56d7b058d28b65abd256b8458e3885b674c1d588fa43cd7d1cbb9c7ef2b308",
+  "harness.jar": "57d3001d736f5235477340138f665b94ae9aa37cfdc2a8774be5daa63f79ef5e",
+  "jgrapht-core-1.5.2.jar": "dfa596e9f0d0838f1b5e81dd0cd60e3a76c2c290ac25a0a029ffde58cf5e4c14",
+  "jheaps-0.14.jar": "49a9898da3758659388f1333c53ccadb6fbd142a7d18aa7b1a33577090684279",
+  "jmh-core-1.37.jar": "dc0eaf2bbf0036a70b60798c785d6e03a9daf06b68b8edb0f1ba9eb3421baeb3",
+  "jmh-generator-annprocess-1.37.jar": "6a5604b5b804e0daca1145df1077609321687734a8b49387e49f10557c186c77",
+  "jopt-simple-5.0.4.jar": "df26cc58f235f477db07f753ba5a3ab243ebe5789d9f89ecf68dd62ea9a66c28",
+  "memory-api-0.0.1-SNAPSHOT.jar": "70e94f64de3d046b7a86afffd99a723cadaf3b989f6f64c2cebb81e402c5d61a",
+  "memory-core-0.0.1-SNAPSHOT.jar": "f852eea506acb8215ad3aead358f05c880a1571a708b1c8bc941b9ef91702e25",
+  "memory-store-embedded-0.0.1-SNAPSHOT.jar": "4a23bcaa71bad52af0aa01a57238fcae7bfbad002f5d3adb52b07bebf261db6c"
+}

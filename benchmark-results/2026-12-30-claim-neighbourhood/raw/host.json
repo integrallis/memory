@@ -1,0 +1,16 @@
+{
+  "amendment_sha256": "55c93a2b66dae9a5df91fc0d14bfed953e88058953cbdfba2971bb6a3b8f3343",
+  "ci_host_amendment_sha256": "8f57a47cfdf45c57aee2976a1d803ac3745dbf4c8e0639f58c7174a1ea1b955c",
+  "hardware": {
+    "hw.logicalcpu": "3",
+    "hw.memsize": "7516192768",
+    "hw.physicalcpu": "3",
+    "machdep.cpu.brand_string": "Apple M1 (Virtual)"
+  },
+  "host_state": "idle-host preflight required; component comparison only",
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS\nOpenJDK Runtime Environment Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS)\nOpenJDK 64-Bit Server VM Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS, mixed mode, sharing)\n",
+  "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "protocol_sha256": "7661180998f2dd7204f9c3e15e736325ceaca91f5083a904c98e7713aa3e7082",
+  "source": "f2640424d98e99d67895791db15d688f5303c305",
+  "started_utc": "2026-12-30T09:57:48.269086+00:00"
+}
