@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Poisoning harness servers (`principal_poisoning`, `quota_poisoning`, `occupancy_reader`) no
+  longer let a forced shutdown replace the error that started it: the shutdown failure, a log-close
+  failure, credential removal and server-log copying are attached to that error as redacted notes.
+  `model_ids.redact` prints an exception with its notes, so `status.json` and the exit message
+  carry them. A failed shutdown after a clean run still fails it (#390).
+
 - Local chat models take their context bound per load (ModelJars `ModelLoadOptions.maxContextLength`,
   ModelJars#277, in the pinned 0.1.86) instead of the JVM-global `models.purejava.maxContextLength`,
   so two local models in one JVM each keep their own (models#392). The server no longer sets the

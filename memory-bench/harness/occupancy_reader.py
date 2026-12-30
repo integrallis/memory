@@ -103,30 +103,23 @@ class Reader:
             self.__exit__(*sys.exc_info())
             raise
 
+    def stop(self):
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                self.process.kill(); self.process.wait(timeout=10)
+                raise TimeoutError('reader did not stop cleanly (forced kill)')
+
+    def close_log(self):
+        if self.log:
+            self.log.close()
+
     def __exit__(self, _kind, primary, _traceback):
-        try:
-            try:
-                if self.process is not None and self.process.poll() is None:
-                    self.process.terminate()
-                    try:
-                        self.process.wait(timeout=20)
-                    except subprocess.TimeoutExpired:
-                        self.process.kill(); self.process.wait(timeout=10)
-                        raise TimeoutError('reader did not stop cleanly (forced kill)')
-            except BaseException as error:
-                if primary is None:
-                    raise
-                primary.add_note('reader cleanup failed: ' + redact(error))
-        finally:
-            # Preserve a shutdown error as well as an original execution error if log close fails.
-            pending = primary if primary is not None else sys.exception()
-            try:
-                if self.log:
-                    self.log.close()
-            except BaseException as error:
-                if pending is None:
-                    raise
-                pending.add_note('reader log close failed: ' + redact(error))
+        # A cleanup failure is a note on the execution failure, never its replacement.
+        p.cleanup(primary, [('reader cleanup', self.stop), ('reader log close', self.close_log)])
+        return False
 
     def answer(self, question, hits):
         body = {'model': self.profile['model'], 'messages': [{'role': 'system', 'content': SYSTEM},
@@ -300,9 +293,11 @@ def run(args):
                                         'cleanupNotes': [redact(note, start=args.work) for note in getattr(sys.exception(), '__notes__', [])]})
         raise
     finally:
-        credentials.unlink(missing_ok=True)
-        for log in args.work.glob('*.server.log'):
-            p.dump_gzip(args.out / (log.name + '.json.gz'), config(log.read_text()))
+        def copy_logs():
+            for log in args.work.glob('*.server.log'):
+                p.dump_gzip(args.out / (log.name + '.json.gz'), config(log.read_text()))
+        p.cleanup(sys.exception(), [('credential removal', lambda: credentials.unlink(missing_ok=True)),
+                                    ('server log copy', copy_logs)])
 
 
 def main():

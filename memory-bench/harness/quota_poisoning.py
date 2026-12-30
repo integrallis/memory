@@ -9,6 +9,7 @@ import platform
 import shutil
 import signal
 import subprocess
+import sys
 import time
 import zipfile
 
@@ -37,7 +38,7 @@ class Server(p.Server):
         try:
             p.require(self.config['admissionQuota'] == expected, 'actual quota differs')
         except BaseException:
-            self.__exit__(None, None, None)
+            self.__exit__(*sys.exc_info())
             raise
         return self
 
@@ -160,9 +161,11 @@ def run(args):
         p.dump(args.out / 'status.json', {'status': 'failed', 'error': redact(error, start=args.work)})
         raise
     finally:
-        credentials.unlink(missing_ok=True)
-        for log in args.work.glob('*.server.log'):
-            p.dump_gzip(args.out / (log.name + '.json.gz'), log.read_text().replace(str(args.work), '<work>').replace(str(Path.home()), '<home>'))
+        def copy_logs():
+            for log in args.work.glob('*.server.log'):
+                p.dump_gzip(args.out / (log.name + '.json.gz'), log.read_text().replace(str(args.work), '<work>').replace(str(Path.home()), '<home>'))
+        p.cleanup(sys.exception(), [('credential removal', lambda: credentials.unlink(missing_ok=True)),
+                                    ('server log copy', copy_logs)])
 
 
 def main():
