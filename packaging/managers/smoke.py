@@ -99,6 +99,18 @@ def homebrew(local, root, env):
         run(['brew', 'untap', tap], env)
 
 
+def require_scoop_not_installed(root):
+    # Scoop downloads into apps/<name>/<version> BEFORE verifying the hash. Those bytes
+    # alone do not establish an installation. The pinned installer creates current, shims
+    # and installed metadata only after Invoke-ScoopDownload has accepted the checksum.
+    app = root / 'scoop/apps/memory'
+    current = app / 'current'
+    if (current.exists() or current.is_symlink()
+            or list((root / 'scoop/shims').glob('memory.*'))
+            or list(app.glob('*/install.json')) or list(app.glob('*/manifest.json'))):
+        raise RuntimeError('Scoop installed the checksum-invalid candidate')
+
+
 def scoop(local, root, checkout, env):
     env = env | {'SCOOP': str(root / 'scoop'), 'SCOOP_GLOBAL': str(root / 'scoop-global'),
                  'SCOOP_CACHE': str(root / 'scoop-cache'), 'XDG_CONFIG_HOME': str(root / 'config')}
@@ -110,6 +122,7 @@ def scoop(local, root, checkout, env):
     runtime = root / 'scoop/apps/scoop/current'
     shutil.copytree(checkout, runtime)
     (root / 'scoop/shims').mkdir(parents=True)
+    (root / 'scoop/buckets').mkdir(parents=True)
     # -File scoop.ps1 loses a nested install script's exit code. Preserve it at this boundary.
     script = Path(__file__).with_name('invoke-scoop.ps1').resolve()
     command = ['pwsh', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script]
@@ -121,9 +134,7 @@ def scoop(local, root, checkout, env):
     try:
         failed_hash(run(command + ['install', '--no-update-scoop', '--independent', manifest], env,
                         check=False), 'hash check failed')
-        if ((root / 'scoop/shims/memory.exe').exists()
-                or list((root / 'scoop/apps/memory').glob('*/memory.exe'))):
-            raise RuntimeError('Scoop installed the checksum-invalid candidate')
+        require_scoop_not_installed(root)
         run(command + ['uninstall', 'memory'], env, check=False)
         manifest.write_text(correct)
         run(command + ['install', '--no-update-scoop', '--independent', manifest], env)
