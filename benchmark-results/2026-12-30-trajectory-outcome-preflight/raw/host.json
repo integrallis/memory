@@ -1,0 +1,12 @@
+{
+  "captured_utc": "2026-12-30T08:00:33.483903+00:00",
+  "hardware": {
+    "hw.logicalcpu": "12",
+    "hw.memsize": "34359738368",
+    "hw.physicalcpu": "6",
+    "machdep.cpu.brand_string": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz"
+  },
+  "host_state": "busy local workstation; other qualification jobs active; no timing comparison or latency qualification",
+  "os": "macOS-26.6.2-x86_64-i386-64bit-Mach-O",
+  "purpose": "hardware metadata during vector preparation, before retrieval outcomes"
+}

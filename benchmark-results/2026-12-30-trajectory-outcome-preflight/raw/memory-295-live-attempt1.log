@@ -1,0 +1,103 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:$HOME/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-mcp-server:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-mcp-server:processResources NO-SOURCE
+> Task :memory-mcp-server:classes UP-TO-DATE
+> Task :memory-mcp-server:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:trajectoryOutcomeSweep
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 30, 2026 12:18:07 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at $HOME/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 30, 2026 12:18:09 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 30, 2026 12:18:09 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 30, 2026 12:18:09 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=2 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=2]
+Prepared 16/632 trajectory vectors
+Prepared 32/632 trajectory vectors
+Prepared 48/632 trajectory vectors
+Prepared 64/632 trajectory vectors
+Prepared 80/632 trajectory vectors
+Prepared 96/632 trajectory vectors
+Prepared 112/632 trajectory vectors
+Prepared 128/632 trajectory vectors
+Prepared 144/632 trajectory vectors
+Prepared 160/632 trajectory vectors
+Prepared 176/632 trajectory vectors
+Prepared 192/632 trajectory vectors
+Prepared 208/632 trajectory vectors
+Prepared 224/632 trajectory vectors
+Prepared 240/632 trajectory vectors
+Prepared 256/632 trajectory vectors
+Prepared 272/632 trajectory vectors
+Prepared 288/632 trajectory vectors
+Prepared 304/632 trajectory vectors
+Prepared 320/632 trajectory vectors
+Prepared 336/632 trajectory vectors
+Prepared 352/632 trajectory vectors
+Prepared 368/632 trajectory vectors
+Prepared 384/632 trajectory vectors
+Prepared 400/632 trajectory vectors
+Prepared 416/632 trajectory vectors
+Prepared 432/632 trajectory vectors
+Prepared 448/632 trajectory vectors
+Prepared 464/632 trajectory vectors
+Prepared 480/632 trajectory vectors
+Prepared 496/632 trajectory vectors
+Prepared 512/632 trajectory vectors
+Prepared 528/632 trajectory vectors
+Prepared 544/632 trajectory vectors
+Prepared 560/632 trajectory vectors
+Prepared 576/632 trajectory vectors
+Prepared 592/632 trajectory vectors
+Prepared 608/632 trajectory vectors
+Prepared 624/632 trajectory vectors
+
+BUILD SUCCESSFUL in 1h 31m 52s
+26 actionable tasks: 4 executed, 22 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html

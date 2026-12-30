@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "$WORKSPACE/projects/memory-295-trajectory-outcomes/benchmark-results/2026-12-30-trajectory-outcome-preflight/prepare.py", line 175, in <module>
+    main()
+    ~~~~^^
+  File "$WORKSPACE/projects/memory-295-trajectory-outcomes/benchmark-results/2026-12-30-trajectory-outcome-preflight/prepare.py", line 163, in main
+    elif report[identity]['resolved'] is not label:
+         ~~~~~~^^^^^^^^^^
+KeyError: 'django__django-9296'
