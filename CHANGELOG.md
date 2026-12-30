@@ -9,6 +9,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
   REST and Spring AI use the same assembler; fixed question/prompt text is charged first and
   preserved. `/config` reports the policy and context responses report authorized per-slice counts.
   The default remains single-budget packing; no allocation is a recommended default.
+- Preserve a local occupancy reader execution failure when process cleanup also fails; retain the incomplete native attempt without a quality verdict (#390).
 
 - Restored opaque task statuses from before a selected erasure cannot expose their reason text
   or retain a `PURGED` certificate (#460). Status reads and restore/purge checks refuse the

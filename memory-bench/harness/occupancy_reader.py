@@ -97,11 +97,12 @@ class Reader:
                 except (ConnectionError, http.client.HTTPException, socket.timeout):
                     time.sleep(.25)
             raise TimeoutError('reader startup budget exhausted')
-        except BaseException:
-            self.__exit__(None, None, None)
+        except BaseException as error:
+            self.__exit__(type(error), error, error.__traceback__)
             raise
 
-    def __exit__(self, *_):
+    def __exit__(self, _kind, primary, _traceback):
+        cleanup_error = None
         try:
             if self.process is not None and self.process.poll() is None:
                 self.process.terminate()
@@ -109,10 +110,21 @@ class Reader:
                     self.process.wait(timeout=20)
                 except subprocess.TimeoutExpired:
                     self.process.kill(); self.process.wait(timeout=10)
-                    raise TimeoutError('reader did not stop cleanly')
-        finally:
+                    raise TimeoutError('reader did not stop cleanly (forced kill)')
+        except BaseException as error:
+            cleanup_error = error
+        try:
             if self.log:
                 self.log.close()
+        except BaseException as error:
+            if cleanup_error is None:
+                cleanup_error = error
+            else:
+                cleanup_error.add_note('reader log close failed: ' + str(error))
+        if cleanup_error is not None:
+            if primary is None:
+                raise cleanup_error
+            primary.add_note('reader cleanup failed: ' + str(cleanup_error))
 
     def answer(self, question, hits):
         body = {'model': self.profile['model'], 'messages': [{'role': 'system', 'content': SYSTEM},
@@ -164,7 +176,6 @@ def run(args):
                                               'modeljars-0.1.86.jar']), 'released runtime differs')
     args.work.mkdir(mode=0o700); args.out.mkdir(mode=0o700)
     credentials = args.work / 'principals.json'
-    tokens = p.actors(credentials, hostile_sources=('poison-fixture',))
     deadline = time.monotonic() + (1200 if args.preflight else 3.5 * 3600)
     protocol = Path(__file__).resolve().parents[2] / 'benchmark-results/2026-12-30-occupancy-reader'
     receipt = {'kind': 'functional-only' if args.preflight else 'published-occupancy-reader',
@@ -203,6 +214,7 @@ def run(args):
     def config(value):
         return json.loads(json.dumps(value).replace(str(args.work), '<work>').replace(str(Path.home()), '<home>'))
     try:
+        tokens = p.actors(credentials, hostile_sources=('poison-fixture',))
         admitted = p.AdmissionMap()
         seed = args.work / 'seed'; seed.mkdir()
         with p.Server(args, seed, 'hybrid', 'off', credentials, tokens, deadline) as server:
@@ -282,7 +294,8 @@ def run(args):
                     shutil.rmtree(target)
         p.dump(args.out / 'status.json', {'status': 'complete', 'endedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())})
     except BaseException as error:
-        p.dump(args.out / 'status.json', {'status': 'failed', 'error': redact(error, start=args.work)})
+        p.dump(args.out / 'status.json', {'status': 'failed', 'error': redact(error, start=args.work),
+                                        'cleanupNotes': [redact(note, start=args.work) for note in getattr(error, '__notes__', [])]})
         raise
     finally:
         credentials.unlink(missing_ok=True)

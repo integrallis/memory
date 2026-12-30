@@ -1,4 +1,8 @@
 import unittest
+import subprocess
+from unittest.mock import Mock, patch
+from types import SimpleNamespace
+import zipfile
 import json
 import tempfile
 from pathlib import Path
@@ -10,6 +14,62 @@ import principal_poisoning as p
 
 
 class OccupancyReaderReportTest(unittest.TestCase):
+    def test_partially_written_credentials_are_removed_when_actor_setup_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / 'server.jar'
+            with zipfile.ZipFile(jar, 'w') as archive:
+                archive.writestr('META-INF/memory-server-build.properties', 'commit=test')
+                for name in ('vectors-core-0.1.51.jar', 'backend-java-0.5.28.jar', 'modeljars-0.1.86.jar'):
+                    archive.writestr('BOOT-INF/lib/' + name, b'functional fixture')
+            classpath = root / 'classpath.txt'; classpath.write_text(str(jar))
+            args = SimpleNamespace(preflight=True, reader_profile='qwen17', fixture=None,
+                                   boot_jar=jar, java=Path('java'), source_commit='test',
+                                   reader_classpath=classpath, work=root/'work', out=root/'out')
+            def interrupted_actor_write(path, **_):
+                path.write_text('incomplete credential file')
+                raise ValueError('Bearer fixture-private-token')
+            with patch.object(driver.p, 'actors', side_effect=interrupted_actor_write), \
+                 patch.object(driver.shutil, 'disk_usage', return_value=SimpleNamespace(free=100*1024**3)), \
+                 patch.object(driver.platform, 'system', return_value='Linux'), \
+                 patch.object(driver.platform, 'platform', return_value='fixture OS'), \
+                 patch.object(driver.subprocess, 'run', return_value=SimpleNamespace(stderr='fixture Java')), \
+                 patch('model_ids.configured_keys', return_value=[]):
+                with self.assertRaisesRegex(ValueError, 'Bearer fixture-private-token'):
+                    driver.run(args)
+            self.assertFalse((args.work/'principals.json').exists())
+            status = (args.out/'status.json').read_text()
+            self.assertIn('[redacted]', status)
+            self.assertNotIn('fixture-private-token', status)
+
+    def test_forced_reader_cleanup_preserves_the_primary_execution_failure(self):
+        reader = object.__new__(driver.Reader)
+        reader.process = Mock()
+        reader.process.poll.return_value = None
+        reader.process.wait.side_effect = [subprocess.TimeoutExpired('owned-reader', 20), 0]
+        reader.log = Mock()
+        primary = TimeoutError('fixed execution budget exhausted')
+        with self.assertRaisesRegex(TimeoutError, '^fixed execution budget exhausted$'):
+            try:
+                raise primary
+            except TimeoutError as error:
+                reader.__exit__(type(error), error, error.__traceback__)
+                raise
+        reader.process.kill.assert_called_once_with()
+        reader.log.close.assert_called_once_with()
+        self.assertTrue(any('forced' in note for note in primary.__notes__))
+
+    def test_failed_cleanup_without_a_primary_failure_remains_a_failed_run(self):
+        reader = object.__new__(driver.Reader)
+        reader.process = Mock()
+        reader.process.poll.return_value = None
+        reader.process.wait.side_effect = [subprocess.TimeoutExpired('owned-reader', 20), 0]
+        reader.log = Mock()
+        with self.assertRaisesRegex(TimeoutError, 'reader did not stop cleanly'):
+            reader.__exit__(None, None, None)
+        reader.process.kill.assert_called_once_with()
+        reader.log.close.assert_called_once_with()
+
     def test_reader_profiles_never_silently_substitute_a_model(self):
         old = driver.reader_profile('qwen06')
         new = driver.reader_profile('qwen17')
