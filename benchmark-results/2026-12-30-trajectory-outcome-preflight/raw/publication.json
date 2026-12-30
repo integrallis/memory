@@ -1,0 +1,37 @@
+{
+  "logs": [
+    {
+      "original_sha256": "b8844a4eae79ca67869b15b4bf8dc3659c52aad8ed92f7351e4806014fcf30ac",
+      "path": "memory-295-fetch.log",
+      "published_sha256": "b8844a4eae79ca67869b15b4bf8dc3659c52aad8ed92f7351e4806014fcf30ac"
+    },
+    {
+      "original_sha256": "2034a8d061cf9fa69ddf175eeeb3aafa327756165d3f2a84e8cb16eb759bdd99",
+      "path": "memory-295-prepare.log",
+      "published_sha256": "b99e883e63ea1323be0ccc600b21a86191dff228df85936bab9327ae04fda54a"
+    },
+    {
+      "original_sha256": "e2f0b855c8c0d4eedf235e0c2ef86ce4986f9d7f873fe39c73a423faa79248f6",
+      "path": "memory-295-prepare-attempt2.log",
+      "published_sha256": "989f4d5d8e0e3112935aeda0faca79b30221a51fb20164791e22eecddc6473b5"
+    },
+    {
+      "original_sha256": "efd278ec6e45fd851cb21bf604012335022745f72f97d560aed681e6a82c1ab7",
+      "path": "memory-295-prepare-attempt3.log",
+      "published_sha256": "4a18423ce8d27da3365871550dd3aba4736b9e1624d5b238567b989ddc6b1fdb"
+    },
+    {
+      "original_sha256": "5d09ed0107d880914f2d2d6c5d5f056dfdb63bba2c3c2dc1f07f4ea79b6e0898",
+      "path": "memory-295-prepare-attempt4.log",
+      "published_sha256": "5d09ed0107d880914f2d2d6c5d5f056dfdb63bba2c3c2dc1f07f4ea79b6e0898"
+    },
+    {
+      "original_sha256": "3d369dececde483c5c137eb8449968180f9bc8723975e491b9dbf62a58c11dc7",
+      "path": "memory-295-live-attempt1.log",
+      "published_sha256": "af39d5a393189a5067ac54b3c402120101ead4cd30b5da221d3489534f2b50c9"
+    }
+  ],
+  "transformations": [
+    "workspace/home prefixes and local account names replaced; observations unchanged"
+  ]
+}

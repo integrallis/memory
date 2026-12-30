@@ -1,0 +1,2874 @@
+{
+  "datasets": {
+    "java": {
+      "all_mean_tokens": 2414,
+      "all_precision": 0.011503617903458017,
+      "by_repository": {
+        "apache/lucene": {
+          "difference": 0.0,
+          "queries": 4
+        },
+        "google/gson": {
+          "difference": -0.008083441981747066,
+          "queries": 4
+        },
+        "projectlombok/lombok": {
+          "difference": -0.0012121586365162857,
+          "queries": 12
+        }
+      },
+      "ci95": [
+        -0.008474948088672,
+        0.001778154181877025
+      ],
+      "difference": -0.002343983578259185,
+      "per_query": [
+        {
+          "difference": 0.0,
+          "id": "apache__lucene-13170",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "apache/lucene"
+        },
+        {
+          "difference": 0.0,
+          "id": "apache__lucene-13301",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "apache/lucene"
+        },
+        {
+          "difference": 0.0,
+          "id": "apache__lucene-13494",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "apache/lucene"
+        },
+        {
+          "difference": 0.0,
+          "id": "apache__lucene-13704",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "apache/lucene"
+        },
+        {
+          "difference": 0.0,
+          "id": "google__gson-2134",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "google/gson"
+        },
+        {
+          "difference": -0.01694915254237288,
+          "id": "google__gson-2158",
+          "means": {
+            "A": 0.01694915254237288,
+            "F": 0.0,
+            "L": 0.01694915254237288,
+            "S": 0.0
+          },
+          "repo": "google/gson"
+        },
+        {
+          "difference": 0.0,
+          "id": "google__gson-2311",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "google/gson"
+        },
+        {
+          "difference": -0.015384615384615385,
+          "id": "google__gson-2479",
+          "means": {
+            "A": 0.015384615384615385,
+            "F": 0.0,
+            "L": 0.015384615384615385,
+            "S": 0.0
+          },
+          "repo": "google/gson"
+        },
+        {
+          "difference": 0.01497883425594269,
+          "id": "projectlombok__lombok-3312",
+          "means": {
+            "A": 0.012048192771084338,
+            "F": 0.02702702702702703,
+            "L": 0.012048192771084338,
+            "S": 0.02702702702702703
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.0,
+          "id": "projectlombok__lombok-3326",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.003933910306845003,
+          "id": "projectlombok__lombok-3350",
+          "means": {
+            "A": 0.012195121951219513,
+            "F": 0.016129032258064516,
+            "L": 0.012195121951219513,
+            "S": 0.016129032258064516
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.0,
+          "id": "projectlombok__lombok-3371",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.0005809731299927373,
+          "id": "projectlombok__lombok-3422",
+          "means": {
+            "A": 0.011764705882352941,
+            "F": 0.012345679012345678,
+            "L": 0.011764705882352941,
+            "S": 0.012345679012345678
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.0,
+          "id": "projectlombok__lombok-3479",
+          "means": {
+            "A": 0.025,
+            "F": 0.025,
+            "L": 0.025,
+            "S": 0.025
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": -0.03891932741356508,
+          "id": "projectlombok__lombok-3486",
+          "means": {
+            "A": 0.08955223880597014,
+            "F": 0.05063291139240506,
+            "L": 0.08955223880597014,
+            "S": 0.05063291139240506
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.003502115861666426,
+          "id": "projectlombok__lombok-3571",
+          "means": {
+            "A": 0.02247191011235955,
+            "F": 0.025974025974025976,
+            "L": 0.02247191011235955,
+            "S": 0.025974025974025976
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.00014692918013517464,
+          "id": "projectlombok__lombok-3594",
+          "means": {
+            "A": 0.012048192771084338,
+            "F": 0.012195121951219513,
+            "L": 0.012048192771084338,
+            "S": 0.012195121951219513
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.0,
+          "id": "projectlombok__lombok-3602",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.0,
+          "id": "projectlombok__lombok-3674",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "projectlombok/lombok"
+        },
+        {
+          "difference": 0.0012306610407876225,
+          "id": "projectlombok__lombok-3697",
+          "means": {
+            "A": 0.012658227848101266,
+            "F": 0.013888888888888888,
+            "L": 0.012658227848101266,
+            "S": 0.013888888888888888
+          },
+          "repo": "projectlombok/lombok"
+        }
+      ],
+      "queries": 20,
+      "repositories": 3,
+      "resolved_mean_tokens": 1872.65,
+      "resolved_precision": 0.009159634325198833,
+      "resolved_shortage_observations": 30,
+      "unresolved_occupancy": 0.5
+    },
+    "python": {
+      "all_mean_tokens": 2190.442060085837,
+      "all_precision": 0.008361165996368448,
+      "by_repository": {
+        "astropy/astropy": {
+          "difference": -0.002410746528696937,
+          "queries": 17
+        },
+        "django/django": {
+          "difference": -0.0005095300111047918,
+          "queries": 45
+        },
+        "matplotlib/matplotlib": {
+          "difference": -0.0021611974044195817,
+          "queries": 29
+        },
+        "pydata/xarray": {
+          "difference": -0.0016534379493412929,
+          "queries": 17
+        },
+        "pytest-dev/pytest": {
+          "difference": -0.0012610304045094205,
+          "queries": 14
+        },
+        "scikit-learn/scikit-learn": {
+          "difference": 0.0007233074144325017,
+          "queries": 27
+        },
+        "sphinx-doc/sphinx": {
+          "difference": 0.00021669242885022429,
+          "queries": 39
+        },
+        "sympy/sympy": {
+          "difference": 0.0002705088524380934,
+          "queries": 45
+        }
+      },
+      "ci95": [
+        -0.0017119165739792244,
+        0.0002443577020664811
+      ],
+      "difference": -0.0005673645225026386,
+      "per_query": [
+        {
+          "difference": 0.0,
+          "id": "django__django-11066",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11099",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11119",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11133",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11163",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11179",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11239",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11299",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11433",
+          "means": {
+            "A": 0.014285714285714285,
+            "F": 0.014285714285714285,
+            "L": 0.014285714285714285,
+            "S": 0.014285714285714285
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11451",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11490",
+          "means": {
+            "A": 0.02127659574468085,
+            "F": 0.02127659574468085,
+            "L": 0.02127659574468085,
+            "S": 0.02127659574468085
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0008479366873940068,
+          "id": "django__django-11555",
+          "means": {
+            "A": 0.01639344262295082,
+            "F": 0.017241379310344827,
+            "L": 0.01639344262295082,
+            "S": 0.017241379310344827
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0006396588486140727,
+          "id": "django__django-11603",
+          "means": {
+            "A": 0.014285714285714285,
+            "F": 0.014925373134328358,
+            "L": 0.014285714285714285,
+            "S": 0.014925373134328358
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11820",
+          "means": {
+            "A": 0.016666666666666666,
+            "F": 0.016666666666666666,
+            "L": 0.016666666666666666,
+            "S": 0.016666666666666666
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11880",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0012267429973420573,
+          "id": "django__django-11951",
+          "means": {
+            "A": 0.0136986301369863,
+            "F": 0.014925373134328358,
+            "L": 0.0136986301369863,
+            "S": 0.014925373134328358
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-11964",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-12125",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.0006613756613756613,
+          "id": "django__django-12193",
+          "means": {
+            "A": 0.018518518518518517,
+            "F": 0.017857142857142856,
+            "L": 0.018518518518518517,
+            "S": 0.017857142857142856
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.0002732240437158459,
+          "id": "django__django-12209",
+          "means": {
+            "A": 0.016666666666666666,
+            "F": 0.01639344262295082,
+            "L": 0.016666666666666666,
+            "S": 0.01639344262295082
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-12276",
+          "means": {
+            "A": 0.013157894736842105,
+            "F": 0.013157894736842105,
+            "L": 0.013157894736842105,
+            "S": 0.013157894736842105
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.015625,
+          "id": "django__django-12304",
+          "means": {
+            "A": 0.015625,
+            "F": 0.0,
+            "L": 0.015625,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-12308",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.001494252873563218,
+          "id": "django__django-12419",
+          "means": {
+            "A": 0.011494252873563218,
+            "F": 0.01,
+            "L": 0.011494252873563218,
+            "S": 0.01
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.0008771929824561396,
+          "id": "django__django-12741",
+          "means": {
+            "A": 0.017543859649122806,
+            "F": 0.016666666666666666,
+            "L": 0.017543859649122806,
+            "S": 0.016666666666666666
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.001282051282051281,
+          "id": "django__django-13023",
+          "means": {
+            "A": 0.015384615384615385,
+            "F": 0.016666666666666666,
+            "L": 0.015384615384615385,
+            "S": 0.016666666666666666
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-13089",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-13109",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.00035561877667140973,
+          "id": "django__django-13112",
+          "means": {
+            "A": 0.013513513513513514,
+            "F": 0.013157894736842105,
+            "L": 0.013513513513513514,
+            "S": 0.013157894736842105
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-13297",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-13363",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.0005870841487279847,
+          "id": "django__django-13406",
+          "means": {
+            "A": 0.014285714285714285,
+            "F": 0.0136986301369863,
+            "L": 0.014285714285714285,
+            "S": 0.0136986301369863
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-13410",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.00018018018018018007,
+          "id": "django__django-13417",
+          "means": {
+            "A": 0.013513513513513514,
+            "F": 0.013333333333333334,
+            "L": 0.013513513513513514,
+            "S": 0.013333333333333334
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.011556518598772119,
+          "id": "django__django-13512",
+          "means": {
+            "A": 0.02564102564102564,
+            "F": 0.014084507042253521,
+            "L": 0.02564102564102564,
+            "S": 0.014084507042253521
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-13551",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": -0.00043261951113995195,
+          "id": "django__django-13741",
+          "means": {
+            "A": 0.014925373134328358,
+            "F": 0.014492753623188406,
+            "L": 0.014925373134328358,
+            "S": 0.014492753623188406
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0017188693659281884,
+          "id": "django__django-13794",
+          "means": {
+            "A": 0.012987012987012988,
+            "F": 0.014705882352941176,
+            "L": 0.012987012987012988,
+            "S": 0.014705882352941176
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-13807",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-13821",
+          "means": {
+            "A": 0.015151515151515152,
+            "F": 0.015151515151515152,
+            "L": 0.015151515151515152,
+            "S": 0.015151515151515152
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0025510204081632647,
+          "id": "django__django-13933",
+          "means": {
+            "A": 0.017857142857142856,
+            "F": 0.02040816326530612,
+            "L": 0.017857142857142856,
+            "S": 0.02040816326530612
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-14089",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-14315",
+          "means": {
+            "A": 0.041666666666666664,
+            "F": 0.041666666666666664,
+            "L": 0.041666666666666664,
+            "S": 0.041666666666666664
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "django__django-14373",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0008479366873940068,
+          "id": "django__django-14376",
+          "means": {
+            "A": 0.01639344262295082,
+            "F": 0.017241379310344827,
+            "L": 0.01639344262295082,
+            "S": 0.017241379310344827
+          },
+          "repo": "django/django"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-15017",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-15345",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-15809",
+          "means": {
+            "A": 0.02,
+            "F": 0.02,
+            "L": 0.02,
+            "S": 0.02
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-15875",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-16450",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-16766",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-16886",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-17139",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-17655",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-18189",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-18763",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-19495",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-19637",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-19954",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-20916",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-21847",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-22714",
+          "means": {
+            "A": 0.015625,
+            "F": 0.015625,
+            "L": 0.015625,
+            "S": 0.015625
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-23534",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-24539",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-24562",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0034590107229332395,
+          "id": "sympy__sympy-11618",
+          "means": {
+            "A": 0.01694915254237288,
+            "F": 0.02040816326530612,
+            "L": 0.01694915254237288,
+            "S": 0.02040816326530612
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-12419",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-13031",
+          "means": {
+            "A": 0.019230769230769232,
+            "F": 0.019230769230769232,
+            "L": 0.019230769230769232,
+            "S": 0.019230769230769232
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.017816091954022988,
+          "id": "sympy__sympy-13091",
+          "means": {
+            "A": 0.016666666666666666,
+            "F": 0.034482758620689655,
+            "L": 0.016666666666666666,
+            "S": 0.034482758620689655
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-13551",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-13615",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-13647",
+          "means": {
+            "A": 0.017543859649122806,
+            "F": 0.017543859649122806,
+            "L": 0.017543859649122806,
+            "S": 0.017543859649122806
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-13757",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": -0.014492753623188406,
+          "id": "sympy__sympy-13798",
+          "means": {
+            "A": 0.014492753623188406,
+            "F": 0.0,
+            "L": 0.014492753623188406,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": -0.0011504170261719855,
+          "id": "sympy__sympy-13877",
+          "means": {
+            "A": 0.017543859649122806,
+            "F": 0.01639344262295082,
+            "L": 0.017543859649122806,
+            "S": 0.01639344262295082
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-13974",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.00269481248596452,
+          "id": "sympy__sympy-14531",
+          "means": {
+            "A": 0.0136986301369863,
+            "F": 0.01639344262295082,
+            "L": 0.0136986301369863,
+            "S": 0.01639344262295082
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-14976",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-15349",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-15599",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-15976",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-16792",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-17318",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-18211",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0038461538461538464,
+          "id": "sympy__sympy-18698",
+          "means": {
+            "A": 0.01282051282051282,
+            "F": 0.016666666666666666,
+            "L": 0.01282051282051282,
+            "S": 0.016666666666666666
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-19040",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-19346",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-19783",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-20154",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sympy__sympy-20428",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sympy/sympy"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-8269",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-8459",
+          "means": {
+            "A": 0.017543859649122806,
+            "F": 0.017543859649122806,
+            "L": 0.017543859649122806,
+            "S": 0.017543859649122806
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": -0.003881987577639752,
+          "id": "sphinx-doc__sphinx-8475",
+          "means": {
+            "A": 0.021739130434782608,
+            "F": 0.017857142857142856,
+            "L": 0.021739130434782608,
+            "S": 0.017857142857142856
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": -0.0003246753246753248,
+          "id": "sphinx-doc__sphinx-8595",
+          "means": {
+            "A": 0.01818181818181818,
+            "F": 0.017857142857142856,
+            "L": 0.01818181818181818,
+            "S": 0.017857142857142856
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-8621",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-8721",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-9230",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": -0.003478810879190386,
+          "id": "sphinx-doc__sphinx-9258",
+          "means": {
+            "A": 0.0196078431372549,
+            "F": 0.016129032258064516,
+            "L": 0.0196078431372549,
+            "S": 0.016129032258064516
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": -0.0014260249554367208,
+          "id": "sphinx-doc__sphinx-9281",
+          "means": {
+            "A": 0.0196078431372549,
+            "F": 0.01818181818181818,
+            "L": 0.0196078431372549,
+            "S": 0.01818181818181818
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-9320",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-9367",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": -0.0014260249554367208,
+          "id": "sphinx-doc__sphinx-9591",
+          "means": {
+            "A": 0.0196078431372549,
+            "F": 0.01818181818181818,
+            "L": 0.0196078431372549,
+            "S": 0.01818181818181818
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0014148273910582904,
+          "id": "sphinx-doc__sphinx-9698",
+          "means": {
+            "A": 0.016129032258064516,
+            "F": 0.017543859649122806,
+            "L": 0.016129032258064516,
+            "S": 0.017543859649122806
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-9711",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-10323",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-10435",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-10449",
+          "means": {
+            "A": 0.018518518518518517,
+            "F": 0.018518518518518517,
+            "L": 0.018518518518518517,
+            "S": 0.018518518518518517
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0022816166883963505,
+          "id": "sphinx-doc__sphinx-7748",
+          "means": {
+            "A": 0.01694915254237288,
+            "F": 0.019230769230769232,
+            "L": 0.01694915254237288,
+            "S": 0.019230769230769232
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0014148273910582904,
+          "id": "sphinx-doc__sphinx-7757",
+          "means": {
+            "A": 0.016129032258064516,
+            "F": 0.017543859649122806,
+            "L": 0.016129032258064516,
+            "S": 0.017543859649122806
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-7985",
+          "means": {
+            "A": 0.02564102564102564,
+            "F": 0.02564102564102564,
+            "L": 0.02564102564102564,
+            "S": 0.02564102564102564
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.00496031746031746,
+          "id": "sphinx-doc__sphinx-8035",
+          "means": {
+            "A": 0.015873015873015872,
+            "F": 0.020833333333333332,
+            "L": 0.015873015873015872,
+            "S": 0.020833333333333332
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-8056",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-8120",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0021592442645074206,
+          "id": "sphinx-doc__sphinx-8265",
+          "means": {
+            "A": 0.015384615384615385,
+            "F": 0.017543859649122806,
+            "L": 0.015384615384615385,
+            "S": 0.017543859649122806
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-8551",
+          "means": {
+            "A": 0.018867924528301886,
+            "F": 0.018867924528301886,
+            "L": 0.018867924528301886,
+            "S": 0.018867924528301886
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-8593",
+          "means": {
+            "A": 0.044444444444444446,
+            "F": 0.044444444444444446,
+            "L": 0.044444444444444446,
+            "S": 0.044444444444444446
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-8638",
+          "means": {
+            "A": 0.016129032258064516,
+            "F": 0.016129032258064516,
+            "L": 0.016129032258064516,
+            "S": 0.016129032258064516
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.003050847457627119,
+          "id": "sphinx-doc__sphinx-9602",
+          "means": {
+            "A": 0.01694915254237288,
+            "F": 0.02,
+            "L": 0.01694915254237288,
+            "S": 0.02
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-9658",
+          "means": {
+            "A": 0.018518518518518517,
+            "F": 0.018518518518518517,
+            "L": 0.018518518518518517,
+            "S": 0.018518518518518517
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0008771929824561396,
+          "id": "sphinx-doc__sphinx-9673",
+          "means": {
+            "A": 0.016666666666666666,
+            "F": 0.017543859649122806,
+            "L": 0.016666666666666666,
+            "S": 0.017543859649122806
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-10466",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-10614",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-10673",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-11445",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0028296547821165807,
+          "id": "sphinx-doc__sphinx-8548",
+          "means": {
+            "A": 0.03225806451612903,
+            "F": 0.03508771929824561,
+            "L": 0.03225806451612903,
+            "S": 0.03508771929824561
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-9229",
+          "means": {
+            "A": 0.015873015873015872,
+            "F": 0.015873015873015872,
+            "L": 0.015873015873015872,
+            "S": 0.015873015873015872
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-9461",
+          "means": {
+            "A": 0.047619047619047616,
+            "F": 0.047619047619047616,
+            "L": 0.047619047619047616,
+            "S": 0.047619047619047616
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-11510",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.0,
+          "id": "sphinx-doc__sphinx-7590",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "sphinx-doc/sphinx"
+        },
+        {
+          "difference": 0.01018099547511312,
+          "id": "matplotlib__matplotlib-24149",
+          "means": {
+            "A": 0.019230769230769232,
+            "F": 0.029411764705882353,
+            "L": 0.019230769230769232,
+            "S": 0.029411764705882353
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": -0.018518518518518517,
+          "id": "matplotlib__matplotlib-24177",
+          "means": {
+            "A": 0.018518518518518517,
+            "F": 0.0,
+            "L": 0.018518518518518517,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-24570",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-25122",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.018518518518518517,
+          "id": "matplotlib__matplotlib-25287",
+          "means": {
+            "A": 0.0,
+            "F": 0.018518518518518517,
+            "L": 0.0,
+            "S": 0.018518518518518517
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.01694915254237288,
+          "id": "matplotlib__matplotlib-25311",
+          "means": {
+            "A": 0.0,
+            "F": 0.01694915254237288,
+            "L": 0.0,
+            "S": 0.01694915254237288
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": -0.018867924528301886,
+          "id": "matplotlib__matplotlib-25332",
+          "means": {
+            "A": 0.018867924528301886,
+            "F": 0.0,
+            "L": 0.018867924528301886,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-25479",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-26113",
+          "means": {
+            "A": 0.018518518518518517,
+            "F": 0.018518518518518517,
+            "L": 0.018518518518518517,
+            "S": 0.018518518518518517
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": -0.0018181818181818195,
+          "id": "matplotlib__matplotlib-26208",
+          "means": {
+            "A": 0.02,
+            "F": 0.01818181818181818,
+            "L": 0.02,
+            "S": 0.01818181818181818
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": -0.018518518518518517,
+          "id": "matplotlib__matplotlib-14623",
+          "means": {
+            "A": 0.018518518518518517,
+            "F": 0.0,
+            "L": 0.018518518518518517,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-20488",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0007936507936507943,
+          "id": "matplotlib__matplotlib-20826",
+          "means": {
+            "A": 0.015873015873015872,
+            "F": 0.016666666666666666,
+            "L": 0.015873015873015872,
+            "S": 0.016666666666666666
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-21568",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-22865",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": -0.01639344262295082,
+          "id": "matplotlib__matplotlib-22871",
+          "means": {
+            "A": 0.01639344262295082,
+            "F": 0.0,
+            "L": 0.01639344262295082,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-23299",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-23314",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-23412",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": -0.016129032258064516,
+          "id": "matplotlib__matplotlib-24026",
+          "means": {
+            "A": 0.016129032258064516,
+            "F": 0.0,
+            "L": 0.016129032258064516,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0017883755588673604,
+          "id": "matplotlib__matplotlib-24627",
+          "means": {
+            "A": 0.01639344262295082,
+            "F": 0.01818181818181818,
+            "L": 0.01639344262295082,
+            "S": 0.01818181818181818
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": -0.0033670033670033656,
+          "id": "matplotlib__matplotlib-24637",
+          "means": {
+            "A": 0.018518518518518517,
+            "F": 0.015151515151515152,
+            "L": 0.018518518518518517,
+            "S": 0.015151515151515152
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-24870",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-24970",
+          "means": {
+            "A": 0.01639344262295082,
+            "F": 0.01639344262295082,
+            "L": 0.01639344262295082,
+            "S": 0.01639344262295082
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": -0.017972350230414748,
+          "id": "matplotlib__matplotlib-25775",
+          "means": {
+            "A": 0.03225806451612903,
+            "F": 0.014285714285714285,
+            "L": 0.03225806451612903,
+            "S": 0.014285714285714285
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.00037707390648566985,
+          "id": "matplotlib__matplotlib-25960",
+          "means": {
+            "A": 0.019230769230769232,
+            "F": 0.0196078431372549,
+            "L": 0.019230769230769232,
+            "S": 0.0196078431372549
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-26291",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "matplotlib__matplotlib-26342",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0003024803387779787,
+          "id": "matplotlib__matplotlib-26466",
+          "means": {
+            "A": 0.017241379310344827,
+            "F": 0.017543859649122806,
+            "L": 0.017241379310344827,
+            "S": 0.017543859649122806
+          },
+          "repo": "matplotlib/matplotlib"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-13439",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-13496",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-13779",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-14141",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-14496",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.018518518518518517,
+          "id": "scikit-learn__scikit-learn-14983",
+          "means": {
+            "A": 0.0,
+            "F": 0.018518518518518517,
+            "L": 0.0,
+            "S": 0.018518518518518517
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-25232",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-25973",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-9288",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-10297",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-10844",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-10908",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-11578",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-12682",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-12973",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-13124",
+          "means": {
+            "A": 0.01818181818181818,
+            "F": 0.01818181818181818,
+            "L": 0.01818181818181818,
+            "S": 0.01818181818181818
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-14053",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-14087",
+          "means": {
+            "A": 0.017857142857142856,
+            "F": 0.017857142857142856,
+            "L": 0.017857142857142856,
+            "S": 0.017857142857142856
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-14629",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-14710",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-14894",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-15100",
+          "means": {
+            "A": 0.020833333333333332,
+            "F": 0.020833333333333332,
+            "L": 0.020833333333333332,
+            "S": 0.020833333333333332
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-25747",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-25931",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-26194",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "scikit-learn__scikit-learn-26323",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.00101078167115903,
+          "id": "scikit-learn__scikit-learn-25102",
+          "means": {
+            "A": 0.017857142857142856,
+            "F": 0.018867924528301886,
+            "L": 0.017857142857142856,
+            "S": 0.018867924528301886
+          },
+          "repo": "scikit-learn/scikit-learn"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-7671",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": -0.001851851851851851,
+          "id": "astropy__astropy-8707",
+          "means": {
+            "A": 0.018518518518518517,
+            "F": 0.016666666666666666,
+            "L": 0.018518518518518517,
+            "S": 0.016666666666666666
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-8872",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-12907",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-13033",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-13236",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-13453",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": -0.019230769230769232,
+          "id": "astropy__astropy-13977",
+          "means": {
+            "A": 0.019230769230769232,
+            "F": 0.0,
+            "L": 0.019230769230769232,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-14096",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-14182",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-14365",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": -0.017241379310344827,
+          "id": "astropy__astropy-14508",
+          "means": {
+            "A": 0.017241379310344827,
+            "F": 0.0,
+            "L": 0.017241379310344827,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-14539",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": -0.0026586905948820204,
+          "id": "astropy__astropy-14598",
+          "means": {
+            "A": 0.0196078431372549,
+            "F": 0.01694915254237288,
+            "L": 0.0196078431372549,
+            "S": 0.01694915254237288
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-13398",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-13579",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "astropy__astropy-14369",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "astropy/astropy"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-2905",
+          "means": {
+            "A": 0.013513513513513514,
+            "F": 0.013513513513513514,
+            "L": 0.013513513513513514,
+            "S": 0.013513513513513514
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-3095",
+          "means": {
+            "A": 0.029850746268656716,
+            "F": 0.029850746268656716,
+            "L": 0.029850746268656716,
+            "S": 0.029850746268656716
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-3151",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-3305",
+          "means": {
+            "A": 0.029850746268656716,
+            "F": 0.029850746268656716,
+            "L": 0.029850746268656716,
+            "S": 0.029850746268656716
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-3677",
+          "means": {
+            "A": 0.02,
+            "F": 0.02,
+            "L": 0.02,
+            "S": 0.02
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-4687",
+          "means": {
+            "A": 0.016129032258064516,
+            "F": 0.016129032258064516,
+            "L": 0.016129032258064516,
+            "S": 0.016129032258064516
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": -0.0016875602700096443,
+          "id": "pydata__xarray-4695",
+          "means": {
+            "A": 0.01639344262295082,
+            "F": 0.014705882352941176,
+            "L": 0.01639344262295082,
+            "S": 0.014705882352941176
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-4966",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-6599",
+          "means": {
+            "A": 0.017241379310344827,
+            "F": 0.017241379310344827,
+            "L": 0.017241379310344827,
+            "S": 0.017241379310344827
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-6721",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-6744",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-6938",
+          "means": {
+            "A": 0.03773584905660377,
+            "F": 0.03773584905660377,
+            "L": 0.03773584905660377,
+            "S": 0.03773584905660377
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0006157635467980288,
+          "id": "pydata__xarray-7229",
+          "means": {
+            "A": 0.017241379310344827,
+            "F": 0.017857142857142856,
+            "L": 0.017241379310344827,
+            "S": 0.017857142857142856
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-7233",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0,
+          "id": "pydata__xarray-7393",
+          "means": {
+            "A": 0.02127659574468085,
+            "F": 0.02127659574468085,
+            "L": 0.02127659574468085,
+            "S": 0.02127659574468085
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": -0.0022641509433962287,
+          "id": "pydata__xarray-3993",
+          "means": {
+            "A": 0.04,
+            "F": 0.03773584905660377,
+            "L": 0.04,
+            "S": 0.03773584905660377
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": -0.024772497472194135,
+          "id": "pydata__xarray-6992",
+          "means": {
+            "A": 0.046511627906976744,
+            "F": 0.021739130434782608,
+            "L": 0.046511627906976744,
+            "S": 0.021739130434782608
+          },
+          "repo": "pydata/xarray"
+        },
+        {
+          "difference": 0.0047824007651841235,
+          "id": "pytest-dev__pytest-7521",
+          "means": {
+            "A": 0.0196078431372549,
+            "F": 0.024390243902439025,
+            "L": 0.0196078431372549,
+            "S": 0.024390243902439025
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.0,
+          "id": "pytest-dev__pytest-7982",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.0,
+          "id": "pytest-dev__pytest-10081",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": -0.02040816326530612,
+          "id": "pytest-dev__pytest-5631",
+          "means": {
+            "A": 0.02040816326530612,
+            "F": 0.0,
+            "L": 0.02040816326530612,
+            "S": 0.0
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.000483091787439615,
+          "id": "pytest-dev__pytest-5840",
+          "means": {
+            "A": 0.021739130434782608,
+            "F": 0.022222222222222223,
+            "L": 0.021739130434782608,
+            "S": 0.022222222222222223
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.00044326241134751837,
+          "id": "pytest-dev__pytest-7236",
+          "means": {
+            "A": 0.020833333333333332,
+            "F": 0.02127659574468085,
+            "L": 0.020833333333333332,
+            "S": 0.02127659574468085
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.0,
+          "id": "pytest-dev__pytest-7324",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.0,
+          "id": "pytest-dev__pytest-7490",
+          "means": {
+            "A": 0.015873015873015872,
+            "F": 0.015873015873015872,
+            "L": 0.015873015873015872,
+            "S": 0.015873015873015872
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.0,
+          "id": "pytest-dev__pytest-7571",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": -0.0006734006734006731,
+          "id": "pytest-dev__pytest-8399",
+          "means": {
+            "A": 0.037037037037037035,
+            "F": 0.03636363636363636,
+            "L": 0.037037037037037035,
+            "S": 0.03636363636363636
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.0,
+          "id": "pytest-dev__pytest-10051",
+          "means": {
+            "A": 0.016129032258064516,
+            "F": 0.016129032258064516,
+            "L": 0.016129032258064516,
+            "S": 0.016129032258064516
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": -0.0022816166883963505,
+          "id": "pytest-dev__pytest-5787",
+          "means": {
+            "A": 0.019230769230769232,
+            "F": 0.01694915254237288,
+            "L": 0.019230769230769232,
+            "S": 0.01694915254237288
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.0,
+          "id": "pytest-dev__pytest-6197",
+          "means": {
+            "A": 0.01639344262295082,
+            "F": 0.01639344262295082,
+            "L": 0.01639344262295082,
+            "S": 0.01639344262295082
+          },
+          "repo": "pytest-dev/pytest"
+        },
+        {
+          "difference": 0.0,
+          "id": "pytest-dev__pytest-10356",
+          "means": {
+            "A": 0.0,
+            "F": 0.0,
+            "L": 0.0,
+            "S": 0.0
+          },
+          "repo": "pytest-dev/pytest"
+        }
+      ],
+      "queries": 233,
+      "repositories": 8,
+      "resolved_mean_tokens": 2173.9141630901286,
+      "resolved_precision": 0.007793801473865809,
+      "resolved_shortage_observations": 27,
+      "unresolved_occupancy": 0.21201716738197424
+    }
+  },
+  "decision": "KILL",
+  "default_change": false,
+  "meaning": "File-localisation proxy only; no generated lessons, reader, agent resolve rate, or general failure-memory claim.",
+  "raw_sha256": "e48f02a87536369c6b6ca6bced3599025cc631cac82f88d299993ca17f8d0690",
+  "x2_next": false
+}

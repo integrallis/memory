@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "$WORKSPACE/projects/memory-295-trajectory-outcomes/benchmark-results/2026-12-30-trajectory-outcome-preflight/prepare.py", line 184, in <module>
+    main()
+    ~~~~^^
+  File "$WORKSPACE/projects/memory-295-trajectory-outcomes/benchmark-results/2026-12-30-trajectory-outcome-preflight/prepare.py", line 166, in main
+    for path in diff_paths(trace['info']['submission']):
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$WORKSPACE/projects/memory-295-trajectory-outcomes/benchmark-results/2026-12-30-trajectory-outcome-preflight/prepare.py", line 61, in diff_paths
+    raise ValueError('nonempty submission has no diff paths')
+ValueError: nonempty submission has no diff paths

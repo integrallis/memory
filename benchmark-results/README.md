@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-12-30 | [#295 outcome-filtered task memories](2026-12-30-trajectory-outcome-preflight/README.md) | Resolved-only recall does not pass the frozen file-localisation proxy rule on either published population. Keep the outcome gate off and do not run X2. Full observations and failed preparation attempts retained; no agent resolve-rate claim. |
 | 2026-12-30 | [#278 paired-history collateral retention](2026-12-30-c12-paired-collateral/README.md) | LongMemEval-S full histories paired into shared test partitions: source forgetting has no exclusive leak or collateral loss; both off controls exercise leakage. The strict two-dataset rule fails on LoCoMo's previously documented containment case; the existing owner-approved C12 amendment passes. Artificial pairing and scripted extraction only; no reader-quality or performance claim. |
 | 2026-12-30 | [#79 local cost instrumentation](2026-12-30-cost-instrumentation/README.md) | Nine completed local cells across three datasets, including ingestion/search/token columns and independent completion-log reconciliation. Failed and interrupted attempts retained; no reader-quality or performance comparison. |
 | 2026-12-27 | [#389 labelled near-duplicate admission](2026-12-27-near-duplicate-admission/README.md) | Frozen 128-pair comparison: the 0.85 gate admits all 32 labelled contradictions in each source and rejects six non-contradictory MQuake alias pairs. Exact-hash admits all pairs. No default change; the issue's short example still fails its acceptance. |
