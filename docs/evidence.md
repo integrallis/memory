@@ -150,3 +150,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-30-recipe-rebuild`: full equal-dimension embedding-recipe rebuild, real-model parity and descriptive component cost on one native scope; no retrieval-quality or deployment latency claim
 - `benchmark-results/2026-12-30-tiered-context`: native-session representation and scoped-expansion conformance; actual-token overruns and additional expansion costs retained, no reader-quality or hard-token-budget qualification
 - `benchmark-results/2026-12-30-trajectory-outcome-preflight`: published prior-task file-localisation proxy; outcome filtering fails the frozen two-dataset adoption rule, so the quality-default proposal stops and X2 is not run; not agent resolve rate
+- `benchmark-results/2026-12-30-trunk-write-latency`: incomplete native HTTP contention attempt retained with lossless artifact hashes; capacity pilot protocol only, no qualifying latency comparison
