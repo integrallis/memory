@@ -355,7 +355,9 @@ def redact(value, start=None):
     """``value`` (an exception or any text) as printable text: ``sk-`` keys and masks, local proxy
     routing tokens (``local-cr-...``), ``Bearer`` tokens, every configured key, and any fragment of a configured key's ends replaced by
     ``[redacted]``. Idempotent. Every exception printed, logged or recorded goes through here."""
-    text = value if isinstance(value, str) else str(value)
+    # An exception's notes (a cleanup failure attached to the error that started it, #390) are part
+    # of what it says: dropping them here would hide them from every status file and exit message.
+    text = value if isinstance(value, str) else "\n".join([str(value), *getattr(value, "__notes__", ())])
     for key in configured_keys(start):
         text = _key_pattern(key).sub(REDACTED, text)
     text = _SECRET_KEY.sub(REDACTED, text)

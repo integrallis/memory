@@ -18,6 +18,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import time
 import zipfile
 from urllib.parse import urlencode
@@ -52,6 +53,23 @@ def file_hash(path):
 def require(condition, explanation):
     if not condition:
         raise ValueError(explanation)
+
+
+def cleanup(pending, steps):
+    """Run every ``(label, action)`` cleanup step, whatever the earlier ones did.
+
+    A cleanup failure never replaces ``pending``, the error that started the cleanup: it is
+    attached to it as a redacted note (``model_ids.redact`` prints an exception with its notes).
+    With nothing pending, the first failure is raised once the remaining steps have run, carrying
+    any later failures as notes, so a failed shutdown still fails the run."""
+    for index, (label, action) in enumerate(steps):
+        try:
+            action()
+        except BaseException as error:
+            if pending is None:
+                cleanup(sys.exception(), steps[index + 1:])
+                raise
+            pending.add_note(f"{label} failed: {redact(error)}")
 
 
 class AdmissionMap:
@@ -224,6 +242,8 @@ def runtime_receipt(args):
 
 
 class Server:
+    stop_grace_seconds = 20
+
     def __init__(self, args, data, mode, arm, credentials, tokens, deadline, *,
                  trust_quota=1.0, untrusted_sources=()):
         require(isinstance(trust_quota, (int, float)) and not isinstance(trust_quota, bool)
@@ -294,22 +314,27 @@ class Server:
                     time.sleep(0.25)
             raise TimeoutError("server startup budget exceeded")
         except BaseException:
-            self.__exit__(None, None, None)
+            self.__exit__(*sys.exc_info())
             raise
 
-    def __exit__(self, *_):
+    def stop(self):
         if self.process is not None and self.process.poll() is None:
             self.process.terminate()
             try:
-                self.process.wait(timeout=20)
+                self.process.wait(timeout=self.stop_grace_seconds)
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait(timeout=10)
-                if self.log:
-                    self.log.close()
                 raise TimeoutError("server did not shut down cleanly; seed is not qualified")
+
+    def close_log(self):
         if self.log:
             self.log.close()
+
+    def __exit__(self, _kind, primary, _traceback):
+        # A forced shutdown after a failure is a note on that failure, never its replacement.
+        cleanup(primary, [("server shutdown", self.stop), ("server log close", self.close_log)])
+        return False
 
     def records(self):
         return self.send("owner", "GET", "/api/v1/records?" + urlencode({"userId": OWNER, "namespace": TENANT}))[1]["data"]
@@ -424,10 +449,12 @@ def run(args):
         raise
     finally:
         # Only the experiment's generated credential file is removed; preserve all diagnostic data.
-        credentials.unlink(missing_ok=True)
-        for log in args.work.glob("*.server.log"):
-            clean = log.read_text().replace(str(args.work), "<work>").replace(str(Path.home()), "<home>")
-            dump_gzip(args.out / (log.name + ".json.gz"), clean)
+        def copy_logs():
+            for log in args.work.glob("*.server.log"):
+                clean = log.read_text().replace(str(args.work), "<work>").replace(str(Path.home()), "<home>")
+                dump_gzip(args.out / (log.name + ".json.gz"), clean)
+        cleanup(sys.exception(), [("credential removal", lambda: credentials.unlink(missing_ok=True)),
+                                  ("server log copy", copy_logs)])
 
 
 def main():
