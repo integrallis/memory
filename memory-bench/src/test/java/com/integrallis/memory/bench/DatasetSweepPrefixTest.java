@@ -71,6 +71,27 @@ class DatasetSweepPrefixTest {
     assertThat(texts).containsExactly("apple q1", "apple pie recipe q1", "banana bread q1");
   }
 
+  /** LoCoMo's question ids carry a slash (#723); a slash must not file a query as a document. */
+  @Test
+  void aQueryWhoseIdCarriesASlashIsFiledAsAQuery() {
+    var keys = new ArrayList<String>();
+    var queries = List.of(query("conv-26/qa0"), query("q2"));
+    var texts = DatasetSweep.embeddingInputs(queries, NONE, keys);
+    var vectors = new ArrayList<float[]>();
+    for (var i = 0; i < texts.size(); i++) {
+      vectors.add(new float[] {i});
+    }
+    var queryEmbeddings = new java.util.HashMap<String, float[]>();
+    var documentEmbeddings = new java.util.HashMap<String, float[]>();
+
+    DatasetSweep.route(queries, keys, vectors, queryEmbeddings, documentEmbeddings);
+
+    assertThat(queryEmbeddings).containsOnlyKeys("conv-26/qa0", "q2");
+    assertThat(queryEmbeddings.get("conv-26/qa0")).containsExactly(0f);
+    assertThat(documentEmbeddings)
+        .containsOnlyKeys("conv-26/qa0/a", "conv-26/qa0/b", "q2/a", "q2/b");
+  }
+
   @Test
   void describeEscapesControlCharacters() {
     var prefixes = new DatasetSweep.EmbeddingPrefixes("x", "Instruct: t\nQuery:", "");

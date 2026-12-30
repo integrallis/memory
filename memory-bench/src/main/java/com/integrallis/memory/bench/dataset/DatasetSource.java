@@ -84,6 +84,14 @@ public record DatasetSource(String key, String vendoredPath, String url, String 
               null,
               "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json",
               null),
+          // Derived, not downloaded: memory-bench/harness/derivative_keys.py prepare writes it from
+          // locomo10.json (sha 79fa87e9...) for the C3/C5 record; LoCoMo as raw turns (#723).
+          "locomo-turns",
+          new DatasetSource(
+              "locomo-turns",
+              null,
+              null,
+              "6733e0e36b81b1c67a16a7d746b71e58b929fc2bffdd025d9328795f9803dc7b"),
           // Derived, not downloaded: memory-bench/harness/admission_dataset.py build writes it from
           // pinned published inputs (#35); see memory-bench/harness/ADMISSION-DATASET.md.
           "admission-v1",

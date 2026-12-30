@@ -22,6 +22,7 @@ import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.bench.dataset.DatasetSource;
 import com.integrallis.memory.bench.dataset.EvalSet;
+import com.integrallis.memory.bench.dataset.LocomoTurnsEvalSet;
 import com.integrallis.memory.bench.dataset.LongMemEvalEvalSet;
 import com.integrallis.memory.bench.dataset.MusiqueEvalSet;
 import com.integrallis.memory.bench.dataset.SupportingFactsEvalSet;
@@ -58,6 +59,8 @@ import java.util.Map;
  *       is handed, for {@link RerankWindowProbe}
  *   <li>{@code -Dmemory.bench.prefixes=embeddinggemma2-retrieval} — a named set of query and
  *       document prefixes the embedder is given; {@code none}, the default, embeds the raw text
+ *   <li>{@code -Dmemory.bench.recencyLookahead=9} — the recency lookahead every store in the run
+ *       places with (#723), read by {@code MemoryStore}; unset, its constant
  *   <li>{@code -Dmemory.bench.perQuery=out.tsv} — also write every query's outcome per
  *       configuration, so shards merge exactly rather than from rounded means
  *   <li>{@code -Dmemory.bench.semanticScores=scores.tsv} — also write each query's two highest raw
@@ -211,6 +214,11 @@ public final class DatasetSweep {
       // Stated with the result, escaped, so an arm's prefixes are read from its log rather than
       // inferred from its command line.
       System.out.println("Embedding prefixes: " + prefixes.describe());
+      // #723: the recency lookahead the stores in this run place with, stated with the result.
+      var lookahead = System.getProperty("memory.bench.recencyLookahead");
+      System.out.println(
+          "Recency lookahead: "
+              + (lookahead == null ? MemoryStore.RECENCY_LOOKAHEAD + " (default)" : lookahead));
 
       // Embedding dominates the run and does not depend on any setting, so it happens once and is
       // reused across every configuration. Re-encoding identical text per configuration would turn
@@ -231,10 +239,7 @@ public final class DatasetSweep {
       var vectors = cache.embedAll(texts, embedder);
       var documentEmbeddings = new HashMap<String, float[]>();
       var queryEmbeddings = new HashMap<String, float[]>();
-      for (var i = 0; i < keys.size(); i++) {
-        var key = keys.get(i);
-        (key.indexOf('/') < 0 ? queryEmbeddings : documentEmbeddings).put(key, vectors.get(i));
-      }
+      route(queries, keys, vectors, queryEmbeddings, documentEmbeddings);
       System.out.printf(
           "Embedded %d texts in %ds (%d reused from cache)%n",
           documentEmbeddings.size() + queryEmbeddings.size(),
@@ -450,6 +455,7 @@ public final class DatasetSweep {
               "2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)",
               file,
               limit);
+      case "locomo-turns" -> LocomoTurnsEvalSet.load(file, limit);
       default -> throw new IllegalArgumentException("no loader for dataset '" + key + "' yet");
     };
   }
@@ -494,6 +500,25 @@ public final class DatasetSweep {
               });
     }
     return texts;
+  }
+
+  /**
+   * Files each vector under its key as a query's or a document's, by the queries' own ids rather
+   * than by the shape of a key: LoCoMo's question ids carry a '/' themselves ({@code conv-26/qa0}),
+   * so a slash does not mark a document key (#723).
+   */
+  static void route(
+      List<EvalSet.Query> queries,
+      List<String> keys,
+      List<float[]> vectors,
+      Map<String, float[]> queryEmbeddings,
+      Map<String, float[]> documentEmbeddings) {
+    var queryIds = new java.util.HashSet<String>();
+    queries.forEach(query -> queryIds.add(query.id()));
+    for (var i = 0; i < keys.size(); i++) {
+      var key = keys.get(i);
+      (queryIds.contains(key) ? queryEmbeddings : documentEmbeddings).put(key, vectors.get(i));
+    }
   }
 
   /** Document ids repeat across queries, so the embedding cache is keyed by both. */
