@@ -91,3 +91,5 @@ coverage. Published-data qualification is separate; this mechanism does not esta
 summary is faithful, that pointers help an agent choose expansions, or that reader answers improve.
 
 The [native-session qualification](../benchmark-results/2026-12-30-tiered-context/README.md) reports all six arms on LongMemEval and LoCoMo. Actual-token overruns and additional expansion costs are substantial; the default character estimate is not a hard model-token ceiling.
+
+`/config` explicitly reports `contextTierEstimator` and `contextTierBudgetScope`, so clients can distinguish the initial character-estimated ceiling from additional full-source expansion cost.

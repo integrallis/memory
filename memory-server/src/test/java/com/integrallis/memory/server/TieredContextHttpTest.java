@@ -131,6 +131,9 @@ class TieredContextHttpTest {
                 mvc.perform(get("/api/v1/config")).andReturn().getResponse().getContentAsString())
             .path("data");
     assertThat(config.path("contextTiers").asText()).isEqualTo("v1");
+    assertThat(config.path("contextTierEstimator").asText()).isEqualTo("ceil(UTF-16-code-units/4)");
+    assertThat(config.path("contextTierBudgetScope").asText())
+        .isEqualTo("initial-context-only; expansion-is-additional");
     assertThat(config.path("contextTierSummaries").asText()).isEqualTo("true");
     assertThat(config.path("contextTierPointers").asText()).isEqualTo("true");
     assertThat(config.path("contextWindowMaximum").asText()).isEqualTo("7");
