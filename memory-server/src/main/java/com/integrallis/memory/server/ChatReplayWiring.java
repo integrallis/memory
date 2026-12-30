@@ -65,7 +65,13 @@ public class ChatReplayWiring {
   /**
    * The three properties, validated: replay or record needs the test-only switch and a directory.
    */
-  public static final class Settings implements BeanPostProcessor {
+  public static final class Settings
+      implements BeanPostProcessor, org.springframework.core.Ordered {
+    @Override
+    public int getOrder() {
+      return 0;
+    }
+
     private final boolean testing;
     private final ChatReplay.Mode mode;
     private final String dir;

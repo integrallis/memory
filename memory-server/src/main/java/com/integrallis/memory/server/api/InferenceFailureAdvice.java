@@ -33,6 +33,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class InferenceFailureAdvice {
 
+  @ExceptionHandler(com.integrallis.memory.server.InferenceBudget.Unavailable.class)
+  public ResponseEntity<ApiResponse<Void>> budgetUnavailable(
+      com.integrallis.memory.server.InferenceBudget.Unavailable e) {
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .body(ApiResponse.error(e.getMessage()));
+  }
+
   @ExceptionHandler(InferenceFailedException.class)
   public ResponseEntity<ApiResponse<Void>> modelFailed(InferenceFailedException e) {
     return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
