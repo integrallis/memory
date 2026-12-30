@@ -13,7 +13,8 @@ are retained, including three first-use observations and fifteen warmups.
 [Raw observations](observations.jsonl), [receipt](metadata.json), [independent summary](summary.json)
 and [correctness reports](oracle/) identify source
 `d916566f45eddcba3eae0065885dfd4135e04ec9`, runtime JAR hashes, JDK, hardware and background
-process snapshots. The immutable source is `records/2026-12-30-shell-startup-fixed`.
+process snapshots. [Publication hashes](publication.json) record path-only scrubbing of operator accounts;
+numeric observations and runtime digests are unchanged. The immutable source is `records/2026-12-30-shell-startup-fixed`.
 
 This is headless JLine readiness on the recorded Intel Mac development desktop with a fresh empty
 embedded store. It is not external-process cold start, native-image latency, model loading,
