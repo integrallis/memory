@@ -1,0 +1,294 @@
+{
+  "files": {
+    "host/df.txt": {
+      "bytes": 89,
+      "gzipSha256": "fd4528281331342bce1547060cf36b11af8f434d149e52a60b1aca283b40c267",
+      "sha256": "57e2225408a3f40c5472780500a9152bf24d69237f1426818c2029f057f16aa1"
+    },
+    "host/java-version.txt": {
+      "bytes": 184,
+      "gzipSha256": "115caf6ef8896d667d5ea7ac8d76d424fa00ebd29f4cc418f5f5aad668b64406",
+      "sha256": "02bf8823f208c16f80a0a0cd5510d41df9397c91b24b3d21268ed54add9c2dbe"
+    },
+    "host/jdk-package.txt": {
+      "bytes": 63,
+      "gzipSha256": "4798862b33f639819eea80ac421baa826025afdf430e548ad0832a30e3502dab",
+      "sha256": "6288ab19e782e9c5ee3824e7762292c5c6f2d709c45d758367b3110b2e1ef8da"
+    },
+    "host/lscpu.txt": {
+      "bytes": 3157,
+      "gzipSha256": "af70700592eaeacffc9a17b63f9a01e3c63e1043502f355170d621a84aba8d67",
+      "sha256": "1fc89a54ae57f77ea89a885b826159a503f896c993b0e8ea45c7f79601ec01ee"
+    },
+    "host/meminfo.txt": {
+      "bytes": 1531,
+      "gzipSha256": "92644bf52277eb5260b51810fb8cabdd3b6358bdaadcab898895bd6492f1d114",
+      "sha256": "cdfb5024a71ab7d1858f9867cd5f3a85679ec223d68524f5376167b2db5c9ea1"
+    },
+    "host/nproc.txt": {
+      "bytes": 2,
+      "gzipSha256": "51d1cc965302adac231dc8ffd859f73851cc73067f1f26ee5efca72e57bdd9eb",
+      "sha256": "aa67a169b0bba217aa0aa88a65346920c84c42447c36ba5f7ea65f422c1fe5d8"
+    },
+    "host/os-release.txt": {
+      "bytes": 400,
+      "gzipSha256": "d87c87220e5e9a326a87d8cd34927c774042daa4298372cf4c21b04168731fd1",
+      "sha256": "87458b3b1f1ca0e5c693ade771de7007c3783bdc692fa6b39eb6414bf2af2763"
+    },
+    "host/python-version.txt": {
+      "bytes": 14,
+      "gzipSha256": "c17f79dfb73837ce7e0e24d22c9f179fc0678d997d6d0acaad8595e91807fc75",
+      "sha256": "5b3e43dc38ca01e3f5a7854ba50d4330864b0c1e0f646650b2c78cf072acc366"
+    },
+    "host/source-commit.txt": {
+      "bytes": 41,
+      "gzipSha256": "cd06de31227e97e68f17927a0005f935f1184d6fe6400cc88972e201c30dbf3c",
+      "sha256": "f837140ed57c228b72ccdb6999a2e87f6a3f430cea01af9adbada1b5acd7b9e5"
+    },
+    "host/source-status.txt": {
+      "bytes": 0,
+      "gzipSha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "host/uname.txt": {
+      "bytes": 133,
+      "gzipSha256": "421ee00b0c0cce4c929b419efa6daf8b9cab54e407ef26add5f30475bec67f59",
+      "sha256": "da5134c59466dbf210e24be6cd28af917cbfce69a4bd233c1a7dfe852ec030cc"
+    },
+    "pilot.console": {
+      "bytes": 0,
+      "gzipSha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot/build.log": {
+      "bytes": 3072,
+      "gzipSha256": "4a7933e7dc83af2ba8d06716c12ecb196b30838a03bce2aa87988f19e64d4fcf",
+      "sha256": "9c30bc389ba0247a7b8c4e55b98699c15ff5be52b4aefcf3c75388414c22b02c"
+    },
+    "pilot/capacity.json": {
+      "bytes": 387,
+      "gzipSha256": "d7f7e0d2d7b54f6f0a02cb03ceddc3e182711b4d428e561f89d0e7799241a0d3",
+      "sha256": "4f43d3849b0670475d44e4b3d2ca68377d20d7f7d592c255d60366c9c07dc887"
+    },
+    "pilot/control/admission.jsonl": {
+      "bytes": 43134,
+      "gzipSha256": "8cc50d466e6c2cf99f543c00e5b6f56d810f2c574349429b2e8c76bf4fcd98f6",
+      "sha256": "239091d5e4ce0d24d02174fedbecbd299484ecb8b6e7850027278dfa12b797fa"
+    },
+    "pilot/control/baseline.log": {
+      "bytes": 6937,
+      "gzipSha256": "ab0ff5de91a7aded69f514443335727879ce192fa388a7442804280d6cc3d7af",
+      "sha256": "d56c805953b532bfb3b829e0fd11c8e58c0a626817ce25c7ac844c588a349c61"
+    },
+    "pilot/control/baseline/rebuilds.jsonl": {
+      "bytes": 0,
+      "gzipSha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot/control/baseline/records.json": {
+      "bytes": 74822,
+      "gzipSha256": "4422eb9065a7d8e42153d073d83948f1df8e75f3792ef79b286fc16ee0665ffe",
+      "sha256": "39a6d828d887851ff15ff928d787410f58d28788ebe048b983ad9daccd2300b1"
+    },
+    "pilot/control/baseline/writes.jsonl": {
+      "bytes": 3860,
+      "gzipSha256": "1007e5f0824d7358ee8fa12d8197c5a8ac2fba769c9739053c60d8a2404d3290",
+      "sha256": "0e5b3c030712dc1c432efdc918cdbb8be0f01319327b6f06dbfd2698876647af"
+    },
+    "pilot/control/config.json": {
+      "bytes": 11663,
+      "gzipSha256": "32cf1fae7e956f001292250de43700a181062e6047fd6f24732821e43092ce83",
+      "sha256": "195c76291f9a3ea6a28626295359019f3ff61fdf2ded0f527aa816a99e420072"
+    },
+    "pilot/control/contended.log": {
+      "bytes": 6939,
+      "gzipSha256": "37cc24f7fd3d432996bc1fd1d07d6ff057b39747536741d93fdf84625bde762b",
+      "sha256": "8e4b176dc2652b5b590a1380b9a98be3e90829d1ff6eaee58b1531825ae8f77e"
+    },
+    "pilot/control/contended/rebuilds.jsonl": {
+      "bytes": 14607,
+      "gzipSha256": "1556a5e1615d0d30cd591e5c722ae9cad018bbeb763e333d9518dbd3fca90247",
+      "sha256": "bb1e7cca39b0007ec64d7a63b27d533968563bfc45aae8646949ec718a056166"
+    },
+    "pilot/control/contended/records.json": {
+      "bytes": 422814,
+      "gzipSha256": "390eed1988d79b73e6c1a8280dd079e86fdc389fc02709505bb5899750c6d8b9",
+      "sha256": "973aa5da82d55df4563f0262aac56586b6730d1b72abab0026b4705a81f23aac"
+    },
+    "pilot/control/contended/writes.jsonl": {
+      "bytes": 3860,
+      "gzipSha256": "5f4310488af51058c6ce680e0d232d5ba1643e34022aea706548f9b9c8a57ade",
+      "sha256": "3ee8721cfbf31efd369f07698d3bed06017fc4d703ba2597c04a8d9f07fc0f7a"
+    },
+    "pilot/control/control.json": {
+      "bytes": 3591,
+      "gzipSha256": "0d41e219725faab807fde51fd6dc7ee2578a1e5bdbfb04091fa2c67b96548e5e",
+      "sha256": "60a414482d4175a534ad0c8099d344f71e1e03ed9a63a1a732ff6072f99a19fe"
+    },
+    "pilot/control/initial-rebuild.json": {
+      "bytes": 1723,
+      "gzipSha256": "89d3ea827b37328a13bd764156a09cc76d610445adf219db95c5936823db5e88",
+      "sha256": "b0200cfcd37abc732445777b70d3882126f0871b424ccf3ab16f1c7ada98aa7b"
+    },
+    "pilot/control/mapping.json": {
+      "bytes": 1890,
+      "gzipSha256": "fb394d82a224e050896e803d3c0d0be0aa1e7773432a907cb6cb2667d5eb306f",
+      "sha256": "656c697150d23d47620d5bef4c9bda1f8b64fe75fe46a81bd89e53763715b884"
+    },
+    "pilot/control/seed-records.json": {
+      "bytes": 63718,
+      "gzipSha256": "49a77c88f23a1e0ebb04e186a9ecc477bce1627b737642833074410c2f7448d3",
+      "sha256": "bbebf148e63b40910f79e6a868c7f9e52babcf1e43585accec6563f9eab12570"
+    },
+    "pilot/control/seed.log": {
+      "bytes": 9221,
+      "gzipSha256": "9ad1dc83c9b5888abce196135f2552de1312db39a2670a12737f58112cde5f92",
+      "sha256": "03f4abf9a1a9dbd04d594d64c71233b4cd8185e1e9815d7b73682667958e83ce"
+    },
+    "pilot/fork-1-baseline/config.json": {
+      "bytes": 11710,
+      "gzipSha256": "834c95a68ade0bbce3107f4e00a847d4d538f0446fd5195775a106a020a92d5a",
+      "sha256": "9778e9f68e5ea35cd8f8d87fe70910117e1b20d3afa14323ed941302aad01958"
+    },
+    "pilot/fork-1-baseline/idle-preflight-sample-1.json": {
+      "bytes": 154,
+      "gzipSha256": "41a2398b6bfd924688f667934a331ea52d34ea2f2d24c09b204628b497929180",
+      "sha256": "e7d52bcf47b907c0300e8d092de45155294a8508ed47992bcf534e62dee08fe1"
+    },
+    "pilot/fork-1-baseline/idle-preflight-sample-1.log": {
+      "bytes": 5197,
+      "gzipSha256": "2c85991bd198942e6cbae558ea762861e86f2f656b6adb8c771fbb503666f289",
+      "sha256": "4448ae6fc4d217a8780e60d2f4f9ce2d1d9944e80205f3a689c5ea05895e56ff"
+    },
+    "pilot/fork-1-baseline/pilot-state.json": {
+      "bytes": 87,
+      "gzipSha256": "d51868760c121821c5aa188420c8a8929d0be0bcb549ae5b29f077e116381818",
+      "sha256": "6068f703eb620fbe6b8b3caeb2eed9fe96965073f263012d07ff5e2d007af51c"
+    },
+    "pilot/fork-1-baseline/rebuilds.jsonl": {
+      "bytes": 0,
+      "gzipSha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pilot/fork-1-baseline/records.json": {
+      "bytes": 6772914,
+      "gzipSha256": "3182a8215754d3c287955ebd4d9df31dd150296a186b4de011f23e1a73be4aff",
+      "sha256": "abb3ab8837c102e95c4f41bc9f39fca16067937a8b97100819993d3e17c938ae"
+    },
+    "pilot/fork-1-baseline/server.log": {
+      "bytes": 6907,
+      "gzipSha256": "d7f7ff574f52deab73c86e82556b1eff145ed589fdb7278d53e0a7a661c4cb4e",
+      "sha256": "0f54146c7cb0cd29f77f4105be43232c87b3091bf78efed125ee29471b7e3273"
+    },
+    "pilot/fork-1-baseline/writes.jsonl": {
+      "bytes": 9630,
+      "gzipSha256": "329c8f961d99c0b5a81e1e13904226fc6478a875e333b0e240c08ef80d636311",
+      "sha256": "d259b499c86a20aac24e21b68fcbe57e9d2745b211d8a24067a626f227c75a7e"
+    },
+    "pilot/fork-2-contended/config.json": {
+      "bytes": 11710,
+      "gzipSha256": "35a6b59f1fb8e59ddf7257daf6eb181685da623e093ad2631514b3f725ea4811",
+      "sha256": "f72bdf63e662b11be5a771707d691cd9bc4ac72e0d7bb28555184794b40ea8fe"
+    },
+    "pilot/fork-2-contended/idle-preflight-sample-1.json": {
+      "bytes": 143,
+      "gzipSha256": "6430a4e761c0c2b2d9595f046be4ba822aca1947852c2cbf4f80b354364f5ebf",
+      "sha256": "e7eab2fa1d2a6b7d8b18381bc6c74a511f1800966f662469c305ecad355aa42d"
+    },
+    "pilot/fork-2-contended/idle-preflight-sample-1.log": {
+      "bytes": 5118,
+      "gzipSha256": "df7e7ccd5c95b29099762d0e3c7ebc4710ca7ccf00bd2e99f03af48b84818296",
+      "sha256": "0fca9e612fae42b9986f2a76605276a5cb2a8ddeecd0b9b25f183ea3543b0d4b"
+    },
+    "pilot/fork-2-contended/pilot-state.json": {
+      "bytes": 87,
+      "gzipSha256": "a6c0667d1b2ba5639165991f1f737c356a446d902e998c5bda925ad8e9f0dcae",
+      "sha256": "4b8c45615c6d991301bdaf6e864e4ca8ddf9c87a5c688c0085bad6cbd10cf1e8"
+    },
+    "pilot/fork-2-contended/rebuilds.jsonl": {
+      "bytes": 2323903,
+      "gzipSha256": "972d5b22728962a90d79edc8444602e8d1ef18883c49159a5b2159ca567aab73",
+      "sha256": "1ea8006ee08d6062ad15d1ba3976f82b6875d6e6fbf7765f13beb9bf3fa82748"
+    },
+    "pilot/fork-2-contended/records.json": {
+      "bytes": 88161147,
+      "gzipSha256": "29f48de291c26cd17f38c9ad8abe8afa7676efa539c93875a60c004a574927ff",
+      "sha256": "77a842e497afcc10195dc4cf85f27446c3541c5e25b3e56a7600dab43b74800a"
+    },
+    "pilot/fork-2-contended/server.log": {
+      "bytes": 6908,
+      "gzipSha256": "d0512f68377b062620816646804a4f8bdc40a6d4226b1c400484f3fdfbe40c73",
+      "sha256": "496f667653db0d530fae47b5d7eb9b6f0454e138e9e6f021916fe5ba74d1d0c7"
+    },
+    "pilot/fork-2-contended/writes.jsonl": {
+      "bytes": 9653,
+      "gzipSha256": "8de53f91935de9513e564cd194e1f6d4b555291d0cacd7c8581d573c52cad87f",
+      "sha256": "fc19a159cf3f8c9b6d5c573af8a54ac7747c4de408aacfc03a6972687441629d"
+    },
+    "pilot/manifest.json": {
+      "bytes": 4019,
+      "gzipSha256": "00e01e274faafaf53daf2ab6953a65ec6b30130717d82078e40dca717e81c4e1",
+      "sha256": "8d11f31f4690a64d94c00d999a5de2541a667e5b902986e82241c66dc01ce24d"
+    },
+    "pilot/receipt.json": {
+      "bytes": 20610,
+      "gzipSha256": "4de065d477156c5a271244ffbec04db6ef035400130a559c380ad8e4c33cee46",
+      "sha256": "39f13408bf7ccaf7191d2ac629877d0d8c3800b23921781eafb3da0ec4a7de4e"
+    },
+    "pilot/seed-manifest.json": {
+      "bytes": 1563,
+      "gzipSha256": "76034eaf34134488550aee8b0041652a89f0012a318d7b1e1820c8f0a4c607f4",
+      "sha256": "349e35bb3c2c8966b9f9049e9aa0e2509837446ddad8f867982069274a8a81cd"
+    },
+    "pilot/seed/admission.jsonl": {
+      "bytes": 3521554,
+      "gzipSha256": "1256711784b8b6ac6dbc52c478e0c2564ffc01a8cb052b0750b65d008b45ca07",
+      "sha256": "035730a006a4924acc7499de84fc44f9421d01b30381eb5ae61d964b07af6e7c"
+    },
+    "pilot/seed/config.json": {
+      "bytes": 11646,
+      "gzipSha256": "23a8fd23131d6501b76d95c40ecc582aff886ba44ac9bd451c2937d0ef54084b",
+      "sha256": "bc4f2bdcc45fed91a35dc8964276f89023883b678c8439a66e5bb0a94bc974ba"
+    },
+    "pilot/seed/initial-rebuild.json": {
+      "bytes": 116338,
+      "gzipSha256": "c9c8b106e6c9219ce1581a34a068f4d1f310eda8b084e74a5df8354bf629a59c",
+      "sha256": "b2cb1a2682d530023427f53e3a13d51ba01ed510180528ccc5732c509f937add"
+    },
+    "pilot/seed/mapping.json": {
+      "bytes": 163078,
+      "gzipSha256": "1ec667961edb241325e197307eaf5fc906600155e65fd9651f1cf0fe5d63dd4e",
+      "sha256": "79f40f989dcce1e57ce2a2a74635d39aed86537cb1015c4b2b0deee19cd8f5ec"
+    },
+    "pilot/seed/seed-records.json": {
+      "bytes": 6095412,
+      "gzipSha256": "4e85e3d6bfa1b3944dd8020fcff167e9d822033eaeb68824d9a2a6c605d8183a",
+      "sha256": "366b471583f6eede1f1ab8450b7ac8e88eb2e18269bb0d50aa44490c5ac02fc2"
+    },
+    "pilot/seed/server.log": {
+      "bytes": 6904,
+      "gzipSha256": "cf1872fdf31b78f2ada924c94822ac4c24365ba8b9d84df4f247dde87b8be69e",
+      "sha256": "e31d874ca43164ad1ff83b5aabe83e833ff69966940b37cfa96161a1b94b0c07"
+    },
+    "pilot/workload.json": {
+      "bytes": 1157173,
+      "gzipSha256": "a50ec77582e05bc01ad27b98cfaf903331ee62b6af46ddace7c04e17c69e3631",
+      "sha256": "5d2cde526d5c9b45db52a0b64e3a84da0540d5f9306cf667308d5d1ff3eeea9a"
+    },
+    "qualify.console": {
+      "bytes": 658,
+      "gzipSha256": "e10c94c99cec616afce8346cd6a78c07e69f4ec16ada8eb561afc6b5065b7cf7",
+      "sha256": "bbd0cd906bdbd23737f9cf5483d609e35324467e01f8d25a24fe1ea6005b6b84"
+    }
+  },
+  "host": {
+    "createdUtc": "2026-12-30T22:03:07Z",
+    "deletedUtc": "2026-12-30T22:35:53Z",
+    "location": "fsn1",
+    "provider": "hetzner",
+    "serverId": 183875082,
+    "type": "ccx33"
+  },
+  "result": "pilot-complete-qualification-refused",
+  "source": "26f84fb7e0d3e5b713510c0e76a8adf4ad1ca3cf"
+}

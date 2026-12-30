@@ -316,7 +316,7 @@ def campaign_cells(runs):
 
 # Records with no cell on the page, and why. Text only: no number belongs here.
 UNCOVERED_REASON = {
-    "2026-12-30-trunk-write-latency": "incomplete native HTTP contention attempt retained with lossless artifact hashes; capacity pilot protocol only, no qualifying latency comparison",
+    "2026-12-30-trunk-write-latency": "incomplete native HTTP contention attempt retained with lossless artifact hashes; ccx33 capacity pilot refused the full qualification by the frozen capacity rule, no qualifying latency comparison",
     "2026-12-30-context-slices": "native evidence-delivery and exact combined-text budget conformance for diagnostic slice policies; no recommended allocation, reader-quality or latency claim",
     "2026-12-30-index-selector-parity": "published native evidence-turn availability under exact index budgets; neither static selector passes the frozen parity gate, no reader accuracy or latency claim",
     "2026-12-30-current-version-coverage": "complete native correction delivery and bounded-context warning conformance on two edit datasets; small-budget refusals retained, no reader quality or default qualification",
