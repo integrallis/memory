@@ -10,6 +10,23 @@ import principal_poisoning as p
 
 
 class OccupancyReaderReportTest(unittest.TestCase):
+    def test_reader_profiles_never_silently_substitute_a_model(self):
+        old = driver.reader_profile('qwen06')
+        new = driver.reader_profile('qwen17')
+        self.assertEqual(old['sha256'], 'da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4')
+        self.assertEqual(new['sha256'], '061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a')
+        self.assertEqual(new['sizeBytes'], 1834426016)
+        with self.assertRaises(ValueError): driver.reader_profile('latest')
+        description = {'data': [{'id': new['model'], 'modeljars': {
+            'coordinate': new['model'], 'kind': 'chat', 'modeljars_jar': 'modeljars-0.1.86.jar',
+            'models_runtime_jar': 'models-runtime-0.5.28.jar',
+            'models.purejava.maxContextLength': '8192',
+            'runtime': 'modeljars/pure-java template=chatml-no-think'}}]}
+        driver.verify_reader(description, new)
+        with self.assertRaises(ValueError): driver.verify_reader(description, old)
+        description['data'][0]['modeljars']['runtime'] = 'external-server'
+        with self.assertRaises(ValueError): driver.verify_reader(description, new)
+
     def test_reference_exact_match_never_accepts_a_substring_or_empty_answer(self):
         self.assertTrue(report.exact('The North-West.', 'northwest'))
         self.assertTrue(report.exact(' 23 ', '23'))
