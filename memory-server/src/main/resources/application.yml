@@ -29,6 +29,11 @@ management:
 
 memory:
   server:
+    inference:
+      local-generation:
+        enabled: ${MEMORY_LOCAL_GENERATION_BUDGET:true}
+        workers: ${MEMORY_LOCAL_GENERATION_WORKERS:2}
+        queue-capacity: ${MEMORY_LOCAL_GENERATION_QUEUE_CAPACITY:32}
     # Secure by default (#187). The listen address, 127.0.0.1 unless set. Another address (0.0.0.0
     # for every interface) is an explicit choice, and the token below is still required on it. An
     # empty value (MEMORY_BIND= passed through unset) is the default, never every interface (#251).
