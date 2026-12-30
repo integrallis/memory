@@ -8,6 +8,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   application's summarizer override, and retains model/route metadata on its compaction boundary.
   An explicit model is required pending dialogue-quality qualification (#447); no hosted fallback.
 
+- Preserve input positions in local batch fact extraction, validate model response cardinality before
+  attributing facts, and count failed model attempts consistently (#32, #394).
 - Author-scoped erasure covers engine-extracted staged candidates with exact session sources
   (#460). Restored unproven staging cannot be exposed or certified purged; unrelated candidates
   and original decisions remain. Manual or moved staging still refuses before mutation.
