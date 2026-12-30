@@ -58,7 +58,8 @@ if __name__ == "__main__":
     busy = []
     for line in processes.splitlines()[1:]:
         fields = line.split(None, 2)
-        if len(fields) == 3 and float(fields[1]) >= 20 and int(fields[0]) != os.getpid():
+        if (len(fields) == 3 and float(fields[1]) >= 20 and int(fields[0]) != os.getpid()
+                and Path(fields[2]).name.lower().startswith(("java", "python"))):
             busy.append(line)
     if busy:
         raise SystemExit("Host busy; defer timing:\n" + "\n".join(busy))
@@ -66,6 +67,8 @@ if __name__ == "__main__":
         "startedUtc": now(), "source": run("git", "rev-parse", "HEAD"),
         "resource": "local Intel Mac development host; no provisioned resource or hosted inference",
         "workspace": str(workspace), "freeBytes": free, "preflightProcesses": processes,
+        "environmentPolicy": "shared dev desktop; CPU-active Java/Python workloads deferred; GUI and OS activity retained",
+        "preflightLoad": run("sysctl", "vm.loadavg"), "forkEnvironment": [],
         "os": run("sw_vers"), "kernel": run("uname", "-a"),
         "hardware": run("sysctl", "machdep.cpu.brand_string", "hw.physicalcpu", "hw.logicalcpu",
                         "hw.memsize", "machdep.cpu.features", "machdep.cpu.leaf7_features"),
@@ -87,9 +90,18 @@ if __name__ == "__main__":
         shutil.copy2(path, oracle / path.name)
     with (RECORD / "observations.jsonl").open("w") as output, (RECORD / "stderr.txt").open("w") as err:
         for fork in range(1, 4):
+            environment = {"fork": fork, "startedUtc": now(),
+                           "beforeProcesses": run("ps", "-Ao", "pid,pcpu,comm"),
+                           "beforeLoad": run("sysctl", "vm.loadavg")}
+            metadata["forkEnvironment"].append(environment)
+            (RECORD / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
             subprocess.run([str(java_home / "bin/java"), *JVM_ARGS, "-cp", str(classes) + os.pathsep + str(lib / "*"),
                             "com.integrallis.memory.cli.ShellStartupProbe", str(workspace / f"fork-{fork}"),
                             str(fork), metadata["source"]], stdout=output, stderr=err, check=True)
+            environment.update(finishedUtc=now(),
+                               afterProcesses=run("ps", "-Ao", "pid,pcpu,comm"),
+                               afterLoad=run("sysctl", "vm.loadavg"))
+            (RECORD / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     metadata["finishedUtc"] = now()
     (RECORD / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     subprocess.run(["python3", str(RECORD / "summarize.py")], check=True)

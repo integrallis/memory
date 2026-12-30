@@ -26,7 +26,10 @@ Recorded before timing. This is an absolute readiness qualification, not an opti
   arguments, all runtime jar hashes, CPU/topology/flags, RAM, OS, Java, UTC and source commit.
 - Before timing: stop the build daemon used for qualification; inspect running commands/CPU for
   concurrent experiments, inspect free space (at least 2 GiB for this sub-1-GiB experiment), and
-  record the observations. Do not stop other users' work. If the host is busy, defer timing.
+  record the observations. Do not stop other users' work. Defer while a CPU-active Java or Python
+  workload is running. Ordinary desktop applications and OS services may remain active: record
+  their CPU usage before timing and before/after every fork. This is dev-desktop readiness under
+  the observed background load, not an idle-host latency baseline (see the pre-data amendment).
 - Scope: warmed JVM, empty embedded store, headless terminal, this dev box. First-use observations
   are not external-process cold-start numbers. This says nothing about populated stores, native
   executables, model loading, terminal-device initialization or remote-server latency.
@@ -36,3 +39,16 @@ Recorded before timing. This is an absolute readiness qualification, not an opti
 `ShellStartupProbe.java` is measurement instrumentation only, outside shipped source sets.
 `summarize.py` must reconstruct the decision from raw observations, checking counts, phases,
 functional assertions and source/runtime consistency before evaluating timing.
+
+## Pre-data environment amendment — 2026-12-30
+
+The original runner refused any other process at 20% CPU. Four preflights collected no timing
+observations because ordinary desktop processes were active. Before collecting the first sample,
+replace that scheduling condition with a recorded shared-desktop condition: no CPU-active Java or
+Python experiments/builds, with GUI applications and OS services left running. Record every process
+snapshot and load average. The issue asks for warm-JVM readiness on the development box; it does
+not require an idle machine. This does not establish an idle-host performance baseline or a speedup.
+
+The two-second gate, all 60 measured sessions, all first-use/warmup observations, JVM arguments,
+workload, functional controls and no-retry rule are unchanged. All refused preflights remain retained.
+No timing result was available when this amendment was made.
