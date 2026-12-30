@@ -26,6 +26,7 @@ import com.integrallis.memory.api.security.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -130,5 +131,44 @@ class ContextPackingFacadeTest {
   void aNegativeBudgetIsRefused() {
     assertThatIllegalArgumentException()
         .isThrownBy(() -> Memory.builder().contextPacking(PackingStrategy.GREEDY, -1));
+  }
+
+  @Test
+  void packingKeepsScopedIdentitiesAfterFilteringAnUnreadableCollision() {
+    var team = MemoryScope.of("acme", "team");
+    var other = MemoryScope.of("globex", "team");
+    var reader =
+        new Principal(WHO.id(), WHO.type(), WHO.tenantId(), Set.of("team"), WHO.clearance());
+    for (var strategy : PackingStrategy.values()) {
+      try (var memory =
+          Memory.builder().embedder(EMBEDDER).contextPacking(strategy, 1000).build()) {
+        var personal =
+            MemoryRecord.create(
+                "same", SCOPE, "semantic", "Personal decision.", Map.of("authority", "HUMAN"), T0);
+        var shared =
+            MemoryRecord.create(
+                "same", team, "semantic", "Team decision.", Map.of("authority", "HUMAN"), T0);
+        var hidden =
+            MemoryRecord.create(
+                "same", other, "semantic", "Foreign decision.", Map.of("authority", "HUMAN"), T0);
+        memory.remember(WHO, personal);
+        memory.remember(Principal.user("team", "acme"), shared);
+        memory.remember(Principal.user("team", "globex"), hidden);
+        var storedPersonal = memory.get(WHO, SCOPE, "same").orElseThrow();
+        var storedTeam = memory.get(Principal.user("team", "acme"), team, "same").orElseThrow();
+        var storedHidden =
+            memory.get(Principal.user("team", "globex"), other, "same").orElseThrow();
+
+        var packed = memory.packContext(reader, List.of(storedHidden, storedPersonal, storedTeam));
+
+        assertThat(packed.included())
+            .as("%s", strategy)
+            .containsExactly(storedPersonal, storedTeam);
+        assertThat(packed.dropped()).isEmpty();
+        assertThat(packed.text())
+            .contains("Personal decision.", "Team decision.")
+            .doesNotContain("Foreign decision.");
+      }
+    }
   }
 }

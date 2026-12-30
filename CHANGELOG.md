@@ -13,6 +13,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   cannot resurrect erased content or reuse erased summary IDs. Opaque session summaries and
   unsupported deployment stores still refuse before mutation.
 
+- Context packing identifies memories by segment and record ID (#388). Equal IDs in different
+  authorized segments remain distinct in the rendered context and in included/dropped lists;
+  a custom packer cannot substitute a record from another segment with the same ID.
+
 - Whole-partition erasure retries reuse the original request and epoch (#388). Completed retries
   return the certificate without deleting fresh team records, sessions or membership. Interrupted
   retries retain the original timestamp, issuer and deadline. Membership carries an erasure epoch,
