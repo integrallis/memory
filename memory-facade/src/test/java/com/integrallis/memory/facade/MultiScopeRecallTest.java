@@ -336,6 +336,113 @@ class MultiScopeRecallTest {
   }
 
   @Test
+  void oneGrantCapCoversAllPartitionsAndBothRecallPhases() {
+    for (int hops : new int[] {0, 3}) {
+      try (var memory =
+          Memory.builder()
+              .embedder(EMBEDDER)
+              .clock(Clock.fixed(NOW, ZoneOffset.UTC))
+              .retrieval(
+                  RetrievalSettings.defaults().withGraphHops(hops).withNarratedExpansion(false))
+              .build()) {
+        memory
+            .engine()
+            .remember(claim("first", A.withAgent("planner"), "alpha", "bravo"), new float[] {1, 0});
+        memory
+            .engine()
+            .remember(
+                claim("bridge", B.withAgent("planner"), "bravo", "charlie"), new float[] {0, 1});
+        var bound = new LinkedHashMap<MemoryScope, Principal>();
+        bound.put(A, Principal.agent("reader", "acme", "a"));
+        bound.put(B, Principal.agent("reader", "acme", "b"));
+        for (int cap : new int[] {1, 2}) {
+          memory
+              .secured()
+              .isolation(
+                  new com.integrallis.memory.api.security.IsolationPolicy(
+                      false,
+                      false,
+                      true,
+                      List.of(
+                          new com.integrallis.memory.api.security.AgentGrant(
+                              "reader", "planner", cap))));
+          var result =
+              memory.recall(bound, "alpha connects", hops == 0 ? 2 : 1, MemoryFilter.any(), false);
+          assertThat(result)
+              .as("hops=%s cap=%s", hops, cap)
+              .extracting(MemoryRecord::id)
+              .containsExactlyElementsOf(cap == 1 ? List.of("first") : List.of("first", "bridge"));
+        }
+      }
+    }
+  }
+
+  @Test
+  void exhaustedSharedGrantStillBackfillsTheReadersOwnDeeperRecord() {
+    try (var memory = memory()) {
+      memory
+          .engine()
+          .remember(
+              record("primary", A.withAgent("planner"), "ledger cutover"), new float[] {1, 0});
+      for (int i = 0; i < 50; i++)
+        memory
+            .engine()
+            .remember(
+                record("borrowed-" + i, B.withAgent("planner"), "ledger cutover"),
+                new float[] {1, 0});
+      memory
+          .engine()
+          .remember(
+              record("own", B.withAgent("reader"), "The ledger cutover is approved."),
+              new float[] {0, 1});
+      var bound = new LinkedHashMap<MemoryScope, Principal>();
+      bound.put(A, Principal.agent("reader", "acme", "a"));
+      bound.put(B, Principal.agent("reader", "acme", "b"));
+      memory
+          .secured()
+          .isolation(
+              new com.integrallis.memory.api.security.IsolationPolicy(
+                  false,
+                  false,
+                  true,
+                  List.of(
+                      new com.integrallis.memory.api.security.AgentGrant("reader", "planner", 1))));
+      assertThat(memory.recall(bound, "ledger cutover", 2, MemoryFilter.any(), false))
+          .extracting(MemoryRecord::id)
+          .containsExactly("primary", "own");
+    }
+  }
+
+  @Test
+  void separatelyBoundReadersHaveIndependentGrantBudgets() {
+    try (var memory = memory()) {
+      memory
+          .engine()
+          .remember(record("first", A.withAgent("planner"), "ledger cutover"), new float[] {1, 0});
+      memory
+          .engine()
+          .remember(record("second", B.withAgent("planner"), "ledger cutover"), new float[] {1, 0});
+      var bound = new LinkedHashMap<MemoryScope, Principal>();
+      bound.put(A, Principal.agent("reader", "acme", "a"));
+      bound.put(B, Principal.agent("other-reader", "acme", "b"));
+      memory
+          .secured()
+          .isolation(
+              new com.integrallis.memory.api.security.IsolationPolicy(
+                  false,
+                  false,
+                  true,
+                  List.of(
+                      new com.integrallis.memory.api.security.AgentGrant("reader", "planner", 1),
+                      new com.integrallis.memory.api.security.AgentGrant(
+                          "other-reader", "planner", 1))));
+      assertThat(memory.recall(bound, "ledger cutover", 2, MemoryFilter.any(), false))
+          .extracting(MemoryRecord::id)
+          .containsExactly("first", "second");
+    }
+  }
+
+  @Test
   void validationStillRunsBeforeDecidingWhetherTheTeamMustBackfill() {
     try (var memory = memory()) {
       memory

@@ -213,6 +213,88 @@ class MultiScopeRecallHttpTest {
   }
 
   @Test
+  void credentialedReaderCannotMultiplyAGrantBySelectingMorePartitions() throws Exception {
+    var agent =
+        entry(
+            "cappedRead01",
+            "cap-reader",
+            "agent",
+            Map.of("tenants", List.of("acme"), "partitions", List.of("ch-*")));
+    var file = dir.resolve("capped-principals.json");
+    write(file, fields(List.of(WRITER, agent)));
+    try (var capped =
+        boot(
+            "--memory.server.auth=principals",
+            "--memory.server.token=",
+            "--memory.server.principals.file=" + file,
+            "--memory.server.isolation.agent-private=true",
+            "--memory.server.isolation.grants=cap-reader>planner:1",
+            "--memory.server.retrieval.graph-hops=2",
+            "--memory.server.retrieval.narrate-expansion=false",
+            "--memory.server.data-dir=" + dir.resolve("capped-data"))) {
+      var memory = capped.getBean(Memory.class);
+      var embedder = capped.getBean(Embedder.class);
+      var scopes = List.of("ch-cap-primary", "ch-cap-team");
+      for (int i = 0; i < scopes.size(); i++) {
+        var scope = scopes.get(i);
+        var membership =
+            send(
+                capped,
+                "PUT",
+                "/api/v1/partitions/" + scope + "/members",
+                body(
+                    "namespace",
+                    "acme",
+                    "kind",
+                    "SHARED",
+                    "entries",
+                    Map.of("writer", "MEMBER", "cap-reader", "READER")),
+                WRITER.token());
+        assertThat(membership.statusCode()).as(membership.body()).isEqualTo(200);
+        var subject = i == 0 ? "alpha" : "bravo";
+        var object = i == 0 ? "bravo" : "charlie";
+        var text = subject + " connects " + object;
+        memory
+            .engine()
+            .remember(
+                MemoryRecord.create(
+                    "borrowed-" + i,
+                    MemoryScope.of("acme", scope).withAgent("planner"),
+                    "semantic",
+                    text,
+                    Map.of("subject", subject, "predicate", "connects", "object", object),
+                    Instant.now()),
+                embedder.embed(text));
+      }
+      for (int limit : new int[] {1, 2}) {
+        var response =
+            send(
+                capped,
+                "POST",
+                "/api/v1/memories/search",
+                body(
+                    "scope",
+                    scopes.getFirst(),
+                    "scopes",
+                    scopes,
+                    "namespace",
+                    "acme",
+                    "query",
+                    "alpha",
+                    "limit",
+                    limit,
+                    "touch",
+                    false),
+                agent.token());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(data(response)).as(response.body()).hasSize(1);
+        assertThat(data(response).get(0).path("id").asString()).isEqualTo("borrowed-0");
+        assertThat(response.body()).doesNotContain("charlie", "borrowed-1");
+      }
+    }
+  }
+
+  @Test
   void oneRecallBackfillsOnlyExplicitReadablePartitions() throws Exception {
     var a = "ch-recall-primary";
     var b = "ch-recall-engineering";

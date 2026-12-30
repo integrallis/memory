@@ -753,7 +753,7 @@ public final class SecuredMemoryStore {
    */
   private List<MemoryRecord> isolate(
       Principal principal, MemoryScope scope, List<MemoryRecord> found, Instant now) {
-    return isolate(principal, scope, found, now, java.util.Map.of());
+    return isolate(principal, scope, found, now, java.util.Map.of(), new java.util.HashMap<>());
   }
 
   /**
@@ -767,7 +767,8 @@ public final class SecuredMemoryStore {
       MemoryScope scope,
       List<MemoryRecord> found,
       Instant now,
-      java.util.Map<String, Integer> narratedThroughGrant) {
+      java.util.Map<String, Integer> narratedThroughGrant,
+      java.util.Map<String, Integer> used) {
     var policy = isolation;
     if (!policy.agentPrivate()
         || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT) {
@@ -793,14 +794,19 @@ public final class SecuredMemoryStore {
         continue;
       }
       var grant = policy.grantFor(principal.id(), owner);
-      if (grant.isPresent() && granted.getOrDefault(owner, 0) < grant.get().cap()) {
+      if (grant.isPresent() && used.getOrDefault(owner, 0) < grant.get().cap()) {
         kept.add(record);
         granted.merge(owner, 1, Integer::sum);
+        used.merge(owner, 1, Integer::sum);
       } else {
         withheld.merge(owner, 1, Integer::sum);
       }
     }
-    narratedThroughGrant.forEach((owner, n) -> granted.merge(owner, n, Integer::sum));
+    narratedThroughGrant.forEach(
+        (owner, n) -> {
+          granted.merge(owner, n, Integer::sum);
+          used.merge(owner, n, Integer::sum);
+        });
     granted.forEach(
         (owner, n) ->
             store.journalRead(
@@ -1489,12 +1495,22 @@ public final class SecuredMemoryStore {
       return recall(selected.get(primary), primary, queryText, query, k, filter, now, touch);
     var runs = new java.util.LinkedHashMap<String, RecallRun>();
     var access = new java.util.LinkedHashMap<MemoryScope, MemoryStore.RecallAccess>();
+    // A grant belongs to a reader/owner pair, not a partition. Share the admission and
+    // final-serving budgets across every bound scope, including subsequent graph expansion.
+    var admitted = new java.util.HashMap<String, java.util.Map<String, Integer>>();
+    var served = new java.util.HashMap<String, java.util.Map<String, Integer>>();
     selected.forEach(
         (scope, who) -> {
           if (runs.containsKey(scope.segmentKey()))
             throw new IllegalArgumentException(
                 "each partition must have exactly one caller binding");
-          var run = beginRecall(who, scope, null);
+          var run =
+              beginRecall(
+                  who,
+                  scope,
+                  null,
+                  admitted.computeIfAbsent(who.id(), ignored -> new java.util.HashMap<>()),
+                  served.computeIfAbsent(who.id(), ignored -> new java.util.HashMap<>()));
           runs.put(scope.segmentKey(), run);
           access.put(scope, run.access());
         });
@@ -1654,10 +1670,21 @@ public final class SecuredMemoryStore {
       java.util.LinkedHashMap<String, MemoryRecord> withheld,
       java.util.LinkedHashMap<String, MemoryRecord> withheldByClearance,
       java.util.LinkedHashMap<String, MemoryRecord> walked,
+      java.util.Map<String, Integer> served,
       com.integrallis.memory.core.RecallTrace trace) {}
 
   private RecallRun beginRecall(
       Principal principal, MemoryScope scope, com.integrallis.memory.core.RecallTrace trace) {
+    return beginRecall(
+        principal, scope, trace, new java.util.HashMap<>(), new java.util.HashMap<>());
+  }
+
+  private RecallRun beginRecall(
+      Principal principal,
+      MemoryScope scope,
+      com.integrallis.memory.core.RecallTrace trace,
+      java.util.Map<String, Integer> granted,
+      java.util.Map<String, Integer> served) {
     requireTenant(principal, scope);
     // What the caller may be served, enforced inside recall (PR #451 reviews): a record it may not
     // read takes no part in ranking, the reranker, the gate or the claim walk, and a granted
@@ -1669,7 +1696,6 @@ public final class SecuredMemoryStore {
     // (#462) and drops it.
     var withheld = new java.util.LinkedHashMap<String, MemoryRecord>();
     var withheldByClearance = new java.util.LinkedHashMap<String, MemoryRecord>();
-    var granted = new java.util.HashMap<String, Integer>();
     var walked = new java.util.LinkedHashMap<String, MemoryRecord>();
     var access =
         new MemoryStore.RecallAccess() {
@@ -1685,7 +1711,9 @@ public final class SecuredMemoryStore {
 
           @Override
           public java.util.function.Predicate<MemoryRecord> admitter() {
-            return grantCaps(principal, new java.util.HashMap<>());
+            // Simulate the remaining budget without spending it. Earlier partitions may
+            // already have consumed some of this same reader's grant.
+            return grantCaps(principal, new java.util.HashMap<>(granted));
           }
 
           @Override
@@ -1726,7 +1754,8 @@ public final class SecuredMemoryStore {
             return trace;
           }
         };
-    return new RecallRun(principal, scope, access, withheld, withheldByClearance, walked, trace);
+    return new RecallRun(
+        principal, scope, access, withheld, withheldByClearance, walked, served, trace);
   }
 
   private List<MemoryRecord> finishRecall(
@@ -1765,7 +1794,7 @@ public final class SecuredMemoryStore {
       }
       narrated.merge(owner, 1, Integer::sum);
     }
-    var isolated = isolate(principal, scope, found, journalAt, narrated);
+    var isolated = isolate(principal, scope, found, journalAt, narrated, run.served());
     // A replay still runs the check, so it withholds what recall withholds; it only records no
     // verification (review of #596, round 2).
     var validated = marked(validate(isolated, now, recordVerifications), versions);
