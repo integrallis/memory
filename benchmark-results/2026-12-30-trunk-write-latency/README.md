@@ -57,3 +57,13 @@ python3 -m unittest discover -s memory-bench/harness -p 'test_trunk*.py'
 A successful result would address #656's remaining latency measurement. Until that result exists,
 #656 stays open. These are synthetic functional controls and published-data workload instruments;
 they do not establish production traffic behavior, an SLA or answer quality.
+
+## Attempt 3: short plan (frozen before its data)
+
+After the attempt-2 refusal, the owner chose a shorter trace sized for about 20 hours on one
+ccx33. [PROTOCOL-short.md](PROTOCOL-short.md) keeps the decision rule, the metric, the three
+pairs and every gate. It shortens the trace to 10 warm-ups and 200 measured writes (100 per
+method) and scales the overlap floor to the same 20%. `run.py --plan short` runs it. The plan's
+reduced power is quantified there, from `power_short.py` (output in
+[`power-short.txt`](power-short.txt)): a null from this plan does not rule out effects below
+about 5–10×.

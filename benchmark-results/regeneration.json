@@ -4,7 +4,8 @@
     "2026-12-30-trunk-write-latency": {
       "steps": [
         {"run": ["python3", "verify_archive.py"]},
-        {"run": ["python3", "regenerate_capacity.py"], "stdout": "attempt-2-capacity.txt"}
+        {"run": ["python3", "regenerate_capacity.py"], "stdout": "attempt-2-capacity.txt"},
+        {"run": ["python3", "power_short.py"], "stdout": "power-short.txt"}
       ]
     },
     "2026-12-30-judge-agreement": {
