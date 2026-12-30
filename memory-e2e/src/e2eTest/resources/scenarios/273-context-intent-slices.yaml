@@ -1,0 +1,46 @@
+name: context-intent-slices
+source: "#522: data-defined intent allocations, fixed query cost, observable disabled slices and overflow"
+story: >-
+  A deployment explicitly supplies a functional allocation file. General requests receive facts,
+  temporal requests receive history, and clearing the file restores the single-budget behavior.
+# Synthetic functional fixture; these allocations are not measured product recommendations.
+server:
+  env:
+    MEMORY_CONTEXT_BUDGET_TOKENS: "500"
+    MEMORY_CONTEXT_SLICES: "src/e2eTest/resources/profiles/context-slices.properties"
+  config:
+    facts: "false"
+steps:
+  - config: {}
+    expect:
+      fields:
+        data.contextSlices: functional-v1
+        data.contextSlice.GENERAL.facts: "1000"
+        data.contextSlice.GENERAL.history: "0"
+        data.contextSlicesClassifier: heuristic
+  - remember: {userId: slice-reader, authority: HUMAN, memoryType: semantic, text: "The office is in Phoenix."}
+    expect: {status: 201}
+  - remember: {userId: slice-reader, authority: HUMAN, memoryType: episodic, text: "The office opened last Tuesday."}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/memories/context, body: {userId: slice-reader, query: "Office information", limit: 10}}
+    expect:
+      status: 200
+      fields: {data.allocation.version: functional-v1, data.allocation.intent: GENERAL}
+      contains: ["in Phoenix"]
+      excludes: ["last Tuesday"]
+      count: {data.included: 1, data.dropped: 1}
+  - request: {method: POST, path: /api/v1/memories/context, body: {userId: slice-reader, query: "When did the office open?", limit: 10}}
+    expect:
+      status: 200
+      fields: {data.allocation.intent: TEMPORAL}
+      contains: ["last Tuesday"]
+      excludes: ["in Phoenix"]
+      count: {data.included: 1, data.dropped: 1}
+  - restart: {env: {MEMORY_CONTEXT_SLICES: ""}}
+  - config: {}
+    expect: {fields: {data.contextSlices: "off"}}
+  - request: {method: POST, path: /api/v1/memories/context, body: {userId: slice-reader, query: "Office information", limit: 10}}
+    expect:
+      status: 200
+      contains: ["in Phoenix", "last Tuesday"]
+      count: {data.included: 2, data.dropped: 0}

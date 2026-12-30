@@ -1027,7 +1027,10 @@ public class MemoryApiController {
           "explain describes search results: ask /search or /search/explain for it, not /context");
     }
     var searched = search(request, false);
-    var packed = memory.packContext(searched.who(), searched.page());
+    var packed =
+        memory.contextSlices().isPresent()
+            ? memory.packContext(searched.who(), searched.page(), request.query())
+            : memory.packContext(searched.who(), searched.page());
     return ResponseEntity.ok()
         .header(ERASURE_EPOCH_RESPONSE, searched.primaryEpoch())
         .body(

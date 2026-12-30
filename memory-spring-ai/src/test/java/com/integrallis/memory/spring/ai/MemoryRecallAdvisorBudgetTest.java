@@ -100,6 +100,52 @@ class MemoryRecallAdvisorBudgetTest {
   }
 
   @Test
+  void slicedBudgetChargesExistingPromptAndPreservesEveryOriginalMessage() {
+    buildStore();
+    var policy =
+        com.integrallis.memory.api.packing.BudgetSlices.read(
+            new java.io.StringReader(
+                "version=advisor-v1\nfallback=facts\nshares.GENERAL=facts:1000\noverflow=facts,evidence,history,recent-turns\n"));
+    var advisor =
+        MemoryRecallAdvisor.builder()
+            .store(secured)
+            .actingAs(P, SCOPE)
+            .embedder(text -> EMBED)
+            .limit(5)
+            .clock(Clock.fixed(T0, java.time.ZoneOffset.UTC))
+            .header("")
+            .budgetTokens(150)
+            .estimator(String::length)
+            .slices(policy)
+            .build();
+    var system = new org.springframework.ai.chat.messages.SystemMessage("s".repeat(60));
+    var user = new UserMessage("What do you know about Jordan?");
+    var request =
+        ChatClientRequest.builder().prompt(new Prompt(java.util.List.of(system, user))).build();
+    var result = advisor.before(request, null);
+    var messages = result.prompt().getInstructions();
+    assertThat(messages.getLast()).isSameAs(user);
+    assertThat(messages.getFirst().getText()).startsWith(system.getText());
+    assertThat(
+            messages.stream()
+                .map(org.springframework.ai.chat.messages.Message::getText)
+                .collect(java.util.stream.Collectors.joining("\n\n"))
+                .length())
+        .isLessThanOrEqualTo(150);
+    var oversized =
+        ChatClientRequest.builder()
+            .prompt(
+                new Prompt(
+                    java.util.List.of(
+                        new org.springframework.ai.chat.messages.SystemMessage("s".repeat(200)),
+                        user)))
+            .build();
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> advisor.before(oversized, null))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("fixed");
+  }
+
+  @Test
   void noBudget_returnsAllMemories() {
     buildStore();
     var advisor =

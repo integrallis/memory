@@ -708,3 +708,12 @@ tasks.register<JavaExec>("citationValidationSweep") {
         )
     }
 }
+
+// #522: isolated native-corpus packing comparison, with the published tokenizer marker.
+tasks.register<JavaExec>("contextSliceCoverage") {
+    group = "application"
+    description = "Compares optional intent budget slices on native published corpora."
+    mainClass.set("com.integrallis.memory.bench.ContextSliceCoverage")
+    classpath = sourceSets["main"].runtimeClasspath + localReaderModels
+    maxHeapSize = "4g"
+}
