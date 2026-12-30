@@ -61,7 +61,13 @@ class AgentIsolationToolConformanceTest {
 
   /** The planner's memory and working memory, stored through the tools themselves. */
   static final class Fixture implements AutoCloseable {
-    final Memory memory = Memory.builder().embedder(EMBEDDER).build();
+    final Memory memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .contextPacking(com.integrallis.memory.api.packing.PackingStrategy.GREEDY, 2000)
+            .contextTiers(
+                new com.integrallis.memory.api.packing.ContextTiers(true, true, true, true))
+            .build();
     final MemoryTools tools = new MemoryTools(memory, "acme");
     final String plannerMemoryId;
     final String plannerTaskId;
@@ -146,6 +152,33 @@ class AgentIsolationToolConformanceTest {
               .contains(SECRET);
           assertThat(f.call("memory_source_search", as("coder", "query", "release", "limit", 20)))
               .doesNotContain(SECRET);
+        });
+    cells.put(
+        "memory_context",
+        f -> {
+          assertThat(f.call("memory_context", as("planner", "query", "release", "limit", 20)))
+              .contains(SECRET);
+          assertThat(f.call("memory_context", as("coder", "query", "release", "limit", 20)))
+              .doesNotContain(SECRET);
+        });
+    cells.put(
+        "memory_expand",
+        f -> {
+          var context = f.call("memory_context", as("planner", "query", "release", "limit", 20));
+          var match =
+              java.util.regex.Pattern.compile("Expansion window: ([0-9a-f-]{36})").matcher(context);
+          assertThat(match.find()).isTrue();
+          var window = match.group(1);
+          assertThat(
+                  f.call(
+                      "memory_expand",
+                      as("planner", "windowId", window, "memoryId", f.plannerMemoryId)))
+              .contains(SECRET);
+          assertThat(
+                  f.call(
+                      "memory_expand",
+                      as("coder", "windowId", window, "memoryId", f.plannerMemoryId)))
+              .isEqualTo("No such memory.");
         });
     cells.put(
         "memory_get",

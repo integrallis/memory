@@ -267,7 +267,11 @@ public class MemoryApiController {
     // A request that states its own claim or its own valid time is stored as given (#128):
     // extraction would replace both with a model's reading of the text.
     var facts =
-        !attested && !claimed && validFrom.isEmpty() && extractsClaims(types, request.memoryType())
+        !attested
+                && !claimed
+                && !metadata.containsKey("contextSummary.text")
+                && validFrom.isEmpty()
+                && extractsClaims(types, request.memoryType())
             ? factExtractor.extract(request.text(), known)
             : java.util.List.<com.integrallis.memory.api.inference.FactExtractor.Fact>of();
     if (!facts.isEmpty()) {
@@ -1035,6 +1039,77 @@ public class MemoryApiController {
         .header(ERASURE_EPOCH_RESPONSE, searched.primaryEpoch())
         .body(
             ApiResponse.success(com.integrallis.memory.server.api.dto.ContextResponse.of(packed)));
+  }
+
+  /**
+   * Current-state tiered recall; fields unsupported by this route are refused by body validation.
+   */
+  public record TieredRequest(
+      @jakarta.validation.constraints.NotBlank String userId,
+      String namespace,
+      String agentId,
+      @jakarta.validation.constraints.NotBlank String query,
+      @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(1000)
+          Integer limit,
+      @jakarta.validation.constraints.Size(max = 1000)
+          Set<@jakarta.validation.constraints.NotBlank String> requiredIds,
+      Boolean touch) {}
+
+  public record ExpandRequest(
+      @jakarta.validation.constraints.NotBlank String userId,
+      String namespace,
+      String agentId,
+      @jakarta.validation.constraints.NotBlank String windowId,
+      @jakarta.validation.constraints.NotBlank String memoryId) {}
+
+  @PostMapping("/context/tiered")
+  public ResponseEntity<ApiResponse<Memory.IssuedContext>> tieredContext(
+      @Valid @RequestBody TieredRequest request) {
+    if (!memory.contextTiers().enabled())
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(ApiResponse.error("Tiered context is disabled."));
+    var tenant = namespaceOf(request.namespace());
+    var who = principalFor(request.userId(), tenant, request.agentId());
+    var scope = MemoryScope.of(tenant, request.userId());
+    if (who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT)
+      scope = scope.withAgent(who.id());
+    var epoch = epochOf(scope);
+    var ranked =
+        memory.recall(
+            who,
+            scope,
+            request.query(),
+            request.limit() == null ? 10 : request.limit(),
+            MemoryFilter.any(),
+            request.touch() == null || request.touch());
+    var result =
+        memory.tieredContext(
+            who, scope, ranked, request.requiredIds() == null ? Set.of() : request.requiredIds());
+    return ResponseEntity.ok()
+        .header(ERASURE_EPOCH_RESPONSE, Long.toString(epoch))
+        .body(ApiResponse.success(result));
+  }
+
+  @PostMapping("/context/expand")
+  public ResponseEntity<ApiResponse<MemoryResponse>> expandContext(
+      @Valid @RequestBody ExpandRequest request) {
+    try {
+      var tenant = namespaceOf(request.namespace());
+      var who = principalFor(request.userId(), tenant, request.agentId());
+      var scope = MemoryScope.of(tenant, request.userId());
+      if (who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT)
+        scope = scope.withAgent(who.id());
+      var epoch = epochOf(scope);
+      var found = memory.expandContext(who, scope, request.windowId(), request.memoryId());
+      if (found.isPresent())
+        return ResponseEntity.ok()
+            .header(ERASURE_EPOCH_RESPONSE, Long.toString(epoch))
+            .body(ApiResponse.success(toResponse(found.get())));
+    } catch (com.integrallis.memory.server.access.IdentityRefused
+        | SecuredMemoryStore.AccessDeniedException denied) {
+      // The expansion route does not disclose whether a refused identifier exists.
+    }
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error("No such memory."));
   }
 
   /**
@@ -1890,11 +1965,10 @@ public class MemoryApiController {
    * values.
    */
   /**
-   * A request's agent-type fields (#40): metadata only for the four agent types, only with the keys
-   * the type's view reads ({@link com.integrallis.memory.core.types.AgentTypes#fieldsOf}), so a
-   * body can never set authority, trust, provenance or anything else the server stamps. A 400 names
-   * what is refused. On an update ({@code replacing}) an empty value removes the field; on a create
-   * it is skipped.
+   * A request may supply the four stored-summary fields on any type, with a matching source hash.
+   * Other metadata is restricted to the agent type's declared fields (#40). Neither path sets
+   * authority, trust or server-stamped provenance. An empty value removes a field on update; a
+   * partially cleared summary is refused.
    */
   private static void putTypeFields(
       Map<String, String> metadata, String typeId, MemoryRequest request, boolean replacing) {
@@ -1902,6 +1976,35 @@ public class MemoryApiController {
     if (given == null || given.isEmpty()) {
       return;
     }
+    var remaining = new java.util.LinkedHashMap<>(given);
+    var summaryKeys = com.integrallis.memory.api.packing.StoredContextSummary.KEYS;
+    if (summaryKeys.stream().anyMatch(given::containsKey)) {
+      for (var key : summaryKeys) {
+        if (!remaining.containsKey(key)) continue;
+        var value = remaining.remove(key);
+        if (value == null || value.isBlank()) metadata.remove(key);
+        else metadata.put(key, value);
+      }
+      if (summaryKeys.stream().anyMatch(metadata::containsKey)) {
+        if (!metadata.keySet().containsAll(summaryKeys))
+          throw new IllegalArgumentException(
+              "stored summary requires text, sourceHash, model and promptVersion");
+        var summary =
+            new com.integrallis.memory.api.packing.StoredContextSummary(
+                metadata.get("contextSummary.text"),
+                metadata.get("contextSummary.sourceHash"),
+                metadata.get("contextSummary.model"),
+                metadata.get("contextSummary.promptVersion"));
+        if (!summary
+            .sourceHash()
+            .equals(
+                com.integrallis.memory.api.packing.StoredContextSummary.sourceHash(request.text())))
+          throw new IllegalArgumentException(
+              "stored summary sourceHash does not match the supplied text");
+      }
+    }
+    given = remaining;
+    if (given.isEmpty()) return;
     var fields = com.integrallis.memory.core.types.AgentTypes.fieldsOf(typeId);
     if (fields.isEmpty()) {
       throw new IllegalArgumentException(

@@ -1,0 +1,311 @@
+{
+  "name": "tiered-context-scoped-expand",
+  "source": "#521: REST and real HTTP MCP share caller-bound current-window expansion, tier switches and exact initial-context budget. Synthetic functional fixture, not benchmark evidence.",
+  "story": "A client supplies a source-bound summary. REST packs it, MCP expands the issued source, and a fresh MCP context invalidates the previous REST window. Restarts exercise every tier switch.",
+  "server": {
+    "env": {
+      "MEMORY_CONTEXT_BUDGET_TOKENS": "200",
+      "MEMORY_CONTEXT_TIERS": "true",
+      "MEMORY_CONTEXT_TIER_SUMMARIES": "true",
+      "MEMORY_CONTEXT_TIER_POINTERS": "true",
+      "MEMORY_CONTEXT_TIER_EXPAND": "true",
+      "MEMORY_MCP_ENABLED": "true"
+    },
+    "config": {
+      "facts": "false",
+      "embedder": "gemma"
+    }
+  },
+  "steps": [
+    {
+      "remember": {
+        "userId": "tiered",
+        "authority": "HUMAN",
+        "text": "Museum transport guide\nTake the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. ",
+        "metadata": {
+          "contextSummary.text": "Take the city bus to the museum.",
+          "contextSummary.sourceHash": "3ca15bf1a5c3ca8e3f3b405bbe64321aa92ab33eee3664b4832d1992add4c018",
+          "contextSummary.model": "synthetic-fixture",
+          "contextSummary.promptVersion": "fixture-v1"
+        }
+      },
+      "expect": {
+        "status": 201
+      },
+      "save": {
+        "sourceId": "data.id"
+      }
+    },
+    {
+      "config": {},
+      "expect": {
+        "fields": {
+          "data.contextTiers": "v1",
+          "data.contextTierSummaries": "true",
+          "data.contextTierPointers": "true",
+          "data.contextTierExpand": "true",
+          "data.contextWindowMaximum": "1000",
+          "data.contextWindowLifetime": "PT5M"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/tiered",
+        "body": {
+          "userId": "tiered",
+          "query": "Museum transport guide"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "contains": [
+          "derived summary",
+          "synthetic-fixture",
+          "fixture-v1"
+        ],
+        "excludes": [
+          "Museum transport guide\nTake the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. "
+        ]
+      },
+      "save": {
+        "window": "data.windowId"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/expand",
+        "body": {
+          "userId": "tiered",
+          "memoryId": "${sourceId}",
+          "windowId": "${window}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "fields": {
+          "data.text": "Museum transport guide\nTake the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. "
+        }
+      }
+    },
+    {
+      "mcp": {
+        "via": "http",
+        "user": "tiered",
+        "tool": "memory_expand",
+        "arguments": {
+          "userId": "tiered",
+          "windowId": "${window}",
+          "memoryId": "${sourceId}"
+        }
+      },
+      "expect": {
+        "status": 0,
+        "contains": [
+          "Take the city bus to the museum. Check the timetable before leaving."
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/expand",
+        "body": {
+          "userId": "other",
+          "memoryId": "${sourceId}",
+          "windowId": "${window}"
+        }
+      },
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/expand",
+        "body": {
+          "userId": "tiered",
+          "memoryId": "unissued",
+          "windowId": "${window}"
+        }
+      },
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "mcp": {
+        "via": "http",
+        "user": "tiered",
+        "tool": "memory_context",
+        "arguments": {
+          "userId": "tiered",
+          "query": "Museum transport guide"
+        }
+      },
+      "expect": {
+        "status": 0,
+        "contains": [
+          "derived summary",
+          "Expansion window:"
+        ],
+        "excludes": [
+          "Museum transport guide\nTake the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. Take the city bus to the museum. Check the timetable before leaving. "
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/expand",
+        "body": {
+          "userId": "tiered",
+          "memoryId": "${sourceId}",
+          "windowId": "${window}"
+        }
+      },
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/tiered",
+        "body": {
+          "userId": "tiered",
+          "query": "Museum transport guide",
+          "requiredIds": [
+            "${sourceId}"
+          ]
+        }
+      },
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "restart": {
+        "env": {
+          "MEMORY_CONTEXT_TIER_SUMMARIES": "false"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/tiered",
+        "body": {
+          "userId": "tiered",
+          "query": "Museum transport guide"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "contains": [
+          "[pointer]"
+        ],
+        "excludes": [
+          "derived summary"
+        ]
+      }
+    },
+    {
+      "restart": {
+        "env": {
+          "MEMORY_CONTEXT_TIER_POINTERS": "false"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/tiered",
+        "body": {
+          "userId": "tiered",
+          "query": "Museum transport guide"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "count": {
+          "data.context.entries": 0,
+          "data.context.dropped": 1
+        }
+      }
+    },
+    {
+      "restart": {
+        "env": {
+          "MEMORY_CONTEXT_TIER_SUMMARIES": "true",
+          "MEMORY_CONTEXT_TIER_EXPAND": "false"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/tiered",
+        "body": {
+          "userId": "tiered",
+          "query": "Museum transport guide"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "contains": [
+          "derived summary"
+        ],
+        "excludes": [
+          "Expansion window:"
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/expand",
+        "body": {
+          "userId": "tiered",
+          "memoryId": "${sourceId}",
+          "windowId": "${window}"
+        }
+      },
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "restart": {
+        "env": {
+          "MEMORY_CONTEXT_TIERS": "false"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/memories/context/tiered",
+        "body": {
+          "userId": "tiered",
+          "query": "Museum transport guide"
+        }
+      },
+      "expect": {
+        "status": 404
+      }
+    },
+    {
+      "config": {},
+      "expect": {
+        "fields": {
+          "data.contextTiers": "off",
+          "data.contextTierExpand": "false"
+        }
+      }
+    }
+  ]
+}
