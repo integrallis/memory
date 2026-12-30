@@ -10,6 +10,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / 'memory-bench/harness'))
 import trunk_latency as driver
 import trunk_workload
+import trunk_capacity
 from trunk_latency_report import summarize, material_signal, require
 
 
@@ -33,9 +34,15 @@ def report(out, dataset):
             len(receipt['bootJarSha256']) == 64, 'incomplete source/runtime receipt')
     require(receipt['protocolSha256'] == sha(HERE / 'PROTOCOL.md') and
             receipt['amendmentSha256'] == sha(HERE / 'AMENDMENT-put-contract.md'), 'protocol differs')
+    require(receipt['capacityAmendmentSha256'] == sha(HERE / 'AMENDMENT-vps-capacity.md'), 'capacity amendment differs')
+    if receipt['capacity'] == 'vps-qualify':
+        trunk_capacity.require_capacity(load(out / 'capacity-pilot.json'), source=receipt['sourceCommit'],
+                                        hardware=receipt['hostIdentity'], budget_seconds=receipt['budgetSeconds'])
+    else:
+        require(receipt['capacity'] == 'github', 'pilot is not qualification')
     require(receipt['runtime']['modelSha256'] ==
             '2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6', 'model differs')
-    for name in ['vectors-core-0.1.51.jar', 'backend-java-0.5.28.jar', 'modeljars-0.1.86.jar']:
+    for name in ['vectors-core-0.1.52.jar', 'backend-java-0.5.28.jar', 'modeljars-0.1.86.jar']:
         require(len(receipt['runtime']['librariesSha256'].get(name, '')) == 64, 'runtime hash absent')
     for name, value in receipt['instrumentSha256'].items():
         path = (ROOT / name).resolve()
