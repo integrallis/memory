@@ -93,6 +93,51 @@ class SelectedRecordErasureTest {
   }
 
   @Test
+  void aSourceRemovedDuringTheGraphReadIsStillCoveredByItsDurableCopyIdentity() {
+    var raw = new InMemoryDocumentStore();
+    var interleave = new java.util.concurrent.atomic.AtomicReference<Runnable>();
+    var documents =
+        (com.integrallis.memory.api.store.DocumentStore)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {com.integrallis.memory.api.store.DocumentStore.class},
+                (proxy, method, args) -> {
+                  if (method.getName().equals("keysWithPrefix")) {
+                    var action = interleave.getAndSet(null);
+                    if (action != null) action.run();
+                  }
+                  try {
+                    return method.invoke(raw, args);
+                  } catch (java.lang.reflect.InvocationTargetException failure) {
+                    throw failure.getCause();
+                  }
+                });
+    try (var store = new MemoryStore(documents, new BruteForceVectorIndex(2))) {
+      store.remember(record("root", "dana"), new float[] {1, 0});
+      store.remember(
+          record("bridge", "tom").withMetadata("derivedFrom", "root"), new float[] {0, 1});
+      var bridgeKey =
+          raw.keysWithPrefix("memory:").stream()
+              .filter(k -> k.endsWith("bridge"))
+              .findFirst()
+              .orElseThrow();
+      var backup = raw.get(bridgeKey).orElseThrow();
+      raw.delete(bridgeKey);
+      var erasure = store.eraseRecords(SHARED, "dana", Optional.empty(), "request", AT, "privacy");
+      store.completeErasure(erasure);
+      raw.put(bridgeKey, backup);
+      // Reproduce the reader/purger interleaving exactly, without relying on scheduling sleeps.
+      interleave.set(() -> store.eraseRestored(erasure));
+      var erased =
+          store.selectedCopyIds(
+              SHARED,
+              java.util.List.of(record("leaf", "tom").withMetadata("derivedFrom", "bridge")));
+      assertThat(raw.get(bridgeKey)).isEmpty();
+      assertThat(erased).contains("root", "bridge", "leaf");
+    }
+  }
+
+  @Test
   void selectedIdsCannotBeReusedOrCitedAfterPurgeButOtherSegmentsCanUseThem() {
     var vectors = new BruteForceVectorIndex(2);
     try (var store = new MemoryStore(new InMemoryDocumentStore(), vectors)) {

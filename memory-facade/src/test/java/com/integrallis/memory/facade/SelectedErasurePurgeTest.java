@@ -185,6 +185,59 @@ class SelectedErasurePurgeTest {
     }
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"read", "resume", "purge"})
+  void aRestoredChainCannotExposeAnErasedRecordsIndirectCopy(String mode) {
+    var documents = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(documents).build()) {
+      seed(memory);
+      var scope = SCOPE.withSession("chain");
+      memory.append(OPERATOR, scope, MemoryMessage.user("surviving conversation", AT));
+      var held = memory.sessions().get(scope, AT).orElseThrow();
+      for (var edge : Map.of("middle", "selected", "leaf", "middle").entrySet()) {
+        held =
+            held.stage(
+                MemoryRecord.create(
+                    edge.getKey(),
+                    SCOPE,
+                    MemoryType.SEMANTIC,
+                    "Willowglass private " + edge.getKey(),
+                    Map.of("derivedFrom", edge.getValue()),
+                    AT));
+      }
+      held =
+          held.stage(
+              MemoryRecord.create(
+                  "independent",
+                  SCOPE,
+                  MemoryType.SEMANTIC,
+                  "surviving candidate",
+                  Map.of("derivedFrom", "external-document"),
+                  AT));
+      memory.sessions().save(held);
+      var backup = new java.util.TreeMap<String, String>();
+      documents
+          .keysWithPrefix("wm\u001f")
+          .forEach(key -> backup.put(key, documents.get(key).orElseThrow()));
+      memory.sessions().delete(scope, AT);
+      erase(memory);
+      if (!mode.equals("purge")) memory.purgePending();
+      backup.forEach(documents::put);
+      if (!mode.equals("read")) {
+        if (mode.equals("resume")) memory.erasurePurge().resume();
+        memory.purgePending();
+      }
+      assertThat(memory.sessions().get(scope, AT).orElseThrow().staged())
+          .extracting(MemoryRecord::id)
+          .containsExactly("independent");
+      if (!mode.equals("read")) {
+        assertThat(
+                documents.keysWithPrefix("").stream().map(key -> documents.get(key).orElseThrow()))
+            .noneMatch(value -> value.contains("Willowglass private"));
+      }
+    }
+  }
+
   @Test
   void failedSessionRewriteCannotCertifyAPendingSelection() {
     var documents = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();

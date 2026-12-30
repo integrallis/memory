@@ -1481,7 +1481,7 @@ public final class MemoryStore implements AutoCloseable {
       }
       var hidden =
           entry.selection().isPresent()
-              ? installed.redactRecords(segmentKey, entry.selection().get().recordIds())
+              ? installed.redactRecords(segmentKey, entry.selection().get().allRecordIds())
               : installed.redactBelow(segmentKey, entry.segmentEpoch());
       if (entry.selection().isPresent() && hidden.isEmpty()) {
         throw new IllegalStateException("journal cannot reapply selected-record erasure");
@@ -1648,9 +1648,20 @@ public final class MemoryStore implements AutoCloseable {
                       var ids =
                           new java.util.HashSet<>(
                               previous == null ? java.util.Set.<String>of() : previous);
-                      ids.addAll(selection.recordIds());
+                      ids.addAll(selection.allRecordIds());
                       return java.util.Set.copyOf(ids);
                     }));
+  }
+
+  private volatile Runnable erasureCopyListener = () -> {};
+
+  /**
+   * Notifies the host after discovered copy obligations have been recorded durably.
+   *
+   * @param listener a non-blocking notification, used by the facade to schedule their purge
+   */
+  public void onErasureCopiesDiscovered(Runnable listener) {
+    erasureCopyListener = Objects.requireNonNull(listener, "listener");
   }
 
   /** Monotonic in-process selection revision; does not change the segment's storage epoch. */
@@ -1892,12 +1903,64 @@ public final class MemoryStore implements AutoCloseable {
             && erasureSources(record).stream().noneMatch(erased::contains));
   }
 
+  /** Descendants of the permanent IDs, including copies spread across restored sessions. */
+  java.util.Set<String> selectedCopyIds(MemoryScope scope, List<MemoryRecord> staged) {
+    var roots = erasedRecordIds.getOrDefault(scope.segmentKey(), java.util.Set.of());
+    if (roots.isEmpty()) return java.util.Set.of();
+    var candidates = erasureCandidates(scope, staged);
+    // A concurrent purge persists copy IDs before deleting their provenance. Read the monotonic
+    // tombstones after the graph snapshot, so a disappearing edge remains covered by its ID.
+    return selectedClosure(
+        erasedRecordIds.getOrDefault(scope.segmentKey(), java.util.Set.of()), candidates);
+  }
+
+  private List<MemoryRecord> erasureCandidates(MemoryScope scope, List<MemoryRecord> staged) {
+    var records = new ArrayList<>(staged);
+    for (var key : rawDocuments.keysWithPrefix(keyPrefixOf(scope.segment()))) {
+      rawDocuments.get(key).map(MemoryStore::decodeStored).ifPresent(records::add);
+    }
+    return records;
+  }
+
+  /** Linear graph walk, independent of record order, with cycles visited once. */
+  static java.util.Set<String> selectedClosure(
+      java.util.Set<String> roots, List<MemoryRecord> records) {
+    var dependents = new java.util.HashMap<String, java.util.Set<String>>();
+    for (var record : records) {
+      for (var source : erasureSources(record)) {
+        dependents.computeIfAbsent(source, ignored -> new java.util.HashSet<>()).add(record.id());
+      }
+    }
+    var erased = new java.util.HashSet<>(roots);
+    var pending = new java.util.ArrayDeque<>(roots);
+    while (!pending.isEmpty()) {
+      for (var id : dependents.getOrDefault(pending.removeFirst(), java.util.Set.of())) {
+        if (erased.add(id)) pending.addLast(id);
+      }
+    }
+    return java.util.Set.copyOf(erased);
+  }
+
+  /** Persist discovered copy identities before removing the provenance that identifies them. */
+  void rememberErasedCopies(MemoryScope scope, List<MemoryRecord> staged) {
+    synchronized (writeLock) {
+      if (!erasedRecordIds.containsKey(scope.segmentKey())) return;
+      var candidates = erasureCandidates(scope, staged);
+      for (var entry : erasureLedger.entries()) {
+        if (entry.selection().isEmpty() || !entry.segment().equals(scope.segment())) continue;
+        var selected = entry.selection().orElseThrow();
+        var ids = selected.allRecordIds();
+        if (candidates.stream().allMatch(record -> selectedSourcesLive(record, ids))) continue;
+        var copies = selectedClosure(ids, candidates);
+        var updated = erasureLedger.observeCopies(scope.tenantId(), entry.requestId(), copies);
+        installSelection(updated);
+        erasureCopyListener.run();
+      }
+    }
+  }
+
   /** Holds the selected-ID write barrier through a session mutation, including its side effects. */
   void withSelectedSourcesLive(List<MemoryRecord> records, Runnable write) {
-    if (records.isEmpty()) {
-      write.run();
-      return;
-    }
     synchronized (writeLock) {
       records.forEach(this::requireSelectedSourcesLive);
       write.run();
@@ -2030,6 +2093,8 @@ public final class MemoryStore implements AutoCloseable {
     var prefix = keyPrefixOf(segment);
     var removed = new java.util.HashSet<String>();
     var reviews = 0;
+    var selectedIds =
+        selection.map(ErasureCertificate.Selection::allRecordIds).orElse(java.util.Set.of());
     synchronized (writeLock) {
       if (selection.isEmpty()) {
         raiseEpoch(segmentKey, epoch);
@@ -2038,7 +2103,7 @@ public final class MemoryStore implements AutoCloseable {
         var stored = rawDocuments.get(key).orElse(null);
         if (stored != null
             && (selection.isPresent()
-                ? selection.get().recordIds().contains(key.substring(prefix.length()))
+                ? selectedIds.contains(key.substring(prefix.length()))
                 : stampOf(stored) < epoch)) {
           var id = key.substring(prefix.length());
           if (rawDocuments.delete(key)) {
@@ -2051,7 +2116,7 @@ public final class MemoryStore implements AutoCloseable {
       // A crash can remove the document before either index. The frozen IDs must also clean
       // orphaned index payloads; scanning only surviving documents would certify those bytes.
       if (selection.isPresent()) {
-        for (var id : selection.get().recordIds()) {
+        for (var id : selectedIds) {
           var indexed = index.delete(segment, id);
           var lexical = textIndex.map(text -> text.delete(segment, id)).orElse(false);
           if (indexed || lexical) {
@@ -2063,8 +2128,7 @@ public final class MemoryStore implements AutoCloseable {
         var stored = rawDocuments.get(key).orElse(null);
         if (stored != null
             && (selection.isPresent()
-                ? reviewNames(
-                    ReviewItemCodec.decode(unstamped(stored)), selection.get().recordIds())
+                ? reviewNames(ReviewItemCodec.decode(unstamped(stored)), selectedIds)
                 : stampOf(stored) < epoch)
             && rawDocuments.delete(key)) {
           reviews++;
@@ -2141,7 +2205,7 @@ public final class MemoryStore implements AutoCloseable {
     }
     return erasure.selection().isPresent()
         ? current.redactRecords(
-            erasure.segment().segmentKey(), erasure.selection().get().recordIds())
+            erasure.segment().segmentKey(), erasure.selection().get().allRecordIds())
         : current.redactBelow(erasure.segment().segmentKey(), erasure.segmentEpoch());
   }
 
@@ -11066,6 +11130,8 @@ public final class MemoryStore implements AutoCloseable {
     if (entry.selection().isEmpty()) {
       return eraseRestored(entry.segment(), entry.segmentEpoch());
     }
+    rememberErasedCopies(entry.segment(), List.of());
+    entry = erasureLedger.find(entry.segment().tenantId(), entry.requestId()).orElse(entry);
     installSelection(entry);
     return deleteCounting(entry.segment(), 0, true, entry.selection());
   }
@@ -11078,6 +11144,13 @@ public final class MemoryStore implements AutoCloseable {
    */
   public ErasureCertificate completeErasure(ErasureCertificate certificate) {
     Objects.requireNonNull(certificate, "certificate");
+    var latest = erasureLedger.find(certificate.segment().tenantId(), certificate.requestId());
+    if (certificate.selection().isPresent() && latest.isPresent()) {
+      certificate =
+          certificate.withCopies(
+              latest.get().selection().orElseThrow().copyIds(),
+              latest.get().selection().orElseThrow().copyRevision());
+    }
     var pending =
         rolledForward(
             certificate,

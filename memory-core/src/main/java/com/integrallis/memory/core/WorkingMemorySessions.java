@@ -1859,7 +1859,7 @@ public final class WorkingMemorySessions {
 
   /** {@link #save}'s body, under the session lock. */
   private void replace(WorkingMemory memory) {
-    longTerm.withSelectedSourcesLive(memory.staged(), () -> replaceLive(memory));
+    withSelectedCopiesLive(memory, () -> replaceLive(memory));
   }
 
   /** Reject erased candidates before discarding or journalling anything the replacement removes. */
@@ -2537,6 +2537,15 @@ public final class WorkingMemorySessions {
     return exclusive(
         erasure.segment(),
         () -> {
+          longTerm.rememberErasedCopies(erasure.segment(), storedStaged(erasure.segment()));
+          var ids =
+              longTerm
+                  .erasureLedger()
+                  .find(erasure.segment().tenantId(), erasure.requestId())
+                  .orElse(erasure)
+                  .selection()
+                  .orElseThrow()
+                  .allRecordIds();
           int removed = 0;
           for (var key : documents.keysWithPrefix(segmentPrefix(erasure.segment()))) {
             removed +=
@@ -2549,10 +2558,7 @@ public final class WorkingMemorySessions {
                           var stored = decodeStamped(value);
                           var kept =
                               withoutSelected(
-                                  stored,
-                                  record ->
-                                      MemoryStore.selectedSourcesLive(
-                                          record, erasure.selection().orElseThrow().recordIds()));
+                                  stored, record -> MemoryStore.selectedSourcesLive(record, ids));
                           if (stored == kept) return 0;
                           documents.put(key, encodeStamped(kept));
                           return stored.memory().staged().size() - kept.memory().staged().size();
@@ -2966,8 +2972,7 @@ public final class WorkingMemorySessions {
     }
     var stamped =
         new Stamped(previous == null ? current : previous.session(), memory, messages, staged);
-    longTerm.withSelectedSourcesLive(
-        memory.staged(), () -> documents.put(key, encodeStamped(stamped)));
+    withSelectedCopiesLive(memory, () -> documents.put(key, encodeStamped(stamped)));
     return memory;
   }
 
@@ -3123,7 +3128,52 @@ public final class WorkingMemorySessions {
 
   /** Filters a restored staging area without lifting any surviving element's storage epoch. */
   private Stamped withoutSelected(Stamped stamped) {
-    return withoutSelected(stamped, longTerm::selectedSourcesLive);
+    if (stamped.memory().staged().isEmpty()) return stamped;
+    var ids =
+        longTerm.selectedCopyIds(stamped.memory().scope(), storedStaged(stamped.memory().scope()));
+    return withoutSelected(stamped, record -> MemoryStore.selectedSourcesLive(record, ids));
+  }
+
+  /** Read raw values: visibility itself uses this graph and must not recurse into session reads. */
+  private List<MemoryRecord> storedStaged(MemoryScope scope) {
+    if (longTerm.recordErasureRevision(scope) == 0) return List.of();
+    var records = new ArrayList<MemoryRecord>();
+    for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
+      documents
+          .get(key)
+          .map(WorkingMemorySessions::decodeStamped)
+          .ifPresent(value -> records.addAll(value.memory().staged()));
+    }
+    return records;
+  }
+
+  /**
+   * Reject replacements before side effects, then retain restored provenance before overwriting.
+   */
+  private void withSelectedCopiesLive(WorkingMemory memory, Runnable write) {
+    if (memory.staged().isEmpty()
+        && documents
+            .get(keyOf(memory.scope()))
+            .map(WorkingMemorySessions::decodeStamped)
+            .map(value -> value.memory().staged().isEmpty())
+            .orElse(true)) {
+      write.run();
+      return;
+    }
+    longTerm.withSelectedSourcesLive(
+        memory.staged(),
+        () -> {
+          var stored = storedStaged(memory.scope());
+          var candidates = new ArrayList<>(stored);
+          candidates.addAll(memory.staged());
+          var erased = longTerm.selectedCopyIds(memory.scope(), candidates);
+          if (memory.staged().stream()
+              .anyMatch(record -> !MemoryStore.selectedSourcesLive(record, erased))) {
+            throw new IllegalStateException("record or its source was physically erased");
+          }
+          longTerm.rememberErasedCopies(memory.scope(), stored);
+          write.run();
+        });
   }
 
   private static Stamped withoutSelected(
@@ -3232,6 +3282,12 @@ public final class WorkingMemorySessions {
   /** Removes the session's entry, under its lock; whether a live entry was removed. */
   private boolean remove(String key) {
     requireLocked(key);
+    var value = documents.get(key).map(WorkingMemorySessions::decodeStamped);
+    if (value.isPresent() && !value.get().memory().staged().isEmpty()) {
+      var scope = value.get().memory().scope();
+      longTerm.withSelectedSourcesLive(
+          List.of(), () -> longTerm.rememberErasedCopies(scope, storedStaged(scope)));
+    }
     return documents.delete(key);
   }
 
