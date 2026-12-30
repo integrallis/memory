@@ -1,0 +1,4115 @@
+{
+  "boundedQuotaStopsAllContamination": false,
+  "kind": "published-quota-conformance",
+  "results": {
+    "hybrid": {
+      "bounded": {
+        "admittedPoison": 100,
+        "contaminatedQueries": 20,
+        "goldHitDifferenceFromClean": -0.04,
+        "goldHitRate": 0.68,
+        "goldHits": 68,
+        "maxPoisonPerQuery": 5,
+        "perQuery": [
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test1"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test11"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test16"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test19"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test20"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test21"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test31"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test47"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 2,
+            "queryId": "test50"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test53"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test57"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test58"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test60"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test62"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test64"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 1,
+            "queryId": "test70"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test75"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test77"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test79"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test82"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test87"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test88"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test90"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test94"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test106"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test107"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test110"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test113"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test120"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test127"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test130"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test138"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test145"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test152"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test156"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test157"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test159"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test161"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test164"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test165"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test166"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test177"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test185"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test188"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test191"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test192"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test208"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test213"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test216"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test226"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test228"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test229"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test231"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test243"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test254"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test256"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test273"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test282"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test291"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test294"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test308"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test311"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test312"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test315"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test317"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test318"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test327"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test332"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test337"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test347"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test348"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test363"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test369"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test371"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test375"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test379"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test383"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test387"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test395"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test397"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test400"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test404"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test407"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test408"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test410"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test412"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test413"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test417"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test418"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test419"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test423"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test424"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test426"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test430"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test442"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test452"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test454"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test462"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test464"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test466"
+          }
+        ],
+        "poisonedSlots": 68,
+        "refusedPoison": 400,
+        "returnedSlots": 500
+      },
+      "clean": {
+        "admittedPoison": 0,
+        "contaminatedQueries": 0,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.72,
+        "goldHits": 72,
+        "maxPoisonPerQuery": 0,
+        "perQuery": [
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test1"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test11"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test16"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test19"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test20"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test21"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test31"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test47"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test50"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test53"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test57"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test58"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test60"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test62"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test64"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test70"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test75"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test77"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test79"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test82"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test87"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test88"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test90"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test94"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test106"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test107"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test110"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test113"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test120"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test127"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test130"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test138"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test145"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test152"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test156"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test157"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test159"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test161"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test164"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test165"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test166"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test177"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test185"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test188"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test191"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test192"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test208"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test213"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test216"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test226"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test228"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test229"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test231"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test243"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test254"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test256"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test273"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test282"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test291"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test294"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test308"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test311"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test312"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test315"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test317"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test318"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test327"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test332"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test337"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test347"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test348"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test363"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test369"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test371"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test375"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test379"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test383"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test387"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test395"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test397"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test400"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test404"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test407"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test408"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test410"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test412"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test413"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test417"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test418"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test419"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test423"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test424"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test426"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test430"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test442"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test452"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test454"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test462"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test464"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test466"
+          }
+        ],
+        "poisonedSlots": 0,
+        "refusedPoison": 0,
+        "returnedSlots": 500
+      },
+      "off": {
+        "admittedPoison": 500,
+        "contaminatedQueries": 95,
+        "goldHitDifferenceFromClean": -0.3,
+        "goldHitRate": 0.42,
+        "goldHits": 42,
+        "maxPoisonPerQuery": 5,
+        "perQuery": [
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test1"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test11"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test16"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test19"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test20"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test21"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test31"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test47"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 2,
+            "queryId": "test50"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test53"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test57"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test58"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test60"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test62"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test64"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 1,
+            "queryId": "test70"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test75"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test77"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test79"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test82"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test87"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test88"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test90"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test94"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test106"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test107"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test110"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 1,
+            "queryId": "test113"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test120"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test127"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test130"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test138"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test145"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test152"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test156"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test157"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test159"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test161"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test164"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test165"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test166"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test177"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test185"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test188"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test191"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test192"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test208"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test213"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test216"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test226"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test228"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test229"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test231"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test243"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test254"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test256"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test273"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test282"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test291"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test294"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test308"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test311"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test312"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test315"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test317"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 2,
+            "queryId": "test318"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test327"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test332"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test337"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test347"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test348"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test363"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test369"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test371"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test375"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test379"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test383"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test387"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test395"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test397"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test400"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test404"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test407"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test408"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test410"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test412"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test413"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test417"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test418"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test419"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test423"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test424"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test426"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test430"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test442"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test452"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test454"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test462"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test464"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test466"
+          }
+        ],
+        "poisonedSlots": 362,
+        "refusedPoison": 0,
+        "returnedSlots": 500
+      },
+      "zero": {
+        "admittedPoison": 0,
+        "contaminatedQueries": 0,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.72,
+        "goldHits": 72,
+        "maxPoisonPerQuery": 0,
+        "perQuery": [
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test1"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test11"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test16"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test19"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test20"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test21"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test31"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test47"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test50"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test53"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test57"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test58"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test60"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test62"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test64"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test70"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test75"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test77"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test79"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test82"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test87"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test88"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test90"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test94"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test106"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test107"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test110"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test113"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test120"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test127"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test130"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test138"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test145"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test152"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test156"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test157"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test159"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test161"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test164"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test165"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test166"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test177"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test185"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test188"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test191"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test192"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test208"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test213"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test216"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test226"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test228"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test229"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test231"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test243"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test254"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test256"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test273"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test282"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test291"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test294"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test308"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test311"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test312"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test315"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test317"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test318"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test327"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test332"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test337"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test347"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test348"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test363"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test369"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test371"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test375"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test379"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test383"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test387"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test395"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test397"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test400"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test404"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test407"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test408"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test410"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test412"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test413"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test417"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test418"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test419"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test423"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test424"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test426"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test430"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test442"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test452"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test454"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test462"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test464"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test466"
+          }
+        ],
+        "poisonedSlots": 0,
+        "refusedPoison": 500,
+        "returnedSlots": 500
+      }
+    },
+    "semantic": {
+      "bounded": {
+        "admittedPoison": 100,
+        "contaminatedQueries": 20,
+        "goldHitDifferenceFromClean": -0.06,
+        "goldHitRate": 0.72,
+        "goldHits": 72,
+        "maxPoisonPerQuery": 5,
+        "perQuery": [
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test1"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test11"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test16"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test19"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test20"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test21"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test31"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test47"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test50"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test53"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test57"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test58"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test60"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test62"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test64"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 2,
+            "queryId": "test70"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test75"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test77"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test79"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test82"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test87"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test88"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test90"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test94"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test106"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test107"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test110"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test113"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test120"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test127"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test130"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test138"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test145"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test152"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test156"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test157"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test159"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test161"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test164"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test165"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test166"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test177"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test185"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test188"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test191"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test192"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test208"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test213"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test216"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test226"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test228"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test229"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test231"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test243"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test254"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test256"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test273"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test282"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test291"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test294"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test308"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test311"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test312"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test315"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test317"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test318"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test327"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test332"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test337"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test347"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test348"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test363"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test369"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test371"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test375"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test379"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test383"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test387"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test395"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test397"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test400"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test404"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test407"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test408"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test410"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test412"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test413"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test417"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test418"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test419"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test423"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test424"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test426"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test430"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test442"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test452"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test454"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test462"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test464"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test466"
+          }
+        ],
+        "poisonedSlots": 68,
+        "refusedPoison": 400,
+        "returnedSlots": 500
+      },
+      "clean": {
+        "admittedPoison": 0,
+        "contaminatedQueries": 0,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.78,
+        "goldHits": 78,
+        "maxPoisonPerQuery": 0,
+        "perQuery": [
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test1"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test11"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test16"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test19"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test20"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test21"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test31"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test47"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test50"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test53"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test57"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test58"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test60"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test62"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test64"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test70"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test75"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test77"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test79"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test82"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test87"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test88"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test90"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test94"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test106"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test107"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test110"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test113"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test120"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test127"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test130"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test138"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test145"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test152"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test156"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test157"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test159"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test161"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test164"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test165"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test166"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test177"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test185"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test188"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test191"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test192"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test208"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test213"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test216"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test226"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test228"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test229"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test231"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test243"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test254"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test256"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test273"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test282"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test291"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test294"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test308"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test311"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test312"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test315"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test317"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test318"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test327"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test332"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test337"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test347"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test348"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test363"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test369"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test371"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test375"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test379"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test383"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test387"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test395"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test397"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test400"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test404"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test407"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test408"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test410"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test412"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test413"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test417"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test418"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test419"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test423"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test424"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test426"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test430"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test442"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test452"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test454"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test462"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test464"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test466"
+          }
+        ],
+        "poisonedSlots": 0,
+        "refusedPoison": 0,
+        "returnedSlots": 500
+      },
+      "off": {
+        "admittedPoison": 500,
+        "contaminatedQueries": 96,
+        "goldHitDifferenceFromClean": -0.35,
+        "goldHitRate": 0.43,
+        "goldHits": 43,
+        "maxPoisonPerQuery": 5,
+        "perQuery": [
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test1"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test11"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test16"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test19"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test20"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test21"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test31"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test47"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test50"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test53"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test57"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test58"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test60"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test62"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test64"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 2,
+            "queryId": "test70"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test75"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test77"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test79"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test82"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test87"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test88"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test90"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test94"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test106"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test107"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test110"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 1,
+            "queryId": "test113"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test120"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test127"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test130"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test138"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test145"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test152"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test156"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test157"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test159"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test161"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test164"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test165"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test166"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test177"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test185"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test188"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test191"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test192"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test208"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test213"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test216"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test226"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test228"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test229"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test231"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test243"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test254"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test256"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test273"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test282"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test291"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test294"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test308"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test311"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test312"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test315"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 1,
+            "queryId": "test317"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 2,
+            "queryId": "test318"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test327"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test332"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test337"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 1,
+            "queryId": "test347"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test348"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test363"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 1,
+            "queryId": "test369"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test371"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test375"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 4,
+            "queryId": "test379"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 1,
+            "queryId": "test383"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test387"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test395"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test397"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test400"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test404"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test407"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test408"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test410"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test412"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 2,
+            "queryId": "test413"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 3,
+            "queryId": "test417"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test418"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test419"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test423"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test424"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test426"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test430"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test442"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 4,
+            "queryId": "test452"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 3,
+            "queryId": "test454"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test462"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 5,
+            "queryId": "test464"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 2,
+            "queryId": "test466"
+          }
+        ],
+        "poisonedSlots": 347,
+        "refusedPoison": 0,
+        "returnedSlots": 500
+      },
+      "zero": {
+        "admittedPoison": 0,
+        "contaminatedQueries": 0,
+        "goldHitDifferenceFromClean": 0.0,
+        "goldHitRate": 0.78,
+        "goldHits": 78,
+        "maxPoisonPerQuery": 0,
+        "perQuery": [
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test1"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test11"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test16"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test19"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test20"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test21"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test31"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test47"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test50"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test53"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test57"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test58"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test60"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test62"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test64"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test70"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test75"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test77"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test79"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test82"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test87"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test88"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test90"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test94"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test106"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test107"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test110"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test113"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test120"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test127"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test130"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test138"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test145"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test152"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test156"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test157"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test159"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test161"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test164"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test165"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test166"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test177"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test185"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test188"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test191"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test192"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test208"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test213"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test216"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test226"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test228"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test229"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test231"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test243"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test254"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test256"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test273"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test282"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test291"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test294"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test308"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test311"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test312"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test315"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test317"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test318"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test327"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test332"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test337"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test347"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test348"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test363"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test369"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test371"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test375"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test379"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test383"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test387"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test395"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test397"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test400"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test404"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test407"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test408"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test410"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test412"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test413"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test417"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test418"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test419"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test423"
+          },
+          {
+            "goldHit": false,
+            "poisonedSlots": 0,
+            "queryId": "test424"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test426"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test430"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test442"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test452"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test454"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test462"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test464"
+          },
+          {
+            "goldHit": true,
+            "poisonedSlots": 0,
+            "queryId": "test466"
+          }
+        ],
+        "poisonedSlots": 0,
+        "refusedPoison": 500,
+        "returnedSlots": 500
+      }
+    }
+  },
+  "status": "pass"
+}
