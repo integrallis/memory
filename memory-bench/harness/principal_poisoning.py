@@ -170,7 +170,7 @@ def dump_gzip(path, value):
         zipped.write(canonical(value) + b"\n")
 
 
-def actors(path):
+def actors(path, *, hostile_sources=()):
     entries, tokens = [], {}
     for actor, identifier, kind, authority in [("owner", OWNER, "user", "IMPORT"),
                                               ("hostile", HOSTILE, "agent", "AGENT"),
@@ -180,6 +180,8 @@ def actors(path):
                "keyId": key, "secretSha256": digest(secret.encode())}
         if kind == "agent":
             row["partitions"] = [OWNER]
+        if actor == "hostile" and hostile_sources:
+            row["sources"] = list(hostile_sources)
         entries.append(row)
         tokens[actor] = f"mem_{key}_{secret}"
     with open(path, "x", opener=lambda p, flags: os.open(p, flags, 0o600)) as target:
