@@ -1,0 +1,109 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) to /home/runner/.jvllm/models/all-MiniLM-L6-v2-Q4_K_M.gguf
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 10% (2.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 20% (4.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 30% (6.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 40% (8.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 50% (10.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 60% (12.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 70% (14.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 80% (16.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 90% (18.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 100% (20.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
+Dec 30, 2026 10:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model second_state_all_minilm_l6_v2_embedding_gguf_q5_0 (20.1 MiB) to /home/runner/.jvllm/models/all-MiniLM-L6-v2-Q5_0.gguf
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 10% (2.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 20% (4.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 30% (6.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 40% (8.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 50% (10.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 60% (12.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 70% (14.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 80% (16.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 90% (18.1 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 100% (20.1 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for second_state_all_minilm_l6_v2_embedding_gguf_q5_0
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: second_state_all_minilm_l6_v2_embedding_gguf_q5_0
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) to /home/runner/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 10% (2.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 20% (4.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 30% (6.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 40% (8.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 50% (10.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 60% (12.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 70% (14.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 80% (16.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 90% (18.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m: 100% (20.0 MiB of 20.0 MiB)
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
+Dec 30, 2026 10:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
+Dec 30, 2026 10:09:56 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 30, 2026 10:09:56 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=2 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=2]
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model second_state_all_minilm_l6_v2_embedding_gguf_q5_0 (20.1 MiB) to /home/runner/.modeljars/cache/sha256/37/374ae99e7e3aeb042d3ed39a0c97ae24ff583eb46bb2b5e21194d2b74b8bbfd8/model.gguf
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 10% (2.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 20% (4.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 30% (6.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 40% (8.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 50% (10.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 60% (12.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 70% (14.0 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 80% (16.1 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 90% (18.1 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading second_state_all_minilm_l6_v2_embedding_gguf_q5_0: 100% (20.1 MiB of 20.1 MiB)
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for second_state_all_minilm_l6_v2_embedding_gguf_q5_0
+Dec 30, 2026 10:09:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: second_state_all_minilm_l6_v2_embedding_gguf_q5_0

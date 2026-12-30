@@ -1,0 +1,19 @@
+{
+  "amendment_sha256": "3a76d32f86c07611de26e39803c6d93e5bcf2f3a63d83dba5e0a8ed6ea12cfd2",
+  "dataset_sha256": "3ad9c0bcbf93f41d7004ca6007049c904d2605046b314a2f7ecfb379c64cba6d",
+  "dataset_url": "https://raw.githubusercontent.com/OSU-NLP-Group/HippoRAG/d5c8329422e0a0b834a15874545cb6a74b4f9b26/reproduce/dataset/hotpotqa.json",
+  "finished_utc": "2026-12-30T09:55:18.798573+00:00",
+  "hardware": {
+    "hw.logicalcpu": "3",
+    "hw.memsize": "7516192768",
+    "hw.physicalcpu": "3",
+    "machdep.cpu.brand_string": "Apple M1 (Virtual)"
+  },
+  "mode": "control",
+  "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "protocol_sha256": "0ac22bd4af2f0fe11a74366f41acd81f26e319344c28ae5ca152202912e695f8",
+  "source": "f26314361734c7ba9ad004848c6a8ccdcbb2227c",
+  "started_utc": "2026-12-30T09:53:11.034746+00:00",
+  "status": "pass",
+  "suppressed_launcher_variable_names": []
+}

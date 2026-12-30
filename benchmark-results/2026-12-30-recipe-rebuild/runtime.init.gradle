@@ -1,0 +1,9 @@
+rootProject {
+  afterEvaluate { root ->
+    def bench = root.project(':memory-bench')
+    root.tasks.register('recipeRebuildRuntime') {
+      dependsOn bench.tasks.named('classes'), bench.configurations.runtimeClasspath
+      doLast { println('RECIPE_CLASSPATH=' + bench.sourceSets.main.runtimeClasspath.asPath) }
+    }
+  }
+}

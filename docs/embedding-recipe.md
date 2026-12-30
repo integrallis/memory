@@ -96,8 +96,12 @@ hand the index to `Memory.builder().vectorIndex(...)`, then call `memory.reindex
 `EmbeddingRecipeRebuildTest` (memory-server) runs this sequence through `vectorsIndex` and the
 facade.
 
-**Cost.** One embedding per record, through the embedder's batch path. No rebuild has been timed
-on a benchmark scope yet. That measurement is pending a bench-box run.
+**Cost.** One embedding per record, through the embedder's batch path. The
+[qualified rebuild record](../benchmark-results/2026-12-30-recipe-rebuild/README.md) measures the
+documented path on a complete native HotpotQA candidate scope in three fresh processes, with
+equal-dimension model changes, full vector/ranking parity and zero-embedding reopen checks.
+The record separates model readiness from rebuild cost. It describes that CI component workload;
+it does not predict a larger deployment's rebuild time.
 
 ## Reporting
 

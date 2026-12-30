@@ -1,0 +1,67 @@
+name: Component qualification
+
+# Bounded, explicitly selected experiments. This is not a product latency benchmark.
+# Every attempt uploads its provenance and failure logs; no automatic retry of outcomes.
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: Frozen experiment to run at the selected ref
+        required: true
+        type: choice
+        options: [recipe-rebuild, claim-neighbourhood]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: component-qualification-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    runs-on: ${{ (inputs.experiment == 'recipe-rebuild' || github.ref_name == 'bench/34-recipe-rebuild') && 'ubuntu-latest' || 'macos-latest' }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Run the frozen control and qualification
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.experiment }}
+        run: |
+          set -euo pipefail
+          experiment="$REQUESTED"
+          if [[ -z "$experiment" ]]; then
+            case "$GITHUB_REF_NAME" in
+              bench/34-recipe-rebuild) experiment=recipe-rebuild ;;
+              fix/388-indexed-claim-graph) experiment=claim-neighbourhood ;;
+              *) exit 2 ;;
+            esac
+          fi
+          mkdir -p "$RUNNER_TEMP/qualification"
+          case "$experiment" in
+            recipe-rebuild)
+              runner=benchmark-results/2026-12-30-recipe-rebuild/run.py
+              python3 "$runner" control "$RUNNER_TEMP/qualification/control"
+              python3 "$runner" qualify "$RUNNER_TEMP/qualification/measured" "$RUNNER_TEMP/qualification/control"
+              ;;
+            claim-neighbourhood)
+              python3 benchmark-results/2026-12-30-claim-neighbourhood/run.py "$RUNNER_TEMP/qualification/measured"
+              ;;
+            *) exit 2 ;;
+          esac
+      - name: Retain every attempt, including failed preflights
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: component-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/qualification/**/*.json
+            ${{ runner.temp }}/qualification/**/*.log
+          if-no-files-found: error
+          retention-days: 30

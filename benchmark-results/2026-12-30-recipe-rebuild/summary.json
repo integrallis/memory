@@ -1,0 +1,35 @@
+{
+  "replicates": [
+    {
+      "documents": 10,
+      "modelAReadyMs": 423.013078,
+      "modelBReadyMs": 96.512071,
+      "recreatedMs": 10.691593,
+      "reindexAndOpenMs": 778.767782,
+      "replicate": 1,
+      "totalRebuildMs": 789.459375
+    },
+    {
+      "documents": 10,
+      "modelAReadyMs": 404.299606,
+      "modelBReadyMs": 102.826358,
+      "recreatedMs": 415.783819,
+      "reindexAndOpenMs": 753.821548,
+      "replicate": 2,
+      "totalRebuildMs": 1169.605367
+    },
+    {
+      "documents": 10,
+      "modelAReadyMs": 410.205547,
+      "modelBReadyMs": 102.148077,
+      "recreatedMs": 14.540009,
+      "reindexAndOpenMs": 798.248979,
+      "replicate": 3,
+      "totalRebuildMs": 812.788988
+    }
+  ],
+  "scope": "ten native HotpotQA paragraphs; descriptive CI component cost only",
+  "source": "dbc4a79473936a09da4556bed7e427d0266a85b4",
+  "status": "pass",
+  "unit": "milliseconds"
+}
