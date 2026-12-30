@@ -7,7 +7,7 @@ from summarize import validate_result
 def fixture():
     return {"question_failures": 0, "rows": [{"reader_tokens_in": 12, "search_ms": 1.0} for _ in range(3)],
         "cost": {"execution_version": 3, "unfilled": [], "excused": {}, "providers_by_role": {"reader": "local"},
-            "hosted_calls": {}, "hosted_calls_by_role": {"reader": 0}, "local_calls": {"model": 3},
+            "preflight_calls_by_role": {"reader": 0}, "hosted_calls": {}, "hosted_calls_by_role": {"reader": 0}, "local_calls": {"model": 3},
             "local_calls_by_role": {"reader": 3}, "tokens_by_role": {"reader": {"calls": 3}},
             "reader_tokens_in_n": 3, "reader_tokens_in_mean": 12, "store_rejections": 0,
             "ingest_wall_s": 2.0, "ingest_turns": 15, "search_ms": {"n": 3, "p50": 1, "p95": 2},

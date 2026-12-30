@@ -110,6 +110,7 @@ def main():
     write(args.output / "runtime.json", runtime)
     write(args.output / "metadata.json", {
         "started_utc": now(), "commit": commit, "protocol_sha256": sha(HERE / "PROTOCOL.md"),
+        "amendment_sha256": {p.name: sha(p) for p in sorted(HERE.glob("AMENDMENT*.md"))},
         "server_jar_sha256": sha(jars[0]), "runtime_sha256": sha(args.output / "runtime.json"),
         "reader": MODEL, "input_sha256": {k: sha(v) for k, v in inputs.items()},
         "hardware": subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string", "hw.physicalcpu", "hw.logicalcpu", "hw.memsize"], text=True),
