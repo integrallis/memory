@@ -77,6 +77,34 @@ class PackageFixtureTest(unittest.TestCase):
             with self.assertRaises(RuntimeError): failed_hash(result, 'sha-256 mismatch')
         failed_hash(CompletedProcess([], 1, '', 'SHA-256 mismatch'), 'sha-256 mismatch')
 
+    def test_homebrew_current_checksum_diagnostic_is_still_a_required_failure(self):
+        from smoke import failed_hash
+        from subprocess import CompletedProcess
+        messages = ('sha-256 mismatch', 'reports different checksum:')
+        failed_hash(CompletedProcess([], 1, '', 'Formula memory reports different checksum: 0000'), messages)
+        for result in [CompletedProcess([], 0, '', 'Formula memory reports different checksum: 0000'),
+                       CompletedProcess([], 1, '', 'network unavailable')]:
+            with self.assertRaises(RuntimeError): failed_hash(result, messages)
+
+    def test_powershell_wrapper_propagates_a_nested_script_failure(self):
+        import os
+        import shutil
+        import subprocess
+        powershell = shutil.which('pwsh')
+        if not powershell:
+            self.skipTest('PowerShell is exercised on the Windows package runner')
+        wrapper = Path(__file__).resolve().parents[1] / 'managers/invoke-scoop.ps1'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / 'apps/scoop/current/bin'
+            scripts.mkdir(parents=True)
+            (scripts / 'scoop.ps1').write_text('& "$PSScriptRoot/child.ps1" @args\n')
+            (scripts / 'child.ps1').write_text('if ($args[0] -eq "fail") { exit 17 }; exit 0\n')
+            for arg, code in [('fail', 17), ('pass', 0)]:
+                result = subprocess.run([powershell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(wrapper), arg],
+                                        env=dict(os.environ) | {'SCOOP': str(root)}, capture_output=True)
+                self.assertEqual(result.returncode, code, result.stderr.decode(errors='replace'))
+
     def artifacts(self, root):
         built = root / 'built'
         for label, name, data in [('darwin-aarch64', 'memory', b'mac binary'), ('windows-x86_64', 'memory.exe', b'windows binary')]:

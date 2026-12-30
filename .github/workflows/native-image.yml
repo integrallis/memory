@@ -203,6 +203,7 @@ jobs:
         env:
           CANDIDATE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.0' }}
         run: |
+          python3 -m unittest discover -s packaging/test -p 'test_manager_fixture.py'
           python3 packaging/managers/smoke.py --manager "${{ matrix.manager }}" \
             --built built --out package-qualification --tag "$CANDIDATE_TAG" \
             --scoop .qualification-scoop

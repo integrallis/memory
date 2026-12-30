@@ -42,8 +42,11 @@ def run(command, env, *, check=True):
     return result
 
 
-def failed_hash(result, phrase):
-    if result.returncode == 0 or phrase not in (result.stdout + result.stderr).lower():
+def failed_hash(result, phrases):
+    if isinstance(phrases, str):
+        phrases = (phrases,)
+    output = (result.stdout + result.stderr).lower()
+    if result.returncode == 0 or not any(phrase in output for phrase in phrases):
         raise RuntimeError('negative control did not refuse the incorrect checksum for its expected reason')
 
 
@@ -76,7 +79,10 @@ def homebrew(local, root, env):
     run(['brew', 'tap', tap, source], env)
     name = tap + '/memory'
     try:
-        failed_hash(run(['brew', 'install', '--formula', name], env, check=False), 'sha-256 mismatch')
+        failed_hash(run(['brew', 'install', '--formula', name], env, check=False),
+                    ('sha-256 mismatch', 'reports different checksum:'))
+        if run(['brew', 'list', '--versions', name], env, check=False).stdout.strip():
+            raise RuntimeError('Homebrew installed the checksum-invalid candidate')
         installed_tap = Path(run(['brew', '--repo', tap], env).stdout.strip())
         (installed_tap / 'Formula/memory.rb').write_text(correct)
         run(['brew', 'install', '--formula', name], env)
@@ -103,7 +109,9 @@ def scoop(local, root, checkout, env):
     # Scoop locates its bundled shim executables through apps/scoop/current.
     runtime = root / 'scoop/apps/scoop/current'
     shutil.copytree(checkout, runtime)
-    script = runtime / 'bin/scoop.ps1'
+    (root / 'scoop/shims').mkdir(parents=True)
+    # -File scoop.ps1 loses a nested install script's exit code. Preserve it at this boundary.
+    script = Path(__file__).with_name('invoke-scoop.ps1').resolve()
     command = ['pwsh', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script]
     manifest = local / 'memory.json'
     correct = manifest.read_text()
@@ -113,6 +121,9 @@ def scoop(local, root, checkout, env):
     try:
         failed_hash(run(command + ['install', '--no-update-scoop', '--independent', manifest], env,
                         check=False), 'hash check failed')
+        if ((root / 'scoop/shims/memory.exe').exists()
+                or list((root / 'scoop/apps/memory').glob('*/memory.exe'))):
+            raise RuntimeError('Scoop installed the checksum-invalid candidate')
         run(command + ['uninstall', 'memory'], env, check=False)
         manifest.write_text(correct)
         run(command + ['install', '--no-update-scoop', '--independent', manifest], env)
