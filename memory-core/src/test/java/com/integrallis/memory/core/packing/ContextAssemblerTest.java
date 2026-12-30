@@ -51,6 +51,93 @@ class ContextAssemblerTest {
           rec("m3", "Jordan has a cat named Mochi."));
 
   @Test
+  void equalIdsInDifferentSegmentsRemainDifferentMemories() {
+    var personal = rec("same", "Personal decision.");
+    var team =
+        MemoryRecord.create(
+            "same",
+            MemoryScope.of("acme", "team"),
+            MemoryType.SEMANTIC,
+            "Team decision.",
+            Map.of(),
+            T0);
+    for (var strategy : PackingStrategy.values()) {
+      for (int budget : new int[] {0, 1000}) {
+        var packed =
+            ContextAssembler.builder()
+                .strategy(strategy)
+                .budgetTokens(budget)
+                .build()
+                .assemble(List.of(personal, team), "");
+        assertThat(packed.included())
+            .as("%s, budget %s", strategy, budget)
+            .containsExactly(personal, team);
+        assertThat(packed.dropped()).isEmpty();
+        assertThat(packed.text()).contains("Personal decision.", "Team decision.");
+      }
+    }
+  }
+
+  @Test
+  void choosingTheTeamCopyDoesNotSubstituteThePersonalMemoryOrHideItsDrop() {
+    var personal = rec("same", "Personal decision.");
+    var team =
+        MemoryRecord.create(
+            "same",
+            MemoryScope.of("acme", "team"),
+            MemoryType.SEMANTIC,
+            "Team decision.",
+            Map.of(),
+            T0);
+    ContextPacker teamOnly =
+        (ranked, estimator, budget) ->
+            new PackingResult(
+                List.of(ranked.get(1).withContent("untrusted replacement")), 0, budget, false);
+    for (var strategy : PackingStrategy.values()) {
+      var packed =
+          ContextAssembler.builder()
+              .strategy(strategy)
+              .budgetTokens(1000)
+              .packer(teamOnly)
+              .build()
+              .assemble(List.of(personal, team), "");
+      assertThat(packed.included()).as("%s", strategy).containsExactly(team);
+      assertThat(packed.dropped()).containsExactly(personal);
+      assertThat(packed.text())
+          .contains("Team decision.")
+          .doesNotContain("Personal decision.", "untrusted replacement");
+    }
+  }
+
+  @Test
+  void aPackerCannotSelectAnUnknownSegmentWithAKnownId() {
+    var personal = rec("same", "Personal decision.");
+    ContextPacker foreign =
+        (ranked, estimator, budget) ->
+            new PackingResult(
+                List.of(
+                    MemoryRecord.create(
+                        "same",
+                        MemoryScope.of("elsewhere", "team"),
+                        MemoryType.SEMANTIC,
+                        "Unlisted memory.",
+                        Map.of(),
+                        T0)),
+                0,
+                budget,
+                false);
+    var packed =
+        ContextAssembler.builder()
+            .budgetTokens(1000)
+            .packer(foreign)
+            .build()
+            .assemble(List.of(personal), "");
+    assertThat(packed.included()).isEmpty();
+    assertThat(packed.text()).isEmpty();
+    assertThat(packed.dropped()).containsExactly(personal);
+  }
+
+  @Test
   void overBudgetDropsTheTailAndNamesWhatItDropped() {
     // One token per character, so the arithmetic is exact: two memories with the header,
     // separators and footer measure 95; a third would add 32.

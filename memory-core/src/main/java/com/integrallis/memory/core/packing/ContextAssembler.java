@@ -109,17 +109,18 @@ public final class ContextAssembler {
     Objects.requireNonNull(ranked, "ranked");
     Objects.requireNonNull(profile, "profile");
     var index = strategy == PackingStrategy.INDEX;
-    // What the packer sees: the memories themselves, or their index lines. The id maps each entry
+    // What the packer sees: the memories themselves, or their index lines. The scoped id maps each
+    // entry
     // back to the memory it stands for and to the entry this assembler built, so a packer may
     // answer with equal copies (or rebuilt records) and what is costed and rendered is still ours.
     var entries = new ArrayList<MemoryRecord>(ranked.size());
-    var memoryOf = new HashMap<String, MemoryRecord>();
-    var entryOf = new HashMap<String, MemoryRecord>();
+    var memoryOf = new HashMap<RecordKey, MemoryRecord>();
+    var entryOf = new HashMap<RecordKey, MemoryRecord>();
     for (var memory : ranked) {
       var entry = index ? memory.withContent(indexLine(memory)) : memory;
       entries.add(entry);
-      memoryOf.putIfAbsent(memory.id(), memory);
-      entryOf.putIfAbsent(memory.id(), entry);
+      memoryOf.putIfAbsent(key(memory), memory);
+      entryOf.putIfAbsent(key(memory), entry);
     }
     var profileCost = profile.isEmpty() ? 0 : estimator.estimateTokens(profileHeader + profile);
     var headerCost =
@@ -134,11 +135,11 @@ public final class ContextAssembler {
       var room = Math.max(0, budgetTokens - overhead);
       packed = new ArrayList<>();
       if (room > 0) {
-        var chosen = new HashSet<String>();
+        var chosen = new HashSet<RecordKey>();
         var entryCost = 0;
         for (var answered : packer.pack(entries, estimator, room).records()) {
-          var entry = entryOf.get(answered.id());
-          if (entry == null || !chosen.add(answered.id())) {
+          var entry = entryOf.get(key(answered));
+          if (entry == null || !chosen.add(key(answered))) {
             // Not one it was given, or given twice: the packer's answer stops here.
             break;
           }
@@ -174,14 +175,21 @@ public final class ContextAssembler {
     }
 
     var included = new ArrayList<MemoryRecord>(keep);
-    Set<String> kept = new HashSet<>();
+    Set<RecordKey> kept = new HashSet<>();
     for (var entry : packed.subList(0, keep)) {
-      if (kept.add(entry.id())) {
-        included.add(memoryOf.get(entry.id()));
+      if (kept.add(key(entry))) {
+        included.add(memoryOf.get(key(entry)));
       }
     }
-    var dropped = ranked.stream().filter(memory -> !kept.contains(memory.id())).toList();
+    var dropped = ranked.stream().filter(memory -> !kept.contains(key(memory))).toList();
     return new PackedContext(text, strategy, budgetTokens, used, included, dropped);
+  }
+
+  // Agent and session are attributes within a storage segment, not record identity.
+  private record RecordKey(String segment, String id) {}
+
+  private static RecordKey key(MemoryRecord memory) {
+    return new RecordKey(memory.scope().segmentKey(), memory.id());
   }
 
   /** The context without its footer: profile, header (and guide), one line per entry. */
