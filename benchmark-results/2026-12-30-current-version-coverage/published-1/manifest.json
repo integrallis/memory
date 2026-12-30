@@ -1,0 +1,61 @@
+{
+  "files": {
+    "build.log": {
+      "bytes": 2684,
+      "gzipSha256": "30843307ed8dba5c51ca30a990c655b4d667e49f765502b208683e686e0fbf63",
+      "sha256": "0b8469c79821456fc83bcd40f5a184c574c8c3527b1b9157c8f4ef333368a144"
+    },
+    "receipt.json": {
+      "bytes": 33071,
+      "gzipSha256": "d3d3fbedfe67c8e6803e0a40494f08a0fc95fae805f8a33c087bf51fe729a9f7",
+      "sha256": "d97f0d14a7db883ed87c0a9f6157f2bd0c5484512a20548a8eaddcffee275e74"
+    },
+    "replicate-1.log": {
+      "bytes": 878,
+      "gzipSha256": "f9ee785e1c1fd3cd528a2f6c644edfaec55e9416b5fbe5a801ebfb63156956d0",
+      "sha256": "afbbd6626bdd0413d70eca12cb7e2609378cebef18c29f30541fd9ebba8a6ddd"
+    },
+    "replicate-1/cases.jsonl": {
+      "bytes": 50527686,
+      "gzipSha256": "14dc35445fc48906bfd213d094e35d34e5d4c760d42d4fb5e8a4003123699834",
+      "sha256": "77b9883e55d72816e5b8e2286d4e15976896099914f5d41e0e212a3e29612a14"
+    },
+    "replicate-1/run.json": {
+      "bytes": 645,
+      "gzipSha256": "df0fa4b83039d2cb32761e45d1763cd03ff07ee68d6a2f689490a242c7385577",
+      "sha256": "0a816fd880d6921c80d46d13dec16b571428e5f321fadf2dc7c46259d010b018"
+    },
+    "replicate-2.log": {
+      "bytes": 878,
+      "gzipSha256": "aed7486384d8a4e005ed86c8f18d3ea9e823a38c26bcdabc1ea49315f7d1047d",
+      "sha256": "1a66b185930c2ec8e273dfffe3b03857c1b84c6e02d815439524e01a741098d0"
+    },
+    "replicate-2/cases.jsonl": {
+      "bytes": 50527686,
+      "gzipSha256": "14dc35445fc48906bfd213d094e35d34e5d4c760d42d4fb5e8a4003123699834",
+      "sha256": "77b9883e55d72816e5b8e2286d4e15976896099914f5d41e0e212a3e29612a14"
+    },
+    "replicate-2/run.json": {
+      "bytes": 645,
+      "gzipSha256": "efb8f05d3b6ddc221212ee407270f24c19abc4b6bc6d36f9485a1a7e6821a47a",
+      "sha256": "2fdbce581c16f5140a8c9d6d695e1b90d36105d9e9844ba3d111da4e41a501cf"
+    },
+    "replicate-3.log": {
+      "bytes": 878,
+      "gzipSha256": "08e1e5dc5e910c9cadba78fd2be9888c1bbd10baecdd163a9de11d4ac065c1b7",
+      "sha256": "36bf054410d4031ab78acd89cd4140ed943fe583db33c76c06361fcb9b6ba8ac"
+    },
+    "replicate-3/cases.jsonl": {
+      "bytes": 50527686,
+      "gzipSha256": "14dc35445fc48906bfd213d094e35d34e5d4c760d42d4fb5e8a4003123699834",
+      "sha256": "77b9883e55d72816e5b8e2286d4e15976896099914f5d41e0e212a3e29612a14"
+    },
+    "replicate-3/run.json": {
+      "bytes": 645,
+      "gzipSha256": "f886a488680fb931615588e954e49c2bab9ad964635903f7215892ab8b543984",
+      "sha256": "9929261f3b1f78181771913198804e660ebfcf4b37b213db5449f2288116e5c4"
+    }
+  },
+  "source": "6e39b202c55a58a6f86475e744460dcb007fbb3b",
+  "status": "completed-and-independently-reconciled"
+}
