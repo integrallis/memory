@@ -72,15 +72,18 @@ public final class SupportingFactsEvalSet implements EvalSet {
           for (var sentence : entry.path(1)) {
             body.append(' ').append(sentence.asText().strip());
           }
-          documents.put(title, body.toString());
+          // Keyed by the comma-free record id; the body keeps the title as published.
+          documents.put(recordId(title), body.toString());
         }
         var relevant = new LinkedHashSet<String>();
         for (var fact : record.path("supporting_facts")) {
           var title = fact.path(0).asText();
           // A label naming a document absent from the candidates would silently cap recall below
           // one; skipping it keeps the ceiling honest, and the count below reports how often.
-          if (documents.containsKey(title)) {
-            relevant.add(title);
+          // The same mapping as the documents, so a label matches its document exactly.
+          var id = recordId(title);
+          if (documents.containsKey(id)) {
+            relevant.add(id);
           }
         }
         if (relevant.isEmpty()) {
@@ -101,6 +104,35 @@ public final class SupportingFactsEvalSet implements EvalSet {
     }
     return new SupportingFactsEvalSet(
         key + "[" + queries.size() + "]", provenance, List.copyOf(queries));
+  }
+
+  /**
+   * The record id a title is stored under. Titles carry commas ("Paris, Texas"), which a record id
+   * may not since #696 ({@link com.integrallis.memory.core.MemoryStore#LINK_SEPARATOR}), so {@code
+   * %} becomes {@code %25} and {@code ,} becomes {@code %2C}. Escaping the escape character first
+   * makes the mapping injective and {@link #title} its inverse; a title with neither character is
+   * its own id.
+   */
+  static String recordId(String title) {
+    return title.replace("%", "%25").replace(",", "%2C");
+  }
+
+  /** The title {@link #recordId} mapped to {@code recordId}. */
+  static String title(String recordId) {
+    var out = new StringBuilder(recordId.length());
+    for (var i = 0; i < recordId.length(); i++) {
+      var c = recordId.charAt(i);
+      if (c == '%' && recordId.startsWith("%2C", i)) {
+        out.append(',');
+        i += 2;
+      } else if (c == '%' && recordId.startsWith("%25", i)) {
+        out.append('%');
+        i += 2;
+      } else {
+        out.append(c);
+      }
+    }
+    return out.toString();
   }
 
   @Override

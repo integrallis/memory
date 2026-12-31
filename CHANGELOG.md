@@ -12,6 +12,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `benchmark-results/2026-12-30-retrieval-quota-sweep`, whose local-reader arm (`run_reader.py`,
   `box-reader.sh`) writes per-question `accuracy_with_quota` rows.
 
+- The benchmark loads HotpotQA and 2WikiMultihopQA again: their document ids are article titles,
+  some with commas, which a record id may not hold since #696. `SupportingFactsEvalSet` maps each
+  title to a reversible, collision-free id (`%` to `%25`, `,` to `%2C`) for documents and gold
+  alike, and `EvalSet.Query` refuses a document id holding the separator at load (#723).
+
 - Trunk contention study (#656), attempt 3 (short plan, ccx33): the pilot was admitted
   (70,602 s against a 75,600 s ceiling), but the first contended fork's record inventory failed:
   the server ran out of its 8 GB heap listing every retained trunk version, after 211 rebuilds had
