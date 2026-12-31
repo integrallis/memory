@@ -26,8 +26,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (`MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES`) stops the server with a message naming them. The
   cosine default is the best dev-split cut in `benchmark-results/2026-12-30-near-duplicate-cuts`,
   measured with the gemma embedder. The Jaccard default is the protocol's tie-break: dev scores
-  every Jaccard cut in [0, 0.5] the same at cosine 0.97. The gate stays off. `/api/v1/config` reports
-  `nearDuplicateRejection`, on or off, with both cuts.
+  every Jaccard cut in [0, 0.5] the same at cosine 0.97. The gate stays off. `/api/v1/config`
+  reports `nearDuplicateRejection`, on or off, with both cuts.
   `AdmissionSettings.withSemanticNearDuplicateRejection(boolean, double, double)` replaces the
   one-argument form; there is no `NearDuplicateAdmissionDecision.fromThreshold`.
 - `LocalReader` accepts `--max-context`. `main` read it and the harness reader passed it, but the
