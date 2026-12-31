@@ -50,6 +50,7 @@ import picocli.CommandLine.Spec;
       ProjectionCommands.Sync.class,
       ProjectionCommands.Init.class,
       TaskCommand.class,
+      HookCommand.class,
       ConfigCommand.class,
       ProfileCommand.class,
       UpCommand.class,

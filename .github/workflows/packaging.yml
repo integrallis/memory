@@ -35,6 +35,9 @@ jobs:
       - name: the templates install the published assets as memory (#615)
         run: python3 packaging/test/test_templates.py -v
 
+      - name: package candidate fixture controls
+        run: python3 packaging/test/test_manager_fixture.py -v
+
       - name: validate install.sh
         run: |
           sh -n install.sh

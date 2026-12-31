@@ -49,6 +49,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * #128 C0 parity gate: every command the CLI's parser defines is run against an embedded store and
@@ -63,11 +64,14 @@ import tools.jackson.databind.json.JsonMapper;
  * the last memory a command in that mode wrote, and {@code {t}}, the instant of the last {@code
  * @mark} step.
  *
- * <p>Shapes are compared, not values: the two modes report different locations by design. Two maps
- * are open by design and compared by presence only: {@code backend.reported}, where the server
- * reports far more than an embedded store can (both must report {@code build} and {@code
- * persistence}), and a profile's {@code settings}, which hold whichever backend was named. YAML is
- * the JSON document re-serialized by the same code, so the cases use JSON and NDJSON.
+ * <p>Shapes are compared, not values: the two modes report different locations by design. Ranked
+ * answers are the exception, compared line for line by value as well (see {@link #ranking}), so a
+ * remote-only reordering fails here; the recall fixtures avoid equal scores, which each store
+ * would break by its own record IDs. Two maps are open by design and compared by presence only:
+ * {@code backend.reported}, where the server reports far more than an embedded store can (both
+ * must report {@code build} and {@code persistence}), and a profile's {@code settings}, which hold
+ * whichever backend was named. YAML is the JSON document re-serialized by the same code, so the
+ * cases use JSON and NDJSON.
  */
 // The projection's write path is on (#15), so `memory sync` reaches the same route a server
 // operator turns on; with it off the remote mode answers 4 by design (ProjectionSyncOffHttpTest).
@@ -152,11 +156,26 @@ class CliParityTest {
   private static Map<String, List<List<String>>> cases() {
     var cases = new LinkedHashMap<String, List<List<String>>>();
     cases.put("memory", List.of(List.of(), List.of("-o", "json")));
+    cases.put("memory hook", List.of(List.of("hook", "-o", "json")));
+    cases.put(
+        "memory hook capture",
+        List.of(List.of("hook", "capture", "Build using Java 25.", "-o", "json")));
+    cases.put(
+        "memory hook context",
+        List.of(
+            // Its own word: every case shares one store per mode, and a second "cafe" record
+            // would tie with the recall case's below, which each store breaks by its own IDs.
+            List.of("remember", "The shop closes at eight.", "-o", "json"),
+            List.of("hook", "context", "shop", "--max-chars", "100", "-o", "json"),
+            List.of("hook", "context", "shop", "--max-chars", "29", "-o", "json")));
+
     cases.put(
         "memory remember",
         List.of(
-            List.of("remember", "The office is in Leeds.", "-o", "json"),
-            List.of("remember", "The office is in Leeds.", "-o", "json"),
+            // Not "Leeds": the toy embedder puts that text on the recall case's "cafe" axis, where
+            // its semantic-only rank would tie in fusion with the best keyword match.
+            List.of("remember", "The office is in Hull.", "-o", "json"),
+            List.of("remember", "The office is in Hull.", "-o", "json"),
             List.of(
                 "remember",
                 "Jordan lives in York.",
@@ -179,6 +198,9 @@ class CliParityTest {
         "memory recall",
         List.of(
             List.of("remember", "The cafe opens at nine.", "-o", "json"),
+            // A second, better keyword match, so every recall below ranks two results by distinct
+            // scores and the comparison holds their order, ranks and scores line for line.
+            List.of("remember", "The cafe sells cafe au lait.", "-o", "json"),
             List.of(MARK),
             List.of("recall", "cafe", "-o", "json"),
             List.of("recall", "cafe", "-o", "ndjson"),
@@ -966,16 +988,84 @@ class CliParityTest {
         // NDJSON: line for line
         assertThat(linesB).as(label).hasSameSizeAs(linesA);
         for (var i = 0; i < linesA.size(); i++) {
-          assertThat(shape(JSON.readTree(linesB.get(i))))
-              .as(label + " line " + i)
-              .isEqualTo(shape(JSON.readTree(linesA.get(i))));
+          var lineA = JSON.readTree(linesA.get(i));
+          var lineB = JSON.readTree(linesB.get(i));
+          assertThat(shape(lineB)).as(label + " line " + i).isEqualTo(shape(lineA));
+          assertThat(ranking(lineB))
+              .as(label + " line " + i + " ranking")
+              .isEqualTo(ranking(lineA));
         }
         return;
       }
-      assertThat(shape(JSON.readTree(b))).as(label).isEqualTo(shape(JSON.readTree(a)));
+      var documentA = JSON.readTree(a);
+      var documentB = JSON.readTree(b);
+      assertThat(shape(documentB)).as(label).isEqualTo(shape(documentA));
+      assertThat(ranking(documentB)).as(label + " ranking").isEqualTo(ranking(documentA));
     } else {
       assertThat(b).as(label).isEqualTo(a);
     }
+  }
+
+  /**
+   * What a ranked answer says by value, which a shape cannot see: each recalled result's rank,
+   * content and explanation (every signal's rank and score), in order, and a context block's text.
+   * IDs and timestamps are left out because each mode's store mints its own; every other document
+   * kind has no ranking and projects to an empty list.
+   *
+   * <p>One value is compared by presence only: the lexical signal's raw BM25 score. BM25 takes its
+   * document count and average length from the whole index ({@code Bm25TextIndex.search}, the
+   * facade's default in both modes), not the principal's results, and the server's one store also
+   * holds what this class's other tests wrote through it, while each test's embedded store is new.
+   * The lexical rank, the semantic score and the fused score and rank are compared by value.
+   */
+  private static List<String> ranking(JsonNode document) {
+    var kind = document.path("kind").asString("");
+    var ranked = new ArrayList<String>();
+    switch (kind) {
+      case "recall" -> document.path("items").forEach(item -> ranked.add(ranked(item)));
+      case "memory" -> {
+        if (document.has("rank")) {
+          ranked.add(ranked(document));
+        }
+      }
+      case "context" -> ranked.add(document.path("text").asString());
+      default -> {}
+    }
+    return ranked;
+  }
+
+  private static String ranked(JsonNode item) {
+    var explain = item.path("explain").deepCopy();
+    if (explain.path("signals").path("lexical") instanceof ObjectNode lexical
+        && lexical.has("score")) {
+      lexical.put("score", "corpus-dependent");
+    }
+    return item.path("rank").asInt() + " " + item.path("content").asString() + " " + explain;
+  }
+
+  @Test
+  void rankingComparesOrderAndScoresNotOnlyFieldNames() {
+    var first = "{\"v\":1,\"kind\":\"memory\",\"rank\":1,\"content\":\"a\"}";
+    var second = "{\"v\":1,\"kind\":\"memory\",\"rank\":2,\"content\":\"b\"}";
+    assertSameShape("memory recall fixture", first + "\n" + second, first + "\n" + second);
+    var swapped =
+        first.replace("\"rank\":1", "\"rank\":2")
+            + "\n"
+            + second.replace("\"rank\":2", "\"rank\":1");
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                assertSameShape(
+                    "memory recall fixture", first + "\n" + second, second + "\n" + first))
+        .isInstanceOf(AssertionError.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> assertSameShape("memory recall fixture", first + "\n" + second, swapped))
+        .isInstanceOf(AssertionError.class);
+    var scored =
+        "{\"v\":1,\"kind\":\"recall\",\"items\":[{\"rank\":1,\"content\":\"a\","
+            + "\"explain\":{\"signals\":{\"fusion\":{\"rank\":1,\"score\":0.5}}}}]}";
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> assertSameShape("memory recall fixture", scored, scored.replace("0.5", "0.25")))
+        .isInstanceOf(AssertionError.class);
   }
 
   private static Set<String> shape(JsonNode document) {

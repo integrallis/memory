@@ -16,7 +16,7 @@ on:
       - "memory-store-embedded/**"
       - "memory-store-vectors/**"
       - "memory-inference/**"
-      - "packaging/native/**"
+      - "packaging/**"
       - "install.sh"
       - "build.gradle.kts"
       - "settings.gradle.kts"
@@ -161,6 +161,63 @@ jobs:
           name: memory-jvm
           path: memory-cli/build/distributions/memory-cli.tar.gz
 
+  package-managers:
+    # Exercise the real installers against the exact candidate bytes, before any asset publication.
+    # Loopback URLs are confined to test copies; the retained public manifests keep release URLs.
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            manager: homebrew
+          - os: windows-latest
+            manager: scoop
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: pinned Scoop implementation
+        if: matrix.manager == 'scoop'
+        uses: actions/checkout@v4
+        with:
+          repository: ScoopInstaller/Scoop
+          ref: fdd8f6a77e42e9650a53b0a6f033b92f263e6dc5
+          path: .qualification-scoop
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: memory-darwin-aarch64
+          path: built/memory-darwin-aarch64
+      - uses: actions/download-artifact@v4
+        with:
+          name: memory-windows-x86_64
+          path: built/memory-windows-x86_64
+      - name: checksum refusal, install, command and uninstall
+        env:
+          CANDIDATE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.0' }}
+        run: |
+          python3 -m unittest discover -s packaging/test -p 'test_manager_fixture.py'
+          python3 packaging/managers/smoke.py --manager "${{ matrix.manager }}" \
+            --built built --out package-qualification --tag "$CANDIDATE_TAG" \
+            --scoop .qualification-scoop
+      - name: retain package qualification receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-qualification-${{ matrix.manager }}
+          path: |
+            package-qualification/checksums.txt
+            package-qualification/public-manifests/
+            package-qualification/qualification.json
+          if-no-files-found: warn
+
   release-assets:
     # On a version tag only: attach each platform's image to the GitHub release under the names
     # install.sh, the Homebrew formula and the Scoop manifest download (memory-<tag>-<os>-<arch>,
@@ -169,7 +226,7 @@ jobs:
     # (#509, #404). ReleaseAssetsTest runs the naming step below and install.sh against its output. Needs every build cell, so a platform that fails its smoke test blocks all assets rather
     # than shipping a release with one missing.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, package-managers]
     runs-on: ubuntu-latest
     permissions:
       contents: write

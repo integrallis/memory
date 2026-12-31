@@ -548,6 +548,48 @@ credential identity (S1, #458), holding the erasure credential is the erasure ca
 the purge pass runs before the command returns, so `purgeStatus` is `PURGED`; a server purges in
 the background by `purgeDeadline`. It takes no `--agent`.
 
+### `memory hook`
+
+`memory hook capture` and `memory hook context` are explicit building blocks for coding-agent
+hook scripts. Both use the configured embedded store or server and the same tenant, user and agent
+identity as other commands. Choose a separate namespace per repository; the command does not infer
+an identity or grant from a repository path. Running `memory hook` alone is a usage error.
+
+### `memory hook capture`
+
+`memory hook capture TEXT` redacts recognized credential patterns before submitting the selected
+fact as `semantic` with `HOOK` authority, through the normal admission path. Nonblank input is
+limited to 65,536 UTF-16 characters; it is refused, never silently truncated, above that bound.
+The response contains only `decision` and `id`, so a duplicate decision cannot echo an existing
+record's raw text. A policy excluding `HOOK` refuses with exit 3. The command has no authority
+override. Redaction is pattern-based, not a guarantee that arbitrary secrets are detected.
+
+Choose a fact in the hook using an explicit capture rule; do not forward the complete tool output,
+environment, or transcript. Capture itself uses no generative extraction, while the backend's
+configured admission and model settings still apply. For notes that should be promoted only after
+a successful task, use `memory task note` and `memory task end` instead.
+
+### `memory hook context`
+
+`memory hook context QUERY` recalls accessible memories, then emits the same `context` document
+as `recall --context-chars`: `text` and `maxChars`, without raw records outside the block.
+`--max-chars` defaults to 2,000 (30..65,536), includes the complete data label and bullets, and
+`--limit` defaults to 10 candidates. Each item is redacted before its 200-character truncation;
+items that do not fit the remaining budget are omitted. Empty retrieval, or no fitting item,
+returns an empty `text`. This is a character cap, not a token budget or a prompt-injection defense.
+It does not touch access counters.
+
+A session-start hook can request context for the task. An after-tool hook can capture a fact
+selected by its capture rule and request context for the next action. A stop hook can request a
+final context block or settle an explicit task; neither command automatically captures transcripts
+or changes task outcomes. With `-o json`, read the document's `text` field and place it in the coding
+agent's data/context field. Hook registration and that agent-specific envelope belong to the caller.
+
+```sh
+memory --namespace repo-example hook capture 'Build this project with Java 25.' -o json
+memory --namespace repo-example hook context 'How do I build this project?' --max-chars 2000 -o json
+```
+
 ### `memory task`
 
 A coding agent's task scope (#292; the library's `TaskScope`, the server's `/api/v1/tasks`). Notes

@@ -137,6 +137,8 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
               LlmFactExtractor.instruction(knownPredicates, salience), text, maxOutputTokens);
     } catch (RuntimeException e) {
       callFailures.incrementAndGet();
+      if (e instanceof com.integrallis.memory.server.InferenceBudget.Unavailable unavailable)
+        throw unavailable;
       if (failOnError) {
         throw new IllegalStateException("Fact extraction failed: " + e.getMessage(), e);
       }
@@ -176,6 +178,8 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
       }
     } catch (RuntimeException e) {
       callFailures.addAndGet(users.size());
+      if (e instanceof com.integrallis.memory.server.InferenceBudget.Unavailable unavailable)
+        throw unavailable;
       if (failOnError) {
         throw new IllegalStateException("Fact extraction batch failed: " + e.getMessage(), e);
       }
