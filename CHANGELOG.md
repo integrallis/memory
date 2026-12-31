@@ -10,6 +10,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   LoCoMo raw turns (`locomo-turns`, the C3/C5 haystack), a `lookahead` ablation group, and files
   query vectors by query id, since LoCoMo's question ids contain a slash.
 
+- The CLI parity test finds equal-score ties itself (the same fused score, or the same score on
+  every signal) and compares only a tied run as a multiset, reporting each one; it no longer fails
+  on whichever order each store's record IDs gave a tie (#74).
+
+- `hook capture` submits credential-redacted selected facts with HOOK authority, and `hook context`
+  returns bounded labelled context in embedded and remote CLI modes (#74, #448). Admission and
+  identity checks apply; capture receipts omit content. No coding-task accuracy claim is made.
+
 - Optional Spring AI Session compaction uses a lazy local ModelJars runtime, respects an
   application's summarizer override, and retains model/route metadata on its compaction boundary.
   An explicit model is required pending dialogue-quality qualification (#447); no hosted fallback.

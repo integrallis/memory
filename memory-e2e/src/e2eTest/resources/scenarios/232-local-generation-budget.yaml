@@ -1,0 +1,50 @@
+name: local-generation-budget
+source: "#182; real bootJar with the existing recorded Qwen extraction fixture, for functional budget wiring only"
+story: >-
+  Local fact extraction uses the shared bounded generation executor and reports its operations.
+  Disabling the budget preserves the recorded answer while leaving the executor counters at zero.
+  This tests the serving boundary and does not measure model latency or host CPU isolation.
+server:
+  env:
+    MEMORY_EMBEDDER: minilm
+    MEMORY_FACTS: "true"
+    MEMORY_FACTS_FAIL_ON_ERROR: "true"
+    MEMORY_TESTING_ENABLED: "true"
+    MEMORY_TESTING_CHAT_REPLAY: replay
+    MEMORY_TESTING_CHAT_REPLAY_DIR: "${chatReplayFixtures}"
+    MEMORY_LOCAL_GENERATION_BUDGET: "true"
+    MEMORY_LOCAL_GENERATION_WORKERS: "1"
+    MEMORY_LOCAL_GENERATION_QUEUE_CAPACITY: "2"
+steps:
+  - config: {}
+    expect:
+      fields:
+        data.localGenerationBudget: "true"
+        data.localGenerationWorkers: "1"
+        data.localGenerationQueueCapacity: "2"
+        data.localGenerationCompleted: "0"
+  - remember: {userId: budget-on, authority: HUMAN, text: "Maria Okafor works at Initech as a data engineer."}
+    expect:
+      status: 201
+      fields: {data.metadata.object: Initech}
+  - config: {}
+    expect:
+      fields:
+        data.localGenerationCompleted: "1"
+        data.localGenerationQueued: "0"
+        data.localGenerationRejected: "0"
+        data.chatReplayServed: "1"
+  - restart:
+      env:
+        MEMORY_LOCAL_GENERATION_BUDGET: "false"
+  - remember: {userId: budget-off, authority: HUMAN, text: "Maria Okafor works at Initech as a data engineer."}
+    expect:
+      status: 201
+      fields: {data.metadata.object: Initech}
+  - config: {}
+    expect:
+      fields:
+        data.localGenerationBudget: "false"
+        data.localGenerationCompleted: "0"
+        data.localGenerationQueued: "0"
+        data.chatReplayServed: "1"

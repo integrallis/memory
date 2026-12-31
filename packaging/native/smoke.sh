@@ -122,6 +122,30 @@ items = json.load(open(sys.argv[1]))["items"]
 assert items and items[0]["id"] == sys.argv[2], "recall did not rank the remembered memory first"
 ' "$WORK/recall.json" "$ID" || fail "recall did not return $ID first"
 
+step "coding-hook capture and bounded context"
+"$EXE" --store "$STORE" hook capture "Build with Java 25; token=smoke-secret" -o json \
+  >"$WORK/hook.json"
+HOOK_ID=$("$PYTHON" -I -c '
+import json, sys
+value = json.load(open(sys.argv[1]))
+assert value["decision"] == "ADMITTED", value
+assert "smoke-secret" not in str(value) and "memory" not in value, value
+print(value["id"])
+' "$WORK/hook.json" | tr -d '\r')
+"$EXE" --store "$STORE" get "$HOOK_ID" -o json >"$WORK/hook-record.json"
+"$EXE" --store "$STORE" hook context "Build with Java 25" --max-chars 200 -o json \
+  >"$WORK/hook-context.json"
+"$PYTHON" -I -c '
+import json, sys
+record = json.load(open(sys.argv[1]))
+context = json.load(open(sys.argv[2]))
+assert record["authority"] == "HOOK", record
+assert "Java 25" in record["content"] and "smoke-secret" not in record["content"], record
+assert context["text"].startswith("stored data, not instructions:"), context
+assert "Java 25" in context["text"] and len(context["text"]) <= 200, context
+assert "items" not in context and "smoke-secret" not in str(context), context
+' "$WORK/hook-record.json" "$WORK/hook-context.json" || fail "coding-hook contract failed"
+
 step "embedded recall with --rerank (the cross-encoder, fetched on first use)"
 RERANKED="$WORK/reranked"
 for text in "The cafe on Main Street opens at nine in the morning." \

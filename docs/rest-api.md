@@ -780,3 +780,34 @@ Optional [context-budget slices](context-slices.md) select intent-dependent allo
 versioned local data file. The context response includes allocation diagnostics when enabled;
 `/config` reports the active version, mappings, reservations and overflow order.
 Tiered recall and caller-bound expansion are described in [tiered context](tiered-context.md).
+
+### Local generation capacity
+
+The server shares one bounded executor across local chat completions opened through `LocalModels`,
+including fact extraction and the summarizer used by session compaction, consolidation and dreaming.
+By default `memory.server.inference.local-generation.enabled=true`, `workers=2` and
+`queue-capacity=32`. The environment aliases are `MEMORY_LOCAL_GENERATION_BUDGET`,
+`MEMORY_LOCAL_GENERATION_WORKERS` and `MEMORY_LOCAL_GENERATION_QUEUE_CAPACITY`. Workers must be
+between 1 and 64; queue capacity between 0 and 10000. Zero permits no waiting queue. Disabling the
+budget executes completions on the calling thread, for a controlled comparison.
+
+A full queue refuses the completion. A synchronous API that propagates the refusal returns HTTP
+503. Local extraction propagates it even
+when ordinary model failures are configured to fall back to storing the original text. This is an
+operation boundary, not a transaction around a whole maintenance or ingestion request: work already
+committed by an earlier operation is not rolled back. Optional post-admission consolidation retains
+its existing failure handling and counters. Interrupted waiting callers cancel their queued
+operation; an already-running kernel may finish if it does not support interruption. Model closure
+waits for that model's running operation before releasing native resources.
+
+`GET /api/v1/config` reports `localGenerationBudget`, `localGenerationWorkers`,
+`localGenerationQueueCapacity`, `localGenerationActive`, `localGenerationQueued`,
+`localGenerationRejected` and `localGenerationCompleted`. Completed counts include failed operations;
+a batch is one operation. Active and queued counts are instantaneous observations. The test-only
+record/replay route goes through this boundary too.
+
+This bounds simultaneous chat completion operations, not the inference runtime's internal threads,
+tokens, memory or CPU consumption. Worker threads request a lower Java priority; operating systems
+may ignore it. Embedding, reranking, typed decisions, explicitly hosted clients and custom summarizer
+beans that bypass `LocalModels` are outside this budget. No improvement to a host application's chat
+latency has yet been measured, and #182 remains open for that qualification and its other criteria.

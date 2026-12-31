@@ -112,6 +112,9 @@ public class ConfigController {
   private ObjectProvider<com.integrallis.memory.server.ChatReplayWiring.Settings> chatReplay;
 
   @org.springframework.beans.factory.annotation.Autowired
+  private com.integrallis.memory.server.InferenceBudget localInferenceBudget;
+
+  @org.springframework.beans.factory.annotation.Autowired
   private com.integrallis.memory.server.access.ApiAccessConfiguration.Bind bind;
 
   /** The DNS rebinding check on every route (#678), for the origins and hosts it admits. */
@@ -571,6 +574,7 @@ public class ConfigController {
     // whether
     // local chat stages answer from recorded fixtures (chat replay) and how often they did.
     chatReplay.ifAvailable(settings -> config.putAll(settings.describe()));
+    config.putAll(localInferenceBudget.describe());
     config.put("consolidation", String.valueOf(consolidation));
     // How the tier cuts sections (#282): arrival, event-time or session.
     var ordered = consolidationService.getIfAvailable();
