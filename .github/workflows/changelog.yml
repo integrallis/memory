@@ -37,16 +37,27 @@ jobs:
       - name: Assembler and check regression tests
         run: python -m unittest discover -s tools/changelog -p 'test_*.py' -v
       - name: Check the fragments and the pull request's CHANGELOG.md change
+        # On a pull request the checker runs from the base branch's copy, so a pull request cannot
+        # weaken the rules it is checked by in the same diff. Only the first pull request, which
+        # adds the checker, runs its own copy.
         env:
           EVENT: ${{ github.event_name }}
           RELEASE_LABEL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'changelog-release') }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            if [ "$RELEASE_LABEL" = true ]; then
-              python tools/changelog/changelog.py check --base HEAD^1 --release
-            else
-              python tools/changelog/changelog.py check --base HEAD^1
-            fi
-          else
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
             python tools/changelog/changelog.py check
+            exit 0
           fi
+          tool=tools/changelog/changelog.py
+          if git cat-file -e HEAD^1:tools/changelog/changelog.py 2>/dev/null; then
+            mkdir -p "$RUNNER_TEMP/base-tools"
+            git archive HEAD^1 tools/changelog tools/release | tar -x -C "$RUNNER_TEMP/base-tools"
+            tool="$RUNNER_TEMP/base-tools/tools/changelog/changelog.py"
+            echo "checker: the base branch's copy ($(git rev-parse HEAD^1))"
+          else
+            echo "::notice::the base branch has no changelog checker yet; running this pull request's copy"
+          fi
+          args=(--root "$GITHUB_WORKSPACE" check --base HEAD^1)
+          if [ "$RELEASE_LABEL" = true ]; then args+=(--release); fi
+          python "$tool" "${args[@]}"

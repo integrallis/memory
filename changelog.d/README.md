@@ -19,8 +19,9 @@ spaces, at most one blank line between bullets, and one newline at the end. It h
   some with commas, which a record id may not hold since #696 (#723).
 ```
 
-Do not edit `CHANGELOG.md`. The `changelog` workflow fails a pull request that changes it, and
-fails a fragment that breaks these rules. To run the same check locally:
+Do not edit `CHANGELOG.md`, or a fragment another pull request has already merged. The
+`changelog` workflow fails a pull request that changes either, and fails a fragment that breaks
+these rules. To run the same check locally:
 
 ```bash
 python3 tools/changelog/changelog.py check --base "$(git merge-base origin/main HEAD)"
@@ -36,6 +37,8 @@ python3 tools/changelog/changelog.py assemble --version <version> --date <YYYY-M
 
 which writes a `## <version> - <date>` section into `CHANGELOG.md`: the fragments in filename
 order (digit runs compared as numbers), then any text still under `## Unreleased`. It deletes the
-fragments it wrote. That pull request carries the `changelog-release` label, which allows it to
-change `CHANGELOG.md`. A published version section must still stay byte for byte as it was, and
-no fragment may remain.
+fragments it wrote. If it cannot finish, it leaves `CHANGELOG.md` and every fragment as they were.
+That pull request carries the `changelog-release` label, which allows it to change
+`CHANGELOG.md`. A published version section must still stay byte for byte as it was, no fragment
+may remain, and every merged fragment and the text under `## Unreleased` must appear verbatim in
+the one new section.

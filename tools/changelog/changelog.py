@@ -10,27 +10,34 @@ into the new version's section and deletes them.
 Subcommands:
 
   check [--base REV] [--release]
-      Validates every fragment. With --base, also compares CHANGELOG.md with its content at REV:
-      without --release any change fails; with --release (the release pull request, which carries
-      the override label) every version section present at REV must be unchanged and no fragment
-      may remain.
+      Validates every fragment, and refuses a symlinked CHANGELOG.md. With --base, also compares
+      with REV. Without --release, any change to CHANGELOG.md fails, and so does deleting or
+      changing a fragment that REV already holds. With --release (the release pull request, which
+      carries the override label): every version section present at REV must be unchanged, no
+      fragment may remain, exactly one version section must be new, and every fragment REV held
+      and REV's text under `## Unreleased` must appear verbatim in it.
   assemble --version V --date YYYY-MM-DD [--dry-run]
       Writes `## V - YYYY-MM-DD` in place of `## Unreleased` (or above the newest version when
       there is none): the fragments in filename order, then any text left under `## Unreleased`.
       Deletes the fragments. Refuses a malformed fragment, an existing section for V, or an empty
-      release. --dry-run prints the new CHANGELOG.md and changes nothing.
+      release. All or nothing: CHANGELOG.md is replaced by one rename, and if a fragment cannot be
+      deleted the original CHANGELOG.md and every fragment are put back. --dry-run prints the new
+      CHANGELOG.md and changes nothing.
   verify-release --version V
-      Fails unless CHANGELOG.md has a section for V and no fragment is pending. The release
-      workflow runs it before a live publish.
+      Fails unless CHANGELOG.md has a non-empty section for V and no fragment is pending. Every
+      workflow a release tag triggers runs it before it publishes anything.
 
 Pure standard library; deterministic: the output depends only on the files and the arguments.
 """
 import argparse
 import datetime
+import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "release"))
@@ -42,6 +49,8 @@ CHANGELOG = "CHANGELOG.md"
 IGNORED = frozenset({"README.md"})
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 UNRELEASED = "## Unreleased"
+# A Markdown ATX heading, indented or not: the release owns the headings.
+HEADING = re.compile(r"\s*#{1,6}(\s|$)")
 
 
 class ChangelogError(Exception):
@@ -52,6 +61,12 @@ def natural_key(name):
     """Filename order with digit runs compared as numbers: 99-x.md before 723-x.md."""
     return [(0, int(part), "") if part.isdigit() else (1, 0, part)
             for part in re.split(r"(\d+)", name) if part]
+
+
+def assembly_key(name):
+    """Natural order, then the plain name, so names with equal natural keys (01-a.md, 1-a.md)
+    still have one order whatever the directory listing returns."""
+    return natural_key(name), name
 
 
 def fragment_errors(name, data):
@@ -80,6 +95,8 @@ def fragment_errors(name, data):
     for number, line in enumerate(lines, 1):
         if line != line.rstrip():
             errors.append(f"line {number}: trailing whitespace")
+        if HEADING.match(line):
+            errors.append(f"line {number}: a heading, indented or not, belongs to the release")
         if not line:
             if number > 1 and not lines[number - 2]:
                 errors.append(f"line {number}: two blank lines in a row")
@@ -100,7 +117,7 @@ def fragment_paths(root):
     if directory.is_symlink() or not directory.is_dir():
         raise ChangelogError(f"{FRAGMENT_DIR} must be a directory")
     return sorted((p for p in directory.iterdir() if p.name not in IGNORED),
-                  key=lambda p: natural_key(p.name))
+                  key=lambda p: assembly_key(p.name))
 
 
 def load_fragments(root):
@@ -142,6 +159,80 @@ def published(text):
             raise ChangelogError(f"{CHANGELOG}: heading {heading!r} appears twice")
         result[heading] = raw
     return result
+
+
+def changelog_path(root):
+    """CHANGELOG.md as a regular file in root, never through a symlink."""
+    path = root / CHANGELOG
+    if path.is_symlink():
+        raise ChangelogError(f"{CHANGELOG} must be a regular file, not a symlink")
+    return path
+
+
+def read_changelog(root):
+    path = changelog_path(root)
+    if not path.is_file():
+        raise ChangelogError(f"{CHANGELOG} is missing")
+    return path.read_bytes().decode("utf-8")
+
+
+def unreleased_body(text):
+    """The text under `## Unreleased`, stripped of surrounding blank lines; '' when absent."""
+    for heading, raw in sections(text)[1]:
+        if heading == UNRELEASED:
+            return raw.split("\n", 1)[1].strip("\n") if "\n" in raw else ""
+    return ""
+
+
+def section_body(raw):
+    return raw.split("\n", 1)[1].strip("\n") if "\n" in raw else ""
+
+
+def write_atomic(path, text):
+    """Replaces path with text in one rename, keeping its mode; nothing changes on failure."""
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def assemble(root, version, date):
+    """Writes the release section and deletes the fragments, or leaves every file as it was."""
+    fragments = load_fragments(root)
+    path = changelog_path(root)
+    original = read_changelog(root)
+    write_atomic(path, assemble_text(original, fragments, version, date))
+    removed = []
+    try:
+        for name, text in fragments:
+            (root / FRAGMENT_DIR / name).unlink()
+            removed.append((name, text))
+    except OSError as exc:
+        restore = []
+        for name, text in removed:
+            try:
+                (root / FRAGMENT_DIR / name).write_bytes(text.encode("utf-8"))
+            except OSError:
+                restore.append(f"{FRAGMENT_DIR}/{name}")
+        try:
+            write_atomic(path, original)
+        except OSError:
+            restore.append(CHANGELOG)
+        if restore:
+            raise ChangelogError(f"could not delete a fragment ({exc}), and could not restore "
+                                 + ", ".join(restore)) from exc
+        raise ChangelogError(f"could not delete a fragment ({exc}); {CHANGELOG} and every "
+                             "fragment were left as they were") from exc
+    return fragments
 
 
 def version_of(heading):
@@ -196,31 +287,53 @@ def git_show(root, rev, path):
                           capture_output=True, check=True).stdout
 
 
+def base_fragments(root, rev):
+    """{name: bytes} for every fragment committed at rev."""
+    listing = subprocess.run(["git", "-C", str(root), "ls-tree", "--name-only", f"{rev}:{FRAGMENT_DIR}"],
+                             capture_output=True, text=True)
+    if listing.returncode != 0:
+        return {}
+    return {name: git_show(root, rev, f"{FRAGMENT_DIR}/{name}")
+            for name in listing.stdout.splitlines() if name and name not in IGNORED}
+
+
 def check(root, base=None, release=False):
     """Every problem with the fragments and with CHANGELOG.md's change since base."""
     problems = []
     try:
-        fragments = load_fragments(root)
+        load_fragments(root)
     except ChangelogError as exc:
         problems.extend(str(exc).splitlines())
-        fragments = None
+    path = root / CHANGELOG
+    if path.is_symlink():
+        problems.append(f"{CHANGELOG} must be a regular file, not a symlink")
     if base is None:
         return problems
     before = git_show(root, base, CHANGELOG)
-    path = root / CHANGELOG
-    after = path.read_bytes() if path.is_file() else None
+    after = path.read_bytes() if path.is_file() and not path.is_symlink() else None
+    committed = base_fragments(root, base)
+    directory = root / FRAGMENT_DIR
     if not release:
         if before != after:
             problems.append(
                 f"{CHANGELOG} changed. Put the entry in {FRAGMENT_DIR}/<issue>-<slug>.md instead "
                 f"(see {FRAGMENT_DIR}/README.md); only the release pull request, labelled "
                 "changelog-release, edits CHANGELOG.md.")
+        for name, data in sorted(committed.items()):
+            current = directory / name
+            if not current.is_file() or current.is_symlink():
+                problems.append(f"{FRAGMENT_DIR}/{name} is already on the base branch and was "
+                                "deleted; only the release pull request removes fragments")
+            elif current.read_bytes() != data:
+                problems.append(f"{FRAGMENT_DIR}/{name} is already on the base branch and was "
+                                "modified; another pull request's entry is not this one's to change")
         return problems
     if after is None:
         return problems + [f"{CHANGELOG} is missing"]
     try:
-        old = published(before.decode("utf-8")) if before is not None else {}
-        new = published(after.decode("utf-8"))
+        old_text = before.decode("utf-8") if before is not None else ""
+        new_text = after.decode("utf-8")
+        old, new = published(old_text), published(new_text)
     except (UnicodeDecodeError, ChangelogError) as exc:
         return problems + [str(exc)]
     for heading, raw in old.items():
@@ -230,15 +343,34 @@ def check(root, base=None, release=False):
             problems.append(f"{CHANGELOG}: published section {heading!r} was edited")
     if fragment_paths(root):
         problems.append(f"release pull request: {FRAGMENT_DIR}/ still holds fragments; run assemble")
+    added = [heading for heading in new if heading not in old]
+    if len(added) != 1:
+        return problems + [f"release pull request: expected exactly one new version section, "
+                           f"found {len(added)}"]
+    body = section_body(new[added[0]])
+    for name, data in sorted(committed.items()):
+        try:
+            entry = data.decode("utf-8").rstrip("\n")
+        except UnicodeDecodeError:
+            entry = None
+        if entry is None or entry not in body:
+            problems.append(f"release pull request: {FRAGMENT_DIR}/{name} from the base branch "
+                            f"does not appear verbatim in {added[0]!r}")
+    pending = unreleased_body(old_text)
+    if pending and pending not in body:
+        problems.append(f"release pull request: the base branch's {UNRELEASED} text does not "
+                        f"appear verbatim in {added[0]!r}")
     return problems
 
 
 def verify_release(root, version):
-    path = root / CHANGELOG
-    headings = [h for h, _ in sections(path.read_text(encoding="utf-8"))[1]] if path.is_file() else []
+    parts = sections(read_changelog(root))[1]
     problems = []
-    if not any(version_of(h) == version for h in headings if h != UNRELEASED):
+    matches = [raw for heading, raw in parts if heading != UNRELEASED and version_of(heading) == version]
+    if not matches:
         problems.append(f"{CHANGELOG} has no section for {version}; run assemble in the release pull request")
+    elif not any(section_body(raw).strip() for raw in matches):
+        problems.append(f"{CHANGELOG}: the section for {version} is empty")
     if fragment_paths(root):
         problems.append(f"{FRAGMENT_DIR}/ still holds fragments that are not in the release")
     return problems
@@ -267,18 +399,14 @@ def main(argv=None):
         elif args.command == "verify-release":
             problems = verify_release(root, args.version)
         else:
-            fragments = load_fragments(root)
-            path = root / CHANGELOG
-            text = assemble_text(path.read_text(encoding="utf-8"), fragments, args.version, args.date)
             if args.dry_run:
+                text = assemble_text(read_changelog(root), load_fragments(root), args.version, args.date)
                 sys.stdout.write(text)
                 return 0
-            path.write_text(text, encoding="utf-8")
-            for name, _ in fragments:
-                (root / FRAGMENT_DIR / name).unlink()
+            fragments = assemble(root, args.version, args.date)
             print(f"assembled {len(fragments)} fragment(s) into {CHANGELOG} as {args.version}")
             return 0
-    except (ChangelogError, ValueError, OSError) as exc:
+    except (ChangelogError, ValueError, OSError, UnicodeDecodeError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
     for problem in problems:

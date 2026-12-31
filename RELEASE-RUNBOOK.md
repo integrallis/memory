@@ -81,8 +81,10 @@ python3 tools/changelog/changelog.py assemble --version <release-version> --date
 
 Label the release PR `changelog-release`. The `changelog` workflow fails any other PR that changes
 `CHANGELOG.md`, and fails the release PR too if it edits a published version section or leaves a
-fragment in `changelog.d/`. A live release run refuses a tag whose version has no `CHANGELOG.md`
-section, or whose fragments are still pending. Then tag the merged release commit:
+fragment in `changelog.d/`, or if a merged fragment or the `## Unreleased` text is missing from
+the new section. On a release tag, the Central publish (`release.yml`), the container push
+(`container.yml`) and the GitHub release assets (`native-image.yml`) each refuse a version with no
+`CHANGELOG.md` section, an empty one, or pending fragments. Then tag the merged release commit:
 
 ```bash
 VERSION=$(grep -E '^version *=' gradle.properties | cut -d= -f2 | tr -d ' ')

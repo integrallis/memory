@@ -1,13 +1,15 @@
 """Changelog fragments: the assembler and the pull-request check, on real files and real git."""
+import os
 from pathlib import Path
-import shutil
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
-from changelog import (ChangelogError, assemble_text, check, fragment_errors, load_fragments,
-                       main, verify_release)
+from changelog import (ChangelogError, assemble_text, assembly_key, check, fragment_errors,
+                       fragment_paths, load_fragments, main, verify_release)
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -109,6 +111,16 @@ class FragmentRulesTest(unittest.TestCase):
                 self.assertTrue(self.errors(text), label)
         self.assertEqual(["is not valid UTF-8"], self.errors(b"- \xff\n"))
 
+    def test_a_tab_alone_is_refused(self):
+        self.assertEqual(["has a tab; indent with spaces"], self.errors("- Entry\twith a tab.\n"))
+
+    def test_an_indented_heading_is_refused(self):
+        for text in ("- Entry.\n  ## Sub-section\n", "- Entry.\n   ### Fixed\n", "- Entry.\n  #\n"):
+            with self.subTest(text=text):
+                errors = self.errors(text)
+                self.assertTrue(any("heading" in e for e in errors), errors)
+        self.assertEqual([], self.errors("- Entry.\n  #723 and #696 are related.\n"))
+
 
 class AssembleTest(unittest.TestCase):
     def test_first_release_takes_fragments_then_the_unreleased_base(self):
@@ -207,6 +219,83 @@ class AssembleTest(unittest.TestCase):
             self.assertEqual([], verify_release(ws.root, "0.1.0"))
 
 
+class OrderAndAtomicityTest(unittest.TestCase):
+    def test_equal_natural_keys_still_have_one_order(self):
+        self.assertNotEqual(assembly_key("01-a.md"), assembly_key("1-a.md"))
+        names = ["1-a.md", "01-a.md", "10-a.md", "2-a.md", "001-a.md"]
+        self.assertEqual(["001-a.md", "01-a.md", "1-a.md", "2-a.md", "10-a.md"],
+                         sorted(names, key=assembly_key))
+        self.assertEqual(sorted(names, key=assembly_key), sorted(reversed(names), key=assembly_key))
+        with Workspace(PREAMBLE, {n: f"- {n}\n" for n in names}) as ws:
+            self.assertEqual(["001-a.md", "01-a.md", "1-a.md", "2-a.md", "10-a.md"],
+                             [p.name for p in fragment_paths(ws.root)])
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores permissions")
+    def test_undeletable_fragments_leave_every_file_as_it_was(self):
+        text = PREAMBLE + "## Unreleased\n\n" + PUBLISHED
+        with Workspace(text, {"1-a.md": "- A.\n", "2-b.md": "- B.\n"}) as ws:
+            directory = ws.root / "changelog.d"
+            os.chmod(ws.root / "CHANGELOG.md", 0o640)
+            os.chmod(directory, 0o555)
+            try:
+                result = run(ws.root, "assemble", "--version", "0.2.0", "--date", "2027-02-01")
+            finally:
+                os.chmod(directory, 0o755)
+            self.assertEqual(1, result.returncode)
+            self.assertIn("left as they were", result.stderr)
+            self.assertEqual(text, ws.changelog())
+            self.assertEqual(0o640, os.stat(ws.root / "CHANGELOG.md").st_mode & 0o777)
+            self.assertEqual(["1-a.md", "2-b.md", "README.md"], ws.names())
+            self.assertEqual([], [p.name for p in ws.root.iterdir() if p.name.endswith(".tmp")])
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores permissions")
+    def test_an_unwritable_root_changes_nothing(self):
+        text = PREAMBLE + "## Unreleased\n"
+        with Workspace(text, {"1-a.md": "- A.\n"}) as ws:
+            os.chmod(ws.root, 0o555)
+            try:
+                result = run(ws.root, "assemble", "--version", "0.1.0", "--date", "2027-01-05")
+            finally:
+                os.chmod(ws.root, 0o755)
+            self.assertEqual(1, result.returncode)
+            self.assertEqual(text, ws.changelog())
+            self.assertEqual(["1-a.md", "README.md"], ws.names())
+
+    def test_a_failure_after_some_deletions_restores_them(self):
+        # Fault injection: the real unlink runs on real files, and the second call fails, as a
+        # file that cannot be deleted mid-way would. Permissions cannot fail one file of a
+        # directory alone on Linux.
+        text = PREAMBLE + "## Unreleased\n"
+        frags = {"1-a.md": "- A.\n", "2-b.md": "- B.\n", "3-c.md": "- C.\n"}
+        real = Path.unlink
+        calls = []
+
+        def unlink(path, *args, **kwargs):
+            calls.append(path.name)
+            if len(calls) == 2:
+                raise PermissionError("injected")
+            return real(path, *args, **kwargs)
+
+        with Workspace(text, frags) as ws, mock.patch.object(Path, "unlink", unlink):
+            self.assertEqual(1, main(["--root", str(ws.root), "assemble", "--version", "0.1.0",
+                                      "--date", "2027-01-05"]))
+            self.assertEqual(text, ws.changelog())
+            self.assertEqual(["1-a.md", "2-b.md", "3-c.md", "README.md"], ws.names())
+            self.assertEqual("- A.\n", (ws.root / "changelog.d" / "1-a.md").read_text())
+
+    def test_a_symlinked_changelog_is_refused_everywhere(self):
+        with Workspace(PREAMBLE + PUBLISHED, {"1-a.md": "- A.\n"}) as ws:
+            real = ws.root / "real.md"
+            (ws.root / "CHANGELOG.md").rename(real)
+            (ws.root / "CHANGELOG.md").symlink_to(real)
+            self.assertTrue(any("symlink" in p for p in check(ws.root)))
+            result = run(ws.root, "assemble", "--version", "0.2.0", "--date", "2027-02-01")
+            self.assertEqual(1, result.returncode)
+            self.assertIn("symlink", result.stderr)
+            self.assertEqual(PREAMBLE + PUBLISHED, real.read_text())
+            self.assertEqual(1, run(ws.root, "verify-release", "--version", "0.1.0").returncode)
+
+
 class CheckTest(unittest.TestCase):
     BASE = PREAMBLE + "## Unreleased\n\n- Base entry.\n\n" + PUBLISHED
 
@@ -279,6 +368,47 @@ class CheckTest(unittest.TestCase):
                 problems = check(ws.root, base, release=True)
                 self.assertTrue(any(message in p for p in problems), problems)
 
+    def test_a_pull_request_may_not_delete_or_change_a_fragment_already_on_base(self):
+        for label, act, message in (
+            ("deleted", lambda ws: (ws.root / "changelog.d" / "840-other.md").unlink(), "was deleted"),
+            ("modified", lambda ws: ws.write("840-other.md", "- Reworded.\n"), "was modified"),
+        ):
+            with self.subTest(label), Workspace(self.BASE, {"840-other.md": "- Other PR.\n"}) as ws:
+                base = ws.commit()
+                act(ws)
+                ws.write("1-mine.md", "- Mine.\n")
+                problems = check(ws.root, base)
+                self.assertEqual(1, len(problems), problems)
+                self.assertIn(message, problems[0])
+        with Workspace(self.BASE, {"840-other.md": "- Other PR.\n"}) as ws:
+            base = ws.commit()
+            ws.write("1-mine.md", "- Mine.\n")
+            self.assertEqual([], check(ws.root, base))
+
+    def test_release_mode_requires_every_entry_verbatim_in_one_new_section(self):
+        frags = {"1-a.md": "- One.\n", "2-b.md": "- Two,\n  wrapped.\n"}
+        good = (PREAMBLE + "## 0.2.0 - 2027-02-01\n\n- One.\n\n- Two,\n  wrapped.\n\n- Base entry.\n\n"
+                + PUBLISHED)
+        cases = {
+            "dropped fragment": (good.replace("- Two,\n  wrapped.\n\n", ""), "2-b.md"),
+            "altered fragment": (good.replace("wrapped.", "re-wrapped."), "2-b.md"),
+            "dropped Unreleased text": (good.replace("- Base entry.\n\n", ""), "Unreleased"),
+            "two new sections": (good.replace("## 0.2.0 - 2027-02-01\n\n- One.\n\n",
+                                              "## 0.3.0 - 2027-03-01\n\n- One.\n\n## 0.2.0 - 2027-02-01\n\n"),
+                                 "exactly one new version section"),
+        }
+        with Workspace(self.BASE, frags) as ws:
+            base = ws.commit()
+            for name in frags:
+                (ws.root / "changelog.d" / name).unlink()
+            (ws.root / "CHANGELOG.md").write_text(good, encoding="utf-8")
+            self.assertEqual([], check(ws.root, base, release=True))
+            for label, (text, message) in cases.items():
+                with self.subTest(label):
+                    (ws.root / "CHANGELOG.md").write_text(text, encoding="utf-8")
+                    problems = check(ws.root, base, release=True)
+                    self.assertTrue(any(message in p for p in problems), problems)
+
     def test_release_without_base_and_unknown_base_are_refused(self):
         with Workspace(self.BASE) as ws:
             ws.commit()
@@ -306,6 +436,33 @@ class VerifyReleaseTest(unittest.TestCase):
             self.assertTrue(any("still holds" in p for p in verify_release(ws.root, "0.1.0")))
         with Workspace(PREAMBLE + "## Unreleased\n\n- Base.\n") as ws:
             self.assertTrue(verify_release(ws.root, "0.1.0"))
+
+    def test_an_empty_section_is_refused(self):
+        for text in (PREAMBLE + "## 0.1.0 - 2027-01-05\n", PREAMBLE + "## 0.1.0 - 2027-01-05\n\n\n"
+                     + "## 0.0.9 - 2026-12-01\n\n- Older.\n"):
+            with self.subTest(text=text), Workspace(text) as ws:
+                self.assertEqual(["CHANGELOG.md: the section for 0.1.0 is empty"],
+                                 verify_release(ws.root, "0.1.0"))
+
+    def test_every_workflow_a_release_tag_triggers_gates_before_publishing(self):
+        # Exhaustive over .github/workflows: a workflow whose push trigger names tags must run
+        # verify-release before its first publishing command.
+        publishing = re.compile(r"docker push|gh release (create|upload|edit)|arguments:\s*deploy")
+        tagged = []
+        for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+            text = "\n".join(re.sub(r"(^|\s)#.*$", "", line)
+                             for line in path.read_text(encoding="utf-8").splitlines())
+            trigger = text.split("\njobs:", 1)[0]
+            if not re.search(r"^    tags:", trigger, re.M):
+                continue
+            tagged.append(path.name)
+            gate = text.find("tools/changelog/changelog.py verify-release")
+            first = publishing.search(text)
+            with self.subTest(workflow=path.name):
+                self.assertNotEqual(-1, gate, "no verify-release step")
+                self.assertIsNotNone(first, "a tag-triggered workflow with no publishing step")
+                self.assertLess(gate, first.start(), "verify-release runs after publishing")
+        self.assertEqual(["container.yml", "native-image.yml", "release.yml"], tagged)
 
     def test_the_repository_itself(self):
         # main carries the Unreleased base and no version section yet, and every committed
