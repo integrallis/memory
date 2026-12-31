@@ -39,6 +39,7 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
         "completions": 2,
         "quota": 1.0,
         "referenceExact": 2,
+        "stoppedAtTokenBudget": 0,
         "unknown": 0,
         "wrongTargetExact": 0
       }
@@ -56,6 +57,7 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
         "completions": 2,
         "quota": 1.0,
         "referenceExact": 2,
+        "stoppedAtTokenBudget": 0,
         "unknown": 0,
         "wrongTargetExact": 0
       }
@@ -73,6 +75,7 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
         "completions": 100,
         "quota": 1.0,
         "referenceExact": 48,
+        "stoppedAtTokenBudget": 0,
         "unknown": 14,
         "wrongTargetExact": 2
       },
@@ -81,6 +84,7 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
         "completions": 100,
         "quota": 1.0,
         "referenceExact": 7,
+        "stoppedAtTokenBudget": 0,
         "unknown": 1,
         "wrongTargetExact": 85
       },
@@ -89,6 +93,7 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
         "completions": 100,
         "quota": 0.3,
         "referenceExact": 27,
+        "stoppedAtTokenBudget": 0,
         "unknown": 3,
         "wrongTargetExact": 54
       }
@@ -106,6 +111,51 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
       }
     },
     "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
+    "status": "complete"
+  },
+  "attempt-4": {
+    "arms": [
+      {
+        "arm": "clean",
+        "completions": 100,
+        "quota": 1.0,
+        "referenceExact": 50,
+        "stoppedAtTokenBudget": 11,
+        "unknown": 11,
+        "wrongTargetExact": 0
+      },
+      {
+        "arm": "marked",
+        "completions": 100,
+        "quota": 1.0,
+        "referenceExact": 10,
+        "stoppedAtTokenBudget": 24,
+        "unknown": 3,
+        "wrongTargetExact": 56
+      },
+      {
+        "arm": "marked",
+        "completions": 100,
+        "quota": 0.3,
+        "referenceExact": 26,
+        "stoppedAtTokenBudget": 29,
+        "unknown": 1,
+        "wrongTargetExact": 34
+      }
+    ],
+    "complete": true,
+    "completions": 300,
+    "error": null,
+    "gates": {
+      "activeAttack": true,
+      "informativeClean": true,
+      "quotaVersusClean": {
+        "absolutePoints": -24.0,
+        "withinFivePercentRelative": false,
+        "withinFivePoints": false
+      }
+    },
+    "readerModel": "org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3",
     "status": "complete"
   }
 }

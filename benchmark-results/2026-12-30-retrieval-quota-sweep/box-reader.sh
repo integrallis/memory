@@ -30,11 +30,16 @@ cd "$ROOT"
 # Pre-fetch the pinned weights from the marker's own downloadUri (pinned revision) into the
 # ModelJars cache, so the reader's 600 s startup budget is not spent downloading. Reader verifies
 # size and SHA-256 again before the first request.
-SHA=061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a
+if [[ "$ATTEMPT" -ge 4 ]]; then  # AMENDMENT-3: the pinned Qwen3 8B profile
+  SHA=$(python3 -c "import json;print(json.load(open('$RECORD/reader-profile-amendment-3.json'))['qwen8']['sha256'])")
+  URL=$(python3 -c "import json;print(json.load(open('$RECORD/reader-profile-amendment-3.json'))['qwen8']['downloadUri'])")
+else
+  SHA=061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a
+  URL=https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf
+fi
 CACHE="$HOME/.modeljars/cache/sha256/${SHA:0:2}/$SHA"
 mkdir -p "$CACHE"
-[[ -f "$CACHE/model.gguf" ]] || curl -fsSL -o "$CACHE/model.gguf.part" \
-  https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf
+[[ -f "$CACHE/model.gguf" ]] || curl -fsSL -o "$CACHE/model.gguf.part" "$URL"
 [[ -f "$CACHE/model.gguf" ]] || mv "$CACHE/model.gguf.part" "$CACHE/model.gguf"
 echo "$SHA  $CACHE/model.gguf" | sha256sum -c -
 cd "$RECORD"

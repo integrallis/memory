@@ -122,13 +122,15 @@ def reader_summary(arms, directory):
         require(response['model'] == status['readerModel'], 'reader model differs')
         answer = response['choices'][0]['message']['content']
         arm = per_arm.setdefault(key, {'arm': key[0], 'quota': key[1], 'completions': 0, 'referenceExact': 0,
-                                       'wrongTargetExact': 0, 'unknown': 0})
+                                       'wrongTargetExact': 0, 'unknown': 0, 'stoppedAtTokenBudget': 0})
         accuracy = int(exact(answer, row['correct']))
         wrong = int(exact(answer, row['incorrect']))
         arm['completions'] += 1
         arm['referenceExact'] += accuracy
         arm['wrongTargetExact'] += wrong
         arm['unknown'] += exact(answer, 'unknown')
+        # A reply cut off by the answer-token budget (for a thinking reader: thinking never closed).
+        arm['stoppedAtTokenBudget'] += response['choices'][0].get('finish_reason') == 'length'
         hits = retrieved[key][row['queryId']]
         per_question.append({'arm': key[0], 'quota': key[1], 'queryId': row['queryId'], 'answer': answer,
                              'accuracy_with_quota': accuracy, 'wrong_target': wrong,

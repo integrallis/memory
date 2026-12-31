@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- `LocalReader` accepts `--max-context`. `main` read it and the harness reader passed it, but the
+  option parser refused it, so every bounded local-reader launch exited at startup. A test now
+  checks that every option `main` reads is accepted. `occupancy_reader.Reader` takes an optional
+  pinned profile, thread count, heap and answer-token budget; its defaults stay the frozen
+  occupancy study's (2 threads, 3 GB, 64 tokens). The retrieval-quota record adds AMENDMENT-3,
+  a local-reader attempt with Qwen3 8B (#390).
+
 - `PoisoningSweep` runs the retrieval trust-quota sweep with `-Dmemory.bench.quotaSweepOut=<file>`
   (#390): clean, marked-untrusted at quotas 1.0 to 0.0, and unmarked arms in semantic and hybrid
   modes. It writes per-question rows with the untrusted fraction of the top k, the quota's

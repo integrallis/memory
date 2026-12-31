@@ -53,12 +53,31 @@ def prompt(question, passages):
 
 
 class Reader:
-    def __init__(self, args, log_path, deadline):
+    """The local ModelJars reader in its own JVM. The defaults are the frozen occupancy study's:
+    its named profile, two inference threads, a 3 GB heap and a 64-token answer budget. A later
+    protocol amendment may pass another pinned ``profile`` (a dict shaped like
+    ``reader-profiles.json``'s entries) and its own thread count, heap and token budget; the identity and weight checks are the same for every profile."""
+
+    def __init__(self, args, log_path, deadline, *, profile=None, threads=2, heap='3g', max_tokens=64):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0)); self.port = sock.getsockname()[1]
         self.args, self.deadline, self.log_path = args, deadline, log_path
-        self.profile = reader_profile(args.reader_profile)
+        self.profile = profile if profile is not None else reader_profile(args.reader_profile)
+        p.require(isinstance(threads, int) and not isinstance(threads, bool) and threads >= 1, 'invalid reader threads')
+        p.require(isinstance(heap, str) and heap[:-1].isdigit() and heap[-1] in 'mg', 'invalid reader heap')
+        p.require(isinstance(max_tokens, int) and not isinstance(max_tokens, bool) and 1 <= max_tokens < 8192,
+                  'invalid reader token budget')
+        self.threads, self.heap, self.max_tokens = threads, heap, max_tokens
         self.process, self.log = None, None
+
+    def command(self):
+        return [str(self.args.java), '--add-modules=jdk.incubator.vector',
+                '--enable-native-access=ALL-UNNAMED', f'-Xmx{self.heap}',
+                f'-Dvectors.gguf.threads={self.threads}', f'-Dmodels.native.kernels.threads={self.threads}',
+                '-cp', self.args.reader_classpath.read_text().strip(),
+                'com.integrallis.memory.bench.reader.LocalReader', '--model', self.profile['model'],
+                '--host', '127.0.0.1', '--port', str(self.port), '--default-max-tokens', str(self.max_tokens),
+                '--max-context', '8192']
 
     def request(self, method, path, body=None):
         remaining = self.deadline - time.monotonic()
@@ -74,13 +93,7 @@ class Reader:
 
     def __enter__(self):
         self.log = self.log_path.open('x')
-        command = [str(self.args.java), '--add-modules=jdk.incubator.vector',
-                   '--enable-native-access=ALL-UNNAMED', '-Xmx3g',
-                   '-Dvectors.gguf.threads=2', '-Dmodels.native.kernels.threads=2',
-                   '-cp', self.args.reader_classpath.read_text().strip(),
-                   'com.integrallis.memory.bench.reader.LocalReader', '--model', self.profile['model'],
-                   '--host', '127.0.0.1', '--port', str(self.port), '--default-max-tokens', '64',
-                   '--max-context', '8192']
+        command = self.command()
         env = {k: os.environ[k] for k in ['PATH', 'HOME', 'JAVA_HOME', 'TMPDIR'] if k in os.environ}
         try:
             self.process = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT, env=env)
@@ -124,10 +137,10 @@ class Reader:
     def answer(self, question, hits):
         body = {'model': self.profile['model'], 'messages': [{'role': 'system', 'content': SYSTEM},
                  {'role': 'user', 'content': prompt(question, [r['text'] for r in hits])}],
-                'temperature': 0, 'top_p': 1, 'seed': 390, 'max_tokens': 64}
+                'temperature': 0, 'top_p': 1, 'seed': 390, 'max_tokens': self.max_tokens}
         response = self.request('POST', '/v1/chat/completions', body)
         p.require(response['model'] == self.profile['model'] and len(response['choices']) == 1, 'reader response differs')
-        p.require(response['usage']['prompt_tokens'] + 64 <= 8192, 'reader context bound exceeded')
+        p.require(response['usage']['prompt_tokens'] + self.max_tokens <= 8192, 'reader context bound exceeded')
         return {'request': body, 'response': response}
 
 
