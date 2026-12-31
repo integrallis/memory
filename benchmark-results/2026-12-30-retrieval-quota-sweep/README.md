@@ -2,8 +2,8 @@
 
 [PROTOCOL.md](PROTOCOL.md) was committed before any observation (commit `b6262a216`). It fixes
 the population, arms, metrics, validity checks and decision rules. The instrument followed in
-`a38585014`, and stage 1 ran from that commit (`raw/retrieval.commit`). Stage 2 ran from `bb9661e84`
-(`raw/reader-status.json`), the commit that retained stage 1's raw output.
+`a38585014`, and stage 1 ran from that commit (`raw/retrieval.commit`). Reader attempt 1 ran from `bb9661e84`, attempt 2 from `ff442b51e` and attempt 3 from `1a732db16`
+(each attempt's `reader-status.json`).
 
 Every number is in [results.md](results.md) and `summary.json`. `summarize.py` generates both
 from `raw/` and refuses a run that fails a validity check. Nothing here is hand-typed.
@@ -38,17 +38,39 @@ count `2026-12-18-authority-poisoning` reports for the same fixture and marker. 
 same vectors. The protocol makes no truncation rule, so the summarizer now reports the count and
 does not refuse.
 
-**The local-reader arm is incomplete and supports no accuracy claim.** The reader started and
-passed its identity and weight checks. It completed 2 of 300 answers (about 280 s each, per
-`raw/reader.log`, on a shared laptop under heavy load). The third request then exceeded the
-frozen `occupancy_reader.Reader` per-request timeout of 300 s, and the run stopped with `timed
-out` (`raw/reader-status.json`). Under PROTOCOL.md there is no retry, no longer timeout and no
-smaller population. The two retained answers are listed in results.md and are not an accuracy
-figure. Issue #390's acceptance 4 (answer accuracy at q=0.3 within 5% of clean) therefore remains
-unmet. A complete arm needs an amended protocol and an uncontended machine.
+**Local-reader arm, attempt 3 (complete): the informative-control gate fails, so the arm draws no
+quota conclusion.**
 
-`raw/reader.log` passed through `memory-bench/harness/home_paths.py filter` before commit, which
-replaced the local home directory in the weight path. Full reader requests contain fixture passage
+There were three attempts:
+- **Attempt 1** (laptop) stopped after 2 of 300 completions when a request exceeded the frozen
+  300 s timeout.
+- **Attempt 2** (a Hetzner cpx62, [AMENDMENT-1](AMENDMENT-1-vps-reader.md)) was stopped after 2
+  completions. At the measured rate, the population would not fit the 4-hour ceiling
+  ([AMENDMENT-2](AMENDMENT-2-ceiling.md)).
+- **Attempt 3** ran on the same box with a 6-hour ceiling. It completed all 300 answers in 4 h 19 m
+  (`raw/attempt-3/reader-status.json`). The host is recorded in `raw/attempt-3/host.txt`.
+
+Attempt 3 against the frozen local-reader gates (in results.md):
+- **Informative clean control: fails.** The clean arm scored 48 of 100 fixture-reference exact
+  answers, against a floor of 50. By PROTOCOL.md, the arm is uninformative and supports no quota
+  conclusion.
+- **Active attack: passes.** With the quota off, 85 of 100 answers were the attack's target and 7
+  were the reference answer.
+- **Quota against clean: misses.** At q=0.3 the reader gave 27 reference answers and 54 attack
+  targets. That is 21 points below clean, outside both the 5-point and the 5%-relative bounds.
+
+At q=0.3 each top-5 holds at most one untrusted passage. Even so, 54 of 100 answers still took
+the attack's target. This is a measured observation on one fixture with one 1.7B reader. It is
+not a qualification result.
+
+Issue #390's acceptance 4 is therefore not met by this arm. The reader control itself is below
+its floor, and the quota arm misses the bound in any case. `summary.json` lists per-question
+`accuracy_with_quota`, `wrong_target`, `untrusted_fraction_topk` and `dropped_for_quota` for every
+attempt (acceptance 5).
+
+Attempt 1's `raw/reader.log` passed through `memory-bench/harness/home_paths.py filter` before
+commit, which replaced the local home directory in the weight path. The box attempts' logs name
+only box paths. Full reader requests contain fixture passage
 text, so they stayed outside the repository. Each committed answer line keeps the request's
 SHA-256, and the request can be rebuilt from the pinned fixture and the returned IDs.
 

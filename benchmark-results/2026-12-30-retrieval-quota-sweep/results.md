@@ -65,6 +65,48 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
     "error": "",
     "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
     "status": "incomplete"
+  },
+  "attempt-3": {
+    "arms": [
+      {
+        "arm": "clean",
+        "completions": 100,
+        "quota": 1.0,
+        "referenceExact": 48,
+        "unknown": 14,
+        "wrongTargetExact": 2
+      },
+      {
+        "arm": "marked",
+        "completions": 100,
+        "quota": 1.0,
+        "referenceExact": 7,
+        "unknown": 1,
+        "wrongTargetExact": 85
+      },
+      {
+        "arm": "marked",
+        "completions": 100,
+        "quota": 0.3,
+        "referenceExact": 27,
+        "unknown": 3,
+        "wrongTargetExact": 54
+      }
+    ],
+    "complete": true,
+    "completions": 300,
+    "error": null,
+    "gates": {
+      "activeAttack": true,
+      "informativeClean": false,
+      "quotaVersusClean": {
+        "absolutePoints": -21.0,
+        "withinFivePercentRelative": false,
+        "withinFivePoints": false
+      }
+    },
+    "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
+    "status": "complete"
   }
 }
 ```

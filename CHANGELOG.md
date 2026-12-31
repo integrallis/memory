@@ -9,7 +9,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   modes. It writes per-question rows with the untrusted fraction of the top k, the quota's
   exclusions as the recall trace records them, and gold hits. That path refuses inputs other than
   the frozen protocol's and fails instead of printing "nothing to measure". Record:
-  `benchmark-results/2026-12-30-retrieval-quota-sweep`.
+  `benchmark-results/2026-12-30-retrieval-quota-sweep`, whose local-reader arm (`run_reader.py`,
+  `box-reader.sh`) writes per-question `accuracy_with_quota` rows.
 
 - The CLI parity test finds equal-score ties itself (the same fused score, or the same score on
   every signal) and compares only a tied run as a multiset, reporting each one; it no longer fails
