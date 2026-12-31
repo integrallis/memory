@@ -183,6 +183,9 @@ for d in SHARDS:
             differ = sum(1 for q in base[c] if rows[c][q][2] != base[c][q][2])
             if differ:
                 g5_frozen.append("%s k=%d %s: %d of %d queries differ from L9" % (d, k, a, differ, len(base[c])))
+                # The frozen G5 counts as a gate failure (review of #838), whatever the amendment says.
+                gate(False, "G5 (frozen) hybrid-recency-off %s k=%d %s: %d of %d queries differ from L9"
+                     % (d, k, a, differ, len(base[c])))
 
 # ---------------------------------------------------------------- G6: untimed controls are flat
 for d in sorted(ok_controls):
@@ -259,8 +262,8 @@ p("- G3 one order under every lookahead (k=2 prefix of k=5 prefix of k=10), %d q
   % (g3_checked, "pass" if not any(f.startswith("G3") for f in failures) else "FAIL"))
 p("- G4 `L0` equals recency off, %d query-configurations: **%s**"
   % (g4_checked, "pass" if not any(f.startswith("G4") for f in failures) else "FAIL"))
-p("- G5 as frozen, recency-off rows identical across the six `L` arms: **%s** (not gating after the "
-  "amendment in the README log)" % ("pass" if not g5_frozen else "FAIL, %d arm-runs" % len(g5_frozen)))
+p("- G5 as frozen, recency-off rows identical across the six `L` arms: **%s** (a gate failure; the "
+  "README log explains the wrong premise)" % ("pass" if not g5_frozen else "FAIL, %d arm-runs" % len(g5_frozen)))
 for line in g5_frozen:
     p("  - hybrid-recency-off, " + line)
 p("- G5a (amendment) `semantic-only-recency-off` identical across the six `L` arms: **%s**"
@@ -276,10 +279,9 @@ if failed_controls:
       "whether that amended reading stands is for the reader." % (
           len(failed_controls), len(CONTROLS) * len(CONTROL_ARMS), "fails" if g5_frozen else "passes"))
 else:
-    p("Every frozen gate is evaluated over all %d runs, the controls included. The frozen G5 %s: its "
-      "premise was wrong for hybrid (README log, 2026-12-30T22:25Z), and it is reported as failed. "
-      "The decision below is read with every other frozen gate applied as written." % (
-          len(runs()) + 1, "fails" if g5_frozen else "passes"))
+    p("Every frozen gate is evaluated over all %d runs, the controls included, and counted below. The "
+      "frozen G5 %s: its premise was wrong for hybrid (README log, 2026-12-30T22:25Z and the "
+      "correction of 2026-12-31)." % (len(runs()) + 1, "fails" if g5_frozen else "passes"))
 p("")
 for n_, err in failed_controls:
     p("- `%s` FAILED: `%s`" % (n_, err))

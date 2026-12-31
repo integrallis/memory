@@ -223,6 +223,9 @@ the brief's, written before any lookahead arm ran.
 
 ## Outcome (from results.md)
 
+> **Superseded** by "Outcome as frozen, with the controls" below (2026-12-31), and its hybrid
+> attribution is wrong; see the log entry of 2026-12-31 (review of #838). Kept unedited as written.
+
 **As frozen, the record is not interpreted**: all eight untimed control runs FAILED (G1) and the
 frozen G5 fails on hybrid (see the amendment above). Gated on the timed runs only (G1-G4, G5a, G7
 pass over 72 runs plus the replicate), the decision rule says **keep 9**: no lookahead beats `L9`
@@ -280,3 +283,18 @@ sets recall@10 is 1.000 in every arm (ten candidates per question), and hybrid M
 The decision rule is therefore not applied as frozen. Computed for reference only, it gives the
 reading above: no lookahead qualifies. 9 stays by the owner's decision of 2026-12-31, not by this
 record. The LoCoMo recency-weight finding is filed as #842.
+- 2026-12-31, **correction (review of #838)**:
+  - **G5 amendment timing.** The amendment's log entry above says it was "made before any decision
+    number was computed" and is stamped 22:25Z. That is inaccurate. The amendment was committed at
+    2026-12-30T22:20:56Z (`a68f5069`), after all eight `lme-a` k=2 runs had finished (22:05:03Z to
+    22:18:35Z) and printed their hybrid and semantic recall and MRR, which the sanity read looked
+    at. No decision table had been computed, but decision-route numbers had been seen.
+  - **Frozen G5 is a gate failure.** `summarize.py` now counts the frozen G5 among the gate
+    failures; it had been printed as non-gating.
+  - **The earlier "Outcome" section is superseded,** including its sentence "Since `L0` is recency
+    off on that route (G4), this reads as the recency blend at 0.80 costing retrieval on LoCoMo".
+    That holds only for semantic-only. On hybrid, `L0` differs from `L9` in two ways: no recency
+    reach, and no re-sort of fused places by fused score (the G5 finding, #844). So the hybrid `L0`
+    and `L3`/`L4` gains cannot be attributed to the recency blend alone.
+  - **Hybrid fetch-depth test.** `RecencyLookaheadPropertyTest` gains a hybrid fetch-depth test
+    (review of #838); this record's data is unchanged.
