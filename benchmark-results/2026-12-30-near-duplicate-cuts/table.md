@@ -1,6 +1,6 @@
 ## gemma (`org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1`)
 
-Dev selection: cosine 0.97, Jaccard 0.50, score 0.4223. Held-out arms use cosine 0.97, Jaccard 0.50.
+Dev selection: cosine 0.97, Jaccard 0.50, score 0.4223. At cosine 0.97 every Jaccard cut from 0.00 to 0.50 (11 cuts) scores the same; the protocol's tie-break (higher Jaccard) picks 0.50. Held-out arms use cosine 0.97, Jaccard 0.50.
 
 | Source | Stratum | Arm | Admitted | Exact duplicates | Semantic refusals |
 |---|---|---|---:|---:|---:|
@@ -42,7 +42,7 @@ Dev selection: cosine 0.97, Jaccard 0.50, score 0.4223. Held-out arms use cosine
 
 ## minilm (`org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2`)
 
-Dev selection: cosine 0.97, Jaccard 0.50, score 0.3272. Held-out arms use cosine 0.97, Jaccard 0.50.
+Dev selection: cosine 0.97, Jaccard 0.50, score 0.3272. At cosine 0.97 every Jaccard cut from 0.00 to 0.50 (11 cuts) scores the same; the protocol's tie-break (higher Jaccard) picks 0.50. Held-out arms use cosine 0.97, Jaccard 0.50.
 
 | Source | Stratum | Arm | Admitted | Exact duplicates | Semantic refusals |
 |---|---|---|---:|---:|---:|

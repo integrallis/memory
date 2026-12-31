@@ -196,9 +196,11 @@ memory:
       # #389: refuse a same-type candidate whose embedding is at or above the cosine cut from a
       # neighbour's AND whose words overlap that neighbour's at or above the Jaccard cut, before
       # contradiction detection. Two cuts because the measures sit on different scales. Off by
-      # default; /api/v1/config reports both cuts as nearDuplicateRejection, on or off. The default
-      # cuts (0.97, 0.5) are the best dev-split separation of published duplicates measured with
-      # the gemma embedder (benchmark-results/2026-12-30-near-duplicate-cuts); minilm is not tuned.
+      # default; /api/v1/config reports both cuts as nearDuplicateRejection, on or off. The cosine
+      # cut 0.97 is the best dev-split separation of published duplicates measured with the gemma
+      # embedder (benchmark-results/2026-12-30-near-duplicate-cuts). The Jaccard cut 0.5 is not
+      # measured: at cosine 0.97 dev scores every Jaccard cut in [0, 0.5] the same, and 0.5 is the
+      # protocol's tie-break (the higher cut).
       # The retired single threshold, reject-near-duplicates (MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES),
       # stops the server with a message naming these keys.
       near-duplicate-rejection:
