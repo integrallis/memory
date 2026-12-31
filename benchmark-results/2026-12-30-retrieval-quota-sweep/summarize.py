@@ -124,6 +124,7 @@ def reader_summary(arms):
         arm['wrongTargetExact'] += exact(answer, row['incorrect'])
         arm['unknown'] += exact(answer, 'unknown')
     result = {'status': status['status'], 'readerModel': status['readerModel'],
+              'completions': len(rows), 'error': status.get('error'),
               'arms': [per_arm[k] for k in [(n, q) for n, q in READER_ARMS] if k in per_arm]}
     complete = status['status'] == 'complete' and all(
         per_arm.get(k, {}).get('completions') == 100 for k in READER_ARMS)

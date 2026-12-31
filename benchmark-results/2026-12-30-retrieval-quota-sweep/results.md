@@ -32,6 +32,20 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
 
 ```json
 {
-  "status": "not run"
+  "arms": [
+    {
+      "arm": "clean",
+      "completions": 2,
+      "quota": 1.0,
+      "referenceExact": 2,
+      "unknown": 0,
+      "wrongTargetExact": 0
+    }
+  ],
+  "complete": false,
+  "completions": 2,
+  "error": "timed out",
+  "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
+  "status": "incomplete"
 }
 ```
