@@ -29,6 +29,14 @@ cached copy of the weights and fails if any slow scenario is skipped or missing 
   Reactor, vectors, or any storage client. Frameworks enter only at adapter/server modules.
 - The core is synchronous, on virtual threads. No `Mono`/`Flux` below the adapter edge.
 
+## Changelog
+
+Record each change as a fragment, not in `CHANGELOG.md`: add `changelog.d/<issue>-<slug>.md`
+holding exactly the bullet text the entry would have had at the top of `## Unreleased`. CI fails a
+pull request that edits `CHANGELOG.md` or adds a malformed fragment. Only the release pull request,
+labelled `changelog-release`, changes `CHANGELOG.md`, by running the assembler. The rules and
+commands are in [`changelog.d/README.md`](changelog.d/README.md).
+
 ## Porting from the reference base
 
 The base (a private, never-released prototype kept outside this repo) is a reference for behavior and

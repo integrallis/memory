@@ -1,0 +1,52 @@
+name: changelog
+
+# Changelog fragments. A pull request records its change in changelog.d/<issue>-<slug>.md and
+# leaves CHANGELOG.md alone, so merging one pull request no longer leaves the others conflicting in
+# that file. This fails a malformed fragment, and a pull request that changes CHANGELOG.md unless it
+# carries the changelog-release label (the release pull request, which runs the assembler); even
+# then a published version section must be unchanged and no fragment may remain. The label events
+# re-run the check when the label is added or removed.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changelog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changelog:
+    name: Changelog fragments and CHANGELOG.md
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # A pull_request run checks out the merge commit; its first parent is the base branch tip,
+      # so HEAD^1..HEAD is exactly what the pull request changes.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Assembler and check regression tests
+        run: python -m unittest discover -s tools/changelog -p 'test_*.py' -v
+      - name: Check the fragments and the pull request's CHANGELOG.md change
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_LABEL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'changelog-release') }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            if [ "$RELEASE_LABEL" = true ]; then
+              python tools/changelog/changelog.py check --base HEAD^1 --release
+            else
+              python tools/changelog/changelog.py check --base HEAD^1
+            fi
+          else
+            python tools/changelog/changelog.py check
+          fi
