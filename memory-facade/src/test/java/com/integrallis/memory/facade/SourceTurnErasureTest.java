@@ -352,6 +352,24 @@ class SourceTurnErasureTest {
     }
   }
 
+  /** #843: erasing a hidden turn removes its hidden mark with it; nothing names it afterwards. */
+  @Test
+  void anErasedHiddenTurnTakesItsHiddenMark() {
+    try (var memory = builder().build()) {
+      append(memory, "hidden", "Willowglass hidden words", "dana");
+      append(memory, "other", "Keep another author's message", "tom");
+      var hidden = memory.sessions().get(SESSION, AT).orElseThrow().messages().get(0);
+      memory.sessions().hideTurns(SESSION, java.util.List.of(hidden), false, AT);
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().data())
+          .containsKey(com.integrallis.memory.api.model.WorkingMemory.hiddenKey(hidden));
+      memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard");
+      var after = memory.sessions().get(SESSION, AT).orElseThrow();
+      assertThat(after.messages()).extracting(MemoryMessage::id).containsExactly("other");
+      assertThat(after.data())
+          .doesNotContainKey(com.integrallis.memory.api.model.WorkingMemory.hiddenKey(hidden));
+    }
+  }
+
   @Test
   void erasesSelectedSourceBytesAndRestoredCopiesWithoutErasingOtherAuthorsOrDecisions(
       @TempDir Path directory) throws Exception {
