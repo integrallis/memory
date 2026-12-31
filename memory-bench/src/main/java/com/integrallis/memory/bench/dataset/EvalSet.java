@@ -82,6 +82,18 @@ public interface EvalSet {
       documents = Collections.unmodifiableMap(new LinkedHashMap<>(documents));
       relevant = Collections.unmodifiableSet(new LinkedHashSet<>(relevant));
       documentTimes = Collections.unmodifiableMap(new LinkedHashMap<>(documentTimes));
+      // Every document id must be one the store accepts as a new record id (#696), so a loader
+      // that passes a dataset's keys through fails here, at load, not part-way through a sweep.
+      for (var documentId : documents.keySet()) {
+        if (documentId.indexOf(com.integrallis.memory.core.MemoryStore.LINK_SEPARATOR) >= 0) {
+          throw new IllegalArgumentException(
+              "query "
+                  + id
+                  + " has document id '"
+                  + documentId
+                  + "', which holds the record-link separator a record id may not hold");
+        }
+      }
       if (!documents.keySet().containsAll(relevant)) {
         throw new IllegalArgumentException(
             "query " + id + " is labelled with documents that are not in its candidate set");
