@@ -141,7 +141,8 @@ def report(root, fixture):
         require(meta['coordinate'] == receipt['readerModel'] and meta['kind'] == 'chat'
                 and meta['models_runtime_jar'] == 'models-runtime-0.5.28.jar'
                 and meta['modeljars_jar'] == 'modeljars-0.1.86.jar'
-                and meta['models.purejava.maxContextLength'] == '8192'
+                # The reader's per-load bound (#392); readers before it reported the JVM property.
+                and meta.get('maxContextLength', meta.get('models.purejava.maxContextLength')) == '8192'
                 and meta['runtime'] == ('modeljars/pure-java template=chatml-no-think' if receipt['readerProfile'] == 'qwen06'
                                        else 'modeljars/rust-ffm template=chatml-no-think'),
                 'reader backend/template differs')

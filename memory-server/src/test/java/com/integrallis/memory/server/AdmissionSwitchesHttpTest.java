@@ -222,7 +222,8 @@ class AdmissionSwitchesHttpTest {
         .andExpect(jsonPath("$.data.id").value(id))
         .andExpect(jsonPath("$.data.metadata.assertedBy").value("document"));
 
-    var stub = LocalByDefaultTest.stubLocalModels().chat("stub");
+    var stub =
+        LocalByDefaultTest.stubLocalModels().chat("stub", LocalModels.CHAT_MAX_CONTEXT_LENGTH);
     assertThat(factExtractor.promptHashes())
         .isEqualTo(
             new LocalFactExtractor(stub, predicates, 0, false, ExtractionSalience.WORTH_REMEMBERING)

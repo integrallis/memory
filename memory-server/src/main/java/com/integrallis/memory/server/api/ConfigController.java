@@ -107,6 +107,10 @@ public class ConfigController {
   @org.springframework.beans.factory.annotation.Autowired
   private ObjectProvider<com.integrallis.memory.api.admission.TypedDecisionGate> decisionGates;
 
+  /** Each local chat stage's context bound (models#392). */
+  @org.springframework.beans.factory.annotation.Autowired
+  private ObjectProvider<com.integrallis.memory.server.LocalContextBounds> localContextBounds;
+
   /** {@code memory.server.testing.*}: test infrastructure, reported so it cannot hide. */
   @org.springframework.beans.factory.annotation.Autowired
   private ObjectProvider<com.integrallis.memory.server.ChatReplayWiring.Settings> chatReplay;
@@ -559,12 +563,16 @@ public class ConfigController {
     config.put(
         "summarizerResponseMismatches",
         hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.responseModelMismatches()));
-    // The context bound local generation models open under (models#357, #201): its value and
-    // whether the server set it because the operator had not. Read off the JVM, which is where the
-    // runtime reads it.
-    var bound = com.integrallis.memory.server.LocalContextBound.current();
-    config.put("localMaxContextLength", bound.value());
-    config.put("localMaxContextLengthSource", bound.source());
+    // Each local chat stage's context bound (models#357, #201), passed with that stage's own load
+    // rather than set on the JVM (models#392), and whether the operator set it.
+    var bounds = localContextBounds.getIfAvailable();
+    if (bounds == null) {
+      bounds = com.integrallis.memory.server.LocalContextBounds.defaults();
+    }
+    config.put("factsMaxContextLength", String.valueOf(bounds.facts().tokens()));
+    config.put("factsMaxContextLengthSource", bounds.facts().source());
+    config.put("summarizerMaxContextLength", String.valueOf(bounds.summarizer().tokens()));
+    config.put("summarizerMaxContextLengthSource", bounds.summarizer().source());
     // Hosted clients this process has constructed, counted by their own constructors (#201): 0
     // proves no stage can call a vendor, whatever the properties say.
     config.put(

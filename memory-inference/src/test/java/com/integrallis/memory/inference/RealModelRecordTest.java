@@ -42,7 +42,10 @@ class RealModelRecordTest {
     try {
       recorder =
           ChatReplay.open(
-              ChatReplay.Mode.RECORD, dir, RecordedChatFixtureTest.MODEL, LocalChatModel::open);
+              ChatReplay.Mode.RECORD,
+              dir,
+              RecordedChatFixtureTest.MODEL,
+              c -> LocalChatModel.open(c, 1, org.modeljars.ModelLoadOptions.UNBOUNDED_CONTEXT));
     } catch (RuntimeException | LinkageError e) {
       abort("chat model unavailable, skipping: " + e.getMessage());
       return;

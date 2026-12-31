@@ -212,10 +212,9 @@ tasks.register<JavaExec>("localReader") {
         "--default-max-tokens", providers.gradleProperty("readerMaxTokens").getOrElse("1024"),
     )
     providers.gradleProperty("readerEmbedModel").orNull?.let { args("--embed-model", it) }
-    // Bounds the pure-Java session's context (models#357); unset keeps the runtime default.
-    providers.gradleProperty("readerMaxContext").orNull?.let {
-        systemProperty("models.purejava.maxContextLength", it)
-    }
+    // Bounds the generation model's context for its own load (models#357, #392); unset keeps the
+    // runtime default.
+    providers.gradleProperty("readerMaxContext").orNull?.let { args("--max-context", it) }
 }
 
 application {
@@ -476,10 +475,8 @@ tasks.register<JavaExec>("factExtractionProbe") {
     classpath = sourceSets["main"].runtimeClasspath
     // The models runtime sizes a session to the model's full native context unless bounded, and
     // Qwen3.5's 262,144-token fp32 attention cache exceeds the heap (S1 amendment A6).
-    // -PprobeMaxContext=N bounds it; unset keeps the runtime default.
-    providers.gradleProperty("probeMaxContext").orNull?.let {
-        systemProperty("models.purejava.maxContextLength", it)
-    }
+    // -PprobeMaxContext=N bounds it, per load (#392); unset keeps the runtime default.
+    providers.gradleProperty("probeMaxContext").orNull?.let { environment("PROBE_MAX_CONTEXT", it) }
 }
 
 // The gate on the predicate-equivalence proposal: does any cosine threshold separate relations

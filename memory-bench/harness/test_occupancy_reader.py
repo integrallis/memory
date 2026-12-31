@@ -102,7 +102,7 @@ class OccupancyReaderReportTest(unittest.TestCase):
         description = {'data': [{'id': new['model'], 'modeljars': {
             'coordinate': new['model'], 'kind': 'chat', 'modeljars_jar': 'modeljars-0.1.86.jar',
             'models_runtime_jar': 'models-runtime-0.5.28.jar',
-            'models.purejava.maxContextLength': '8192',
+            'maxContextLength': '8192',
             'runtime': 'modeljars/rust-ffm template=chatml-no-think'}}]}
         driver.verify_reader(description, new)
         with self.assertRaises(ValueError): driver.verify_reader(description, old)

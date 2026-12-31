@@ -1121,7 +1121,9 @@ public final class SummarySurvivalSweep {
     } else if (which.equals("verbatim")) {
       summarizer = VERBATIM;
     } else {
-      var model = com.integrallis.memory.inference.LocalChatModel.open(which);
+      var model =
+          com.integrallis.memory.inference.LocalChatModel.open(
+              which, 1, org.modeljars.ModelLoadOptions.UNBOUNDED_CONTEXT);
       var local = new com.integrallis.memory.server.consolidation.LocalSummarizer(model);
       summarizer = local;
       closeable = Optional.of(local);

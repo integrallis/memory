@@ -146,6 +146,54 @@ class LocalSessionSummarizerTest {
   }
 
   @Test
+  void theLocalModelsContextBoundIsABuilderOptionDefaulting8192() {
+    var coordinate = "modeljars:org.example:summary:1.0.0";
+    // models#392: the bound goes with this summarizer's own load, never a JVM-global property.
+    try (var defaulted = LocalSessionSummarizer.builder(coordinate).build();
+        var constructed = new LocalSessionSummarizer(coordinate, 128);
+        var bounded = LocalSessionSummarizer.builder(coordinate).maxContextLength(2048).build()) {
+      assertThat(defaulted.maxContextLength())
+          .isEqualTo(LocalSessionSummarizer.DEFAULT_MAX_CONTEXT_LENGTH)
+          .isEqualTo(8192);
+      assertThat(constructed.maxContextLength()).isEqualTo(8192);
+      assertThat(bounded.maxContextLength()).isEqualTo(2048);
+    }
+    assertThatThrownBy(() -> LocalSessionSummarizer.builder(coordinate).maxContextLength(0))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("maxContextLength");
+    assertThatThrownBy(() -> LocalSessionSummarizer.builder("org.example:summary:1").build())
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> LocalSessionSummarizer.builder(coordinate).maxTokens(0).build())
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void theLoadItselfReceivesTheBuildersBoundNotOnlyTheGetter() {
+    var coordinate = "modeljars:org.example:summary:1.0.0";
+    var loads = new java.util.ArrayList<String>();
+    LocalSessionSummarizer.LocalLoad recording =
+        (c, batch, bound) -> {
+          loads.add(c + " batch=" + batch + " bound=" + bound);
+          return new Model();
+        };
+    // models#392: what reaches the load is the bound, for the default and an explicit value.
+    try (var bounded =
+            LocalSessionSummarizer.builder(coordinate)
+                .maxContextLength(3072)
+                .load(recording)
+                .build();
+        var defaulted = LocalSessionSummarizer.builder(coordinate).load(recording).build()) {
+      assertThat(loads).as("the model opens on the first summary, not before").isEmpty();
+      bounded.summarize(request());
+      defaulted.summarize(request());
+    }
+    assertThat(loads)
+        .containsExactly(
+            coordinate + " batch=1 bound=3072",
+            coordinate + " batch=1 bound=" + LocalSessionSummarizer.DEFAULT_MAX_CONTEXT_LENGTH);
+  }
+
+  @Test
   void closingBeforeTheFirstSummaryDoesNotOpenTheRuntime() {
     var opened = new AtomicInteger();
     var summarizer =

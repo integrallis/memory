@@ -20,26 +20,30 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import org.junit.jupiter.api.Test;
 
-/** #134: what a local model's open refuses, and how a heap failure is reported. */
+/** #134, models#392: what a local model's open refuses, and how a heap failure is reported. */
 class LocalChatModelTest {
 
   @Test
-  void runningOutOfHeapNamesTheContextPropertyAndKeepsTheCause() {
+  void runningOutOfHeapNamesTheBoundItRanUnderAndKeepsTheCause() {
     var cause = new OutOfMemoryError("Java heap space");
-    var failure = LocalChatModel.outOfHeap("opening", "org.example:qwen:1", cause);
+    var failure = LocalChatModel.outOfHeap("opening", "org.example:qwen:1", 8192, cause);
 
     assertThat(failure)
         .hasMessageContaining("org.example:qwen:1")
-        .hasMessageContaining("-Dmodels.purejava.maxContextLength=8192")
+        .hasMessageContaining("maxContextLength 8192")
+        .hasMessageContaining("ModelLoadOptions.maxContextLength")
         .hasMessageContaining("models#357")
         .hasCause(cause);
-    assertThat(LocalChatModel.MAX_CONTEXT_PROPERTY).isEqualTo("models.purejava.maxContextLength");
+    assertThat(LocalChatModel.outOfHeap("opening", "org.example:qwen:1", 0, cause))
+        .hasMessageContaining("maxContextLength unbounded");
   }
 
   @Test
   void aBlankCoordinateOrABatchBelowOneIsRefusedBeforeAnythingLoads() {
-    assertThatIllegalArgumentException().isThrownBy(() -> LocalChatModel.open("modeljars:"));
+    assertThatIllegalArgumentException().isThrownBy(() -> LocalChatModel.open("modeljars:", 1, 0));
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> LocalChatModel.open("modeljars:org.example:x:1", 0));
+        .isThrownBy(() -> LocalChatModel.open("modeljars:org.example:x:1", 0, 0));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> LocalChatModel.open("modeljars:org.example:x:1", 1, -1));
   }
 }

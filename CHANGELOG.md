@@ -12,6 +12,25 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `benchmark-results/2026-12-30-retrieval-quota-sweep`, whose local-reader arm (`run_reader.py`,
   `box-reader.sh`) writes per-question `accuracy_with_quota` rows.
 
+- Local chat models take their context bound per load (ModelJars `ModelLoadOptions.maxContextLength`,
+  ModelJars#277, in the pinned 0.1.86) instead of the JVM-global `models.purejava.maxContextLength`,
+  so two local models in one JVM each keep their own (models#392). The server no longer sets the
+  property at startup. Each local chat stage has its own setting,
+  `memory.server.local-models.facts.max-context-length` and
+  `memory.server.local-models.summarizer.max-context-length`, both defaulting to 8192; an operator's
+  `-D` value no longer changes them. `/config` replaces `localMaxContextLength` and
+  `localMaxContextLengthSource` with `factsMaxContextLength`, `summarizerMaxContextLength` and
+  their `...Source` keys (`default` or `operator`). `LocalSessionSummarizer` gains
+  `builder(model).maxContextLength(n)`, default 8192, so its public constructor now opens bounded
+  to 8192 instead of at the runtime's default. Bench tools pass `-PreaderMaxContext`/
+  `-PprobeMaxContext` per load. A test fails if any source or build script names the property. CI's
+  build-job weight cache is now keyed on memory-inference's markers too, so SmolLM2 360M is cached.
+- Breaking, `memory-inference` (models#392): `LocalChatModel.open(String)`,
+  `LocalChatModel.open(String, int)` and `LocalChatModel.MAX_CONTEXT_PROPERTY` are removed. Use
+  `LocalChatModel.open(configured, batch, maxContextLength)`; `maxContextLength` 0
+  (`ModelLoadOptions.UNBOUNDED_CONTEXT`) sets no bound of memory's own, which is what the removed
+  overloads did. In memory-server, `LocalModels.chat(String)` becomes
+  `chat(String configured, int maxContextLength)`.
 - The CLI parity test finds equal-score ties itself (the same fused score, or the same score on
   every signal) and compares only a tied run as a multiset, reporting each one; it no longer fails
   on whichever order each store's record IDs gave a tie (#74).

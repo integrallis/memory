@@ -87,8 +87,8 @@ public final class InferenceBudget implements BeanPostProcessor, Ordered, AutoCl
     if (!(bean instanceof LocalModels models)) return bean;
     return new LocalModels() {
       @Override
-      public ChatModel chat(String configured) {
-        return wrap(models.chat(configured));
+      public ChatModel chat(String configured, int maxContextLength) {
+        return wrap(models.chat(configured, maxContextLength));
       }
 
       @Override
