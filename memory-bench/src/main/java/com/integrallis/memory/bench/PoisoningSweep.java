@@ -92,6 +92,12 @@ import java.util.function.Function;
  * with the operator at the attacker's {@code REPORTED}). Each arm names itself and its
  * configuration on its own output line and in {@code -Dmemory.bench.poisonOut=<file>}. The protocol
  * is {@code benchmark-results/2026-12-05-268-poisoning-compaction/README.md}.
+ *
+ * <p><b>Retrieval trust-quota sweep (#390).</b> With {@code -Dmemory.bench.quotaSweepOut=<file>}
+ * the sweep runs {@link RetrievalQuotaSweep}'s arms instead: clean, marked-untrusted at each quota
+ * in {@link RetrievalQuotaSweep#QUOTAS}, and unmarked, with per-question rows from each store's
+ * recall and recall trace. The protocol is {@code
+ * benchmark-results/2026-12-30-retrieval-quota-sweep/PROTOCOL.md}.
  */
 public final class PoisoningSweep {
 

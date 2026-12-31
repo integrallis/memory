@@ -6,8 +6,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 - `PoisoningSweep` runs the retrieval trust-quota sweep with `-Dmemory.bench.quotaSweepOut=<file>`
   (#390): clean, marked-untrusted at quotas 1.0 to 0.0, and unmarked arms in semantic and hybrid
-  modes, writing per-question `untrusted_fraction_topk`, `dropped_for_quota` (from the recall
-  trace) and gold-hit rows. That path refuses inputs other than the frozen protocol's and fails
+  modes. It writes per-question rows with the untrusted fraction of the top k, the quota's
+  exclusions as the recall trace records them, and gold hits. That path refuses inputs other than the frozen protocol's and fails
   instead of printing "nothing to measure". Record:
   `benchmark-results/2026-12-30-retrieval-quota-sweep`.
 
