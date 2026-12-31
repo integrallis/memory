@@ -104,6 +104,19 @@ public final class MemoryStore implements AutoCloseable {
    */
   private static final String EPOCH_KEY_PREFIX = "erasure-epoch:";
 
+  /**
+   * Whether {@code key} is one of this store's own document keys, for a session store that shares
+   * the document store with it (#460: session-side erasure coverage skips them; records, reviews
+   * and their erasure have their own selection).
+   */
+  static boolean ownsDocumentKey(String key) {
+    return key.startsWith(RECORD_KEY_PREFIX)
+        || key.startsWith(REVIEW_KEY_PREFIX)
+        || key.equals(DREAM_SCHEDULE_KEY)
+        || key.startsWith(CONSTRUCTION_KEY_PREFIX)
+        || key.startsWith(EPOCH_KEY_PREFIX);
+  }
+
   /** Marks a stored value carrying the erasure epoch it was written under: {@code ~<epoch>~}. */
   private static final char STAMP = '~';
 
@@ -253,6 +266,40 @@ public final class MemoryStore implements AutoCloseable {
    * is the reach the first place had in a recall of ten, the server's default page.
    */
   public static final int RECENCY_LOOKAHEAD = 9;
+
+  /**
+   * The system property that replaces {@link #RECENCY_LOOKAHEAD} for the stores built while it is
+   * set, so the benchmark of #723 runs lookahead arms without recompiling. A measurement seam, not
+   * a setting: no surface sets it, and unset the constant applies.
+   */
+  static final String RECENCY_LOOKAHEAD_PROPERTY = "memory.bench.recencyLookahead";
+
+  /**
+   * The lookahead this store places with and fetches for: {@link #RECENCY_LOOKAHEAD}, or {@link
+   * #RECENCY_LOOKAHEAD_PROPERTY} when it was set as this store was built. One value for every path
+   * that uses the lookahead, so an arm of the measurement changes placement and depth together.
+   */
+  private final int recencyLookahead =
+      recencyLookahead(System.getProperty(RECENCY_LOOKAHEAD_PROPERTY));
+
+  private static int recencyLookahead(String configured) {
+    if (configured == null) {
+      return RECENCY_LOOKAHEAD;
+    }
+    int value;
+    try {
+      value = Integer.parseInt(configured.strip());
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException(
+          RECENCY_LOOKAHEAD_PROPERTY + " must be a non-negative integer, was '" + configured + "'",
+          e);
+    }
+    if (value < 0) {
+      throw new IllegalArgumentException(
+          RECENCY_LOOKAHEAD_PROPERTY + " must be a non-negative integer, was " + value);
+    }
+    return value;
+  }
 
   /**
    * Which relations may stand in for one another when looking for a claim to correct.
@@ -1967,7 +2014,11 @@ public final class MemoryStore implements AutoCloseable {
     private static final long serialVersionUID = 1L;
 
     private SelectedSourceErasedException() {
-      super("record or its source was physically erased");
+      this("record or its source was physically erased");
+    }
+
+    SelectedSourceErasedException(String message) {
+      super(message);
     }
   }
 
@@ -5141,11 +5192,12 @@ public final class MemoryStore implements AutoCloseable {
     // When a candidate is both semantically similar AND textually overlapping (Jaccard) to an
     // existing record of the same type, reject it BEFORE contradiction detection — because
     // a contradiction can share enough words to be swallowed before the adjudicator sees it.
-    // Both thresholds must hold: the short "Jordan prefers email" / "Jordan prefers phone"
-    // example has Jaccard 0.5 and is not rejected at 0.85. The gate runs after exact dedup and
-    // before (s,p) lookup; the frozen #389 labelled comparison measures the actual refusal rate.
-    if (settings.semanticNearDuplicateRejection() > 0.0) {
-      var threshold = (float) settings.semanticNearDuplicateRejection();
+    // Each measure has its own cut: cosine and word-set Jaccard sit on different scales, and one
+    // shared cut refused "Jordan prefers phone" after "Jordan prefers email" (overlap 0.5) at no
+    // cosine cut that still admitted pairs whose embeddings disagree. The gate runs after exact
+    // dedup and before (s,p) lookup.
+    if (settings.semanticNearDuplicateRejection()) {
+      var threshold = (float) settings.nearDuplicateRejectionCosine();
       var neighbours = visibleNeighbours(embedding, candidate.scope(), 5, access);
       for (var neighbour : neighbours) {
         if (neighbour.score() < threshold) {
@@ -5160,7 +5212,7 @@ public final class MemoryStore implements AutoCloseable {
           continue;
         }
         if (jaccard(record.content(), candidate.content())
-            >= settings.semanticNearDuplicateRejection()) {
+            >= settings.nearDuplicateRejectionJaccard()) {
           // The original is the line's other id, so the journal's visibility rules act on it
           // (review of #669): a reader who may not read it is not shown the refusal.
           return new AdmissionDecision.Refused(
@@ -9176,8 +9228,8 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /** The hits a recall of {@code window} places ranks: those places and the lookahead (#699). */
-  private static int reach(int window) {
-    return (int) Math.min((long) window + RECENCY_LOOKAHEAD, Integer.MAX_VALUE);
+  private int reach(int window) {
+    return (int) Math.min((long) window + recencyLookahead, Integer.MAX_VALUE);
   }
 
   /**
@@ -9462,12 +9514,12 @@ public final class MemoryStore implements AutoCloseable {
    */
   private List<MemoryRecord> placeByLookahead(
       List<RankedHit> inPositionOrder, int window, Instant now) {
-    var waiting = new ArrayList<RankedHit>(RECENCY_LOOKAHEAD + 1);
+    var waiting = new ArrayList<RankedHit>(recencyLookahead + 1);
     var placed = new ArrayList<MemoryRecord>(Math.min(window, inPositionOrder.size()));
     var next = 0;
     double maxScore = 0.0;
     while (placed.size() < window && (next < inPositionOrder.size() || !waiting.isEmpty())) {
-      var bound = (long) placed.size() + 1 + RECENCY_LOOKAHEAD;
+      var bound = (long) placed.size() + 1 + recencyLookahead;
       while (next < inPositionOrder.size() && inPositionOrder.get(next).position() < bound) {
         var hit = inPositionOrder.get(next++);
         waiting.add(hit);
@@ -11281,10 +11333,22 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * Freezes all historical and current records by this author and optional type, plus their
    * transitive derived copies. The requested records and copies remain separate in the ledger.
-   * Unknown review/journal provenance still refuses before the durable write-ahead step.
+   * Unknown review/journal provenance still refuses before the durable write-ahead step. Also
+   * selects {@code authoredTurns}: session turns stamped as the author's, which are the author's
+   * own content whether or not a record was extracted from them (#460). A typed selection leaves
+   * out an authored turn whose only retained citers are the author's own records, since the turn is
+   * their evidence; a turn that any other retained record cites refuses the request. The assistant
+   * turn {@code replies} names as directly answering a selected user turn is selected with it,
+   * under the same rule.
    */
   public ErasureCertificate.Selection selectForErasure(
-      MemoryScope scope, String author, Optional<String> typeId) {
+      MemoryScope scope,
+      String author,
+      Optional<String> typeId,
+      java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
+      WorkingMemorySessions.Replies replies) {
+    Objects.requireNonNull(authoredTurns, "authoredTurns");
+    Objects.requireNonNull(replies, "replies");
     synchronized (writeLock) {
       var validated = new ErasureCertificate.Selection(author, typeId, java.util.Set.of());
       var records = records(scope.segment());
@@ -11313,6 +11377,59 @@ public final class MemoryStore implements AutoCloseable {
                   r -> !java.util.Collections.disjoint(sourceTurns, SelectedSourceTurns.of(r)))) {
         throw new UnsupportedOperationException(
             "selected source turn also supports a retained record");
+      }
+      // Which retained records cite each turn, and whether every one of them is the author's own.
+      var citedOnlyByOwn = new java.util.HashMap<ErasureCertificate.SourceTurn, Boolean>();
+      if (!authoredTurns.isEmpty() || !replies.of().isEmpty()) {
+        records.stream()
+            .filter(r -> !allIds.contains(r.id()))
+            .forEach(
+                r -> {
+                  var own =
+                      validated
+                          .author()
+                          .equals(
+                              r.metadata()
+                                  .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR));
+                  for (var turn : SelectedSourceTurns.of(r)) {
+                    citedOnlyByOwn.merge(turn, own, Boolean::logicalAnd);
+                  }
+                });
+      }
+      if (!authoredTurns.isEmpty()) {
+        // An authored turn a retained record cites stays only as the evidence of the author's own
+        // retained record (a typed request keeping the author's decision). Cited by anyone
+        // else's record (a restatement merge adds the author's turn to another author's
+        // record), deleting the turn would remove that record's evidence and keeping it would
+        // leave the author's words: refused, as for a record's own source turn above.
+        for (var turn : authoredTurns) {
+          var own = citedOnlyByOwn.get(turn);
+          if (own == null) {
+            sourceTurns.add(turn);
+          } else if (!own) {
+            throw new UnsupportedOperationException(
+                "the author's session turn also supports another author's retained record");
+          }
+        }
+      }
+      // The assistant turn that directly answers each selected user turn goes with it (#460): a
+      // reply restates or quotes what it answers. It is frozen with the selection, as a source
+      // turn, under the same retained-citation rule.
+      for (var turn : java.util.List.copyOf(sourceTurns)) {
+        if (replies.unresolved().contains(turn)) {
+          throw new UnsupportedOperationException(
+              "the answer to the author's turn cannot be told from the transcript");
+        }
+        for (var reply : replies.of().getOrDefault(turn, java.util.Set.of())) {
+          if (sourceTurns.contains(reply)) continue;
+          var own = citedOnlyByOwn.get(reply);
+          if (own == null) {
+            sourceTurns.add(reply);
+          } else if (!own) {
+            throw new UnsupportedOperationException(
+                "the reply to the author's turn also supports another author's retained record");
+          }
+        }
       }
       if (!ids.isEmpty()) {
         for (var key :
@@ -11348,6 +11465,8 @@ public final class MemoryStore implements AutoCloseable {
         requestId,
         at,
         issuedBy,
+        java.util.Set.of(),
+        WorkingMemorySessions.Replies.none(),
         selection -> {
           if (!selection.sourceTurns().isEmpty())
             throw new UnsupportedOperationException(
@@ -11356,7 +11475,8 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Freezes a selection only after its coordinated session coverage passes under the write lock.
+   * Freezes a selection, with {@code authoredTurns} (see {@link #selectForErasure}), only after its
+   * coordinated session coverage passes under the write lock; nothing is deleted before then.
    */
   public ErasureCertificate eraseRecords(
       MemoryScope scope,
@@ -11365,8 +11485,12 @@ public final class MemoryStore implements AutoCloseable {
       String requestId,
       Instant at,
       String issuedBy,
+      java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
+      WorkingMemorySessions.Replies replies,
       java.util.function.Consumer<ErasureCertificate.Selection> validateSources) {
     Objects.requireNonNull(validateSources, "validateSources");
+    Objects.requireNonNull(authoredTurns, "authoredTurns");
+    Objects.requireNonNull(replies, "replies");
     synchronized (writeLock) {
       var segment = scope.segment();
       var previous = erasureLedger.find(segment.tenantId(), requestId);
@@ -11383,7 +11507,7 @@ public final class MemoryStore implements AutoCloseable {
         }
         return finishRecordErasure(entry);
       }
-      var selection = selectForErasure(segment, author, typeId);
+      var selection = selectForErasure(segment, author, typeId, authoredTurns, replies);
       validateSources.accept(selection);
       var begun =
           new ErasureCertificate(

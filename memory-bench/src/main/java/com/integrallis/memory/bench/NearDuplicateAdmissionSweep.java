@@ -217,7 +217,9 @@ public final class NearDuplicateAdmissionSweep {
         AdmissionSettings.defaults()
             .withoutContradictionDetection()
             .withoutSemanticDedup()
-            .withSemanticNearDuplicateRejection(threshold);
+            // The frozen 2026-12-27 comparison: one cut for both measures, 0 off.
+            .withSemanticNearDuplicateRejection(
+                threshold > 0.0, Math.max(threshold, 1e-9), threshold);
     try (var store =
         new MemoryStore(
             new InMemoryDocumentStore(),

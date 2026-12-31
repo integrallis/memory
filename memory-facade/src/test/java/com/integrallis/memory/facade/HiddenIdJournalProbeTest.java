@@ -224,7 +224,7 @@ class HiddenIdJournalProbeTest {
             .embedder(EMBEDDER)
             .admission(
                 com.integrallis.memory.api.admission.AdmissionSettings.defaults()
-                    .withSemanticNearDuplicateRejection(0.5))
+                    .withSemanticNearDuplicateRejection(true, 0.5, 0.5))
             .build()) {
       memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
       var user = Principal.user("dana", "acme");

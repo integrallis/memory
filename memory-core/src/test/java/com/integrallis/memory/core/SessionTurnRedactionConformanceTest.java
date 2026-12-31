@@ -51,6 +51,7 @@ class SessionTurnRedactionConformanceTest {
       Set.of(
           "append/4",
           "append/5",
+          "append/6",
           "appendTurn/3",
           "appendTurn/4",
           "appendTurn/5",
@@ -59,7 +60,7 @@ class SessionTurnRedactionConformanceTest {
           "unmarkTurnFailed/3",
           "showTurn/3",
           "markTurnFailed/3",
-          "recordExchange/5",
+          "recordExchange/6",
           "save/1",
           "replaceMessages/5",
           "saveWindowChange/6",
@@ -162,7 +163,8 @@ class SessionTurnRedactionConformanceTest {
         MemoryMessage.user("d hunter2", T0.plusSeconds(1)),
         MemoryMessage.assistant("e hunter2", T0.plusSeconds(2)),
         T0,
-        com.integrallis.memory.api.provenance.Trust.REPORTED);
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        java.util.Map.of());
 
     assertThat(turn.content()).isEqualTo("b [REDACTED:secret]");
     assertThat(String.join("|", stored())).doesNotContain("hunter2");

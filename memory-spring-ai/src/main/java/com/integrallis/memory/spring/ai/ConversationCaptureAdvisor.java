@@ -96,8 +96,20 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   /** The trust recorded against each turn this advisor appends (#658). */
   private final com.integrallis.memory.api.provenance.Trust writerTrust;
 
+  /** Who a request's user turn is attributed to (#460); null: see {@link #subjectSpeaks}. */
+  private final Function<ChatClientRequest, com.integrallis.memory.api.security.Principal> speaker;
+
+  /** Each conversation is its scope subject's alone: a user turn is the subject's (#460). */
+  private final boolean subjectSpeaks;
+
   /** A user turn this advisor recorded, and where, so a failed call can settle exactly it. */
-  private record Recorded(MemoryScope scope, MemoryMessage message) {}
+  private record Recorded(MemoryScope scope, MemoryMessage message, String turnId) {}
+
+  /**
+   * The request-context entry {@link #before} leaves the recorded user turn's id under, so {@link
+   * #after} links the answer to exactly that question (#460) when concurrent requests interleave.
+   */
+  static final String ASKED_TURN = ConversationCaptureAdvisor.class.getName() + ".askedTurn";
 
   /**
    * Another path that may capture a call's turns itself, so that one turn is never captured twice
@@ -142,6 +154,12 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     this.order = builder.order;
     this.capturedElsewhere = builder.capturedElsewhere;
     this.writerTrust = builder.writerTrust;
+    if (builder.speaker != null && builder.subjectSpeaks) {
+      throw new IllegalStateException(
+          "set either a speaker hook or speakerIsScopeSubject(), not both");
+    }
+    this.speaker = builder.speaker;
+    this.subjectSpeaks = builder.subjectSpeaks;
   }
 
   public static Builder builder() {
@@ -210,15 +228,30 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
   @Override
   public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
-    recordUser(request);
-    return request;
+    return recordUser(request)
+        .map(recorded -> request.mutate().context(ASKED_TURN, recorded.turnId()).build())
+        .orElse(request);
   }
 
   @Override
   public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+    var asked = response.context().get(ASKED_TURN);
+    return answered(response, asked instanceof String id ? id : null);
+  }
+
+  /** Records the answer, linked to the question {@code asked} names (#460) when there is one. */
+  private ChatClientResponse answered(ChatClientResponse response, String asked) {
     var text = assistantText(response);
     if (!text.isBlank()) {
-      record(response.context(), MemoryMessage.Role.ASSISTANT, text);
+      var scope = scopes.apply(response.context());
+      var message = MemoryMessage.of(MemoryMessage.Role.ASSISTANT, text, clock.instant());
+      try {
+        sessions.append(scope, message, clock.instant(), writerTrust, Map.of(), asked);
+      } catch (IllegalArgumentException gone) {
+        // The question is no longer in the session (it expired, or was cleared): record the
+        // answer unlinked; author erasure then decides from the transcript, or refuses.
+        sessions.append(scope, message, clock.instant(), writerTrust);
+      }
     }
     return response;
   }
@@ -242,7 +275,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       recorded.ifPresent(this::settleFailed);
       throw failure;
     }
-    return after(response, chain);
+    return answered(response, recorded.map(Recorded::turnId).orElse(null));
   }
 
   /**
@@ -267,7 +300,8 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       throw failure;
     }
     return new ChatClientMessageAggregator()
-        .aggregateChatClientResponse(responses, response -> after(response, chain))
+        .aggregateChatClientResponse(
+            responses, response -> answered(response, recorded.map(Recorded::turnId).orElse(null)))
         .doOnError(failure -> recorded.ifPresent(this::settleFailed))
         .doOnCancel(() -> recorded.ifPresent(this::settleFailed));
   }
@@ -322,10 +356,11 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       return;
     }
     var text = latestUserText(request);
+    String asked = null;
     if (!text.isBlank()) {
-      record(request.context(), MemoryMessage.Role.USER, text, began);
+      asked = recordUser(request, text, began).turnId();
     }
-    after(response, null);
+    answered(response, asked);
   }
 
   /**
@@ -336,12 +371,16 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     try {
       var captured = capturedElsewhere.captured(request.context(), began);
       if (captured.isPresent()) {
-        settleFailed(new Recorded(captured.get().scope(), captured.get().userTurn()));
+        settleFailed(
+            new Recorded(
+                captured.get().scope(),
+                captured.get().userTurn(),
+                captured.get().userTurn().turnId()));
         return;
       }
       var text = latestUserText(request);
       if (!text.isBlank()) {
-        settleFailed(record(request.context(), MemoryMessage.Role.USER, text, began));
+        settleFailed(recordUser(request, text, began));
       }
     } catch (RuntimeException failure) {
       LOG.log(
@@ -360,23 +399,47 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     if (text.isBlank()) {
       return Optional.empty();
     }
-    return Optional.of(record(request.context(), MemoryMessage.Role.USER, text));
+    return Optional.of(recordUser(request, text, clock.instant()));
   }
 
   /**
-   * Through {@link WorkingMemorySessions#append}, the one write path for conversational turns, so a
-   * curation pipeline listening at the working-memory boundary sees every captured turn.
+   * Records the request's user turn, stamped as its speaker's (#460) so author-scoped erasure can
+   * select it. The speaker is what the configured {@link Builder#speaker} answers for the request,
+   * or the scope's subject when {@link Builder#speakerIsScopeSubject()} declared conversations are
+   * one person's; never what the request says of itself. With neither, the turn is not stamped and
+   * author erasure refuses its partition rather than attribute a shared scope's words to it. A host
+   * application, not a credential, established the principal, so the stamp says it was asserted.
    */
-  private Recorded record(Map<String, Object> context, MemoryMessage.Role role, String text) {
-    return record(context, role, text, clock.instant());
-  }
-
-  private Recorded record(
-      Map<String, Object> context, MemoryMessage.Role role, String text, Instant at) {
-    var scope = scopes.apply(context);
-    var message = MemoryMessage.of(role, text, at);
-    sessions.append(scope, message, clock.instant(), writerTrust);
-    return new Recorded(scope, message);
+  private Recorded recordUser(ChatClientRequest request, String text, Instant at) {
+    var scope = scopes.apply(request.context());
+    var message = MemoryMessage.of(MemoryMessage.Role.USER, text, at);
+    if (speaker == null && !subjectSpeaks) {
+      var stored = sessions.append(scope, message, clock.instant(), writerTrust);
+      return new Recorded(scope, message, stored.messages().getLast().turnId());
+    }
+    var principal =
+        speaker == null
+            ? com.integrallis.memory.api.security.Principal.user(scope.scopeId(), scope.tenantId())
+            : Objects.requireNonNull(
+                speaker.apply(request), "the speaker hook answered no principal");
+    if (!principal.tenantId().equals(scope.tenantId())) {
+      throw new IllegalArgumentException(
+          "the speaker hook named a principal of tenant '"
+              + principal.tenantId()
+              + "' for a conversation of tenant '"
+              + scope.tenantId()
+              + "'");
+    }
+    var stored =
+        sessions.append(
+            scope,
+            message,
+            clock.instant(),
+            writerTrust,
+            com.integrallis.memory.api.provenance.Authorship.of(principal));
+    // Every turn goes through WorkingMemorySessions#append, the one write path for conversational
+    // turns, so a curation pipeline listening at the working-memory boundary sees every one.
+    return new Recorded(scope, message, stored.messages().getLast().turnId());
   }
 
   /**
@@ -427,6 +490,34 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     private CapturedElsewhere capturedElsewhere;
     private com.integrallis.memory.api.provenance.Trust writerTrust =
         com.integrallis.memory.api.provenance.Trust.REPORTED;
+    private Function<ChatClientRequest, com.integrallis.memory.api.security.Principal> speaker;
+    private boolean subjectSpeaks;
+
+    /**
+     * Declares that every conversation this advisor captures is its scope subject's alone (#460):
+     * each user turn is stamped as the subject's, so author-scoped erasure of that person selects
+     * it. Only for a scope that is one person's; a shared scope (a channel) stamped this way would
+     * attribute every speaker's words to the channel, so use {@link #speaker} there. Without
+     * either, user turns are not stamped and author erasure refuses their partition.
+     */
+    public Builder speakerIsScopeSubject() {
+      this.subjectSpeaks = true;
+      return this;
+    }
+
+    /**
+     * Who each request's user turn is attributed to (#460): given the request, the principal whose
+     * words its user message is, in the conversation's tenant. Author-scoped erasure selects turns
+     * by this stamp. Set it when a conversation is shared (a channel), so each turn names its real
+     * speaker, for example from a request-context entry the application put there. Only this hook
+     * decides the stamp: a message cannot set it. Without it, or {@link #speakerIsScopeSubject()},
+     * user turns are not stamped and author erasure refuses their partition.
+     */
+    public Builder speaker(
+        Function<ChatClientRequest, com.integrallis.memory.api.security.Principal> speaker) {
+      this.speaker = Objects.requireNonNull(speaker, "speaker");
+      return this;
+    }
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;

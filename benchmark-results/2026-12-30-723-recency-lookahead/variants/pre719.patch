@@ -1,0 +1,268 @@
+diff --git a/memory-bench/src/main/java/com/integrallis/memory/bench/Ablations.java b/memory-bench/src/main/java/com/integrallis/memory/bench/Ablations.java
+index 9bc721fff..3b9d7891a 100644
+--- a/memory-bench/src/main/java/com/integrallis/memory/bench/Ablations.java
++++ b/memory-bench/src/main/java/com/integrallis/memory/bench/Ablations.java
+@@ -47,6 +47,20 @@ final class Ablations {
+         new Case("hybrid", base.hybrid()));
+   }
+ 
++  /**
++   * The recency lookahead's arms (#723): the two decision modes with recency on as shipped, and
++   * each with recency off as the reference. The lookahead itself is set per run with {@code
++   * -Dmemory.bench.recencyLookahead}, not per configuration, since a store reads it when built.
++   */
++  private static List<Case> lookahead() {
++    var base = RetrievalSettings.defaults();
++    return List.of(
++        new Case("hybrid", base.hybrid()),
++        new Case("semantic-only", base.semanticOnly()),
++        new Case("hybrid-recency-off", base.hybrid().withoutRecency()),
++        new Case("semantic-only-recency-off", base.semanticOnly().withoutRecency()));
++  }
++
+   /** The similarity a memory must clear to be a semantic candidate. */
+   private static List<Case> floor() {
+     return sweep(
+@@ -106,6 +120,7 @@ final class Ablations {
+     groups.put("recency", recency());
+     groups.put("diversity", diversity());
+     groups.put("overfetch", overFetch());
++    groups.put("lookahead", lookahead());
+     return Collections.unmodifiableMap(groups);
+   }
+ 
+diff --git a/memory-bench/src/main/java/com/integrallis/memory/bench/DatasetSweep.java b/memory-bench/src/main/java/com/integrallis/memory/bench/DatasetSweep.java
+index 66e29c2d4..f862a110c 100644
+--- a/memory-bench/src/main/java/com/integrallis/memory/bench/DatasetSweep.java
++++ b/memory-bench/src/main/java/com/integrallis/memory/bench/DatasetSweep.java
+@@ -22,6 +22,7 @@ import com.integrallis.memory.api.query.MemoryFilter;
+ import com.integrallis.memory.api.query.RetrievalSettings;
+ import com.integrallis.memory.bench.dataset.DatasetSource;
+ import com.integrallis.memory.bench.dataset.EvalSet;
++import com.integrallis.memory.bench.dataset.LocomoTurnsEvalSet;
+ import com.integrallis.memory.bench.dataset.LongMemEvalEvalSet;
+ import com.integrallis.memory.bench.dataset.MusiqueEvalSet;
+ import com.integrallis.memory.bench.dataset.SupportingFactsEvalSet;
+@@ -58,6 +59,8 @@ import java.util.Map;
+  *       is handed, for {@link RerankWindowProbe}
+  *   <li>{@code -Dmemory.bench.prefixes=embeddinggemma2-retrieval} — a named set of query and
+  *       document prefixes the embedder is given; {@code none}, the default, embeds the raw text
++ *   <li>{@code -Dmemory.bench.recencyLookahead=9} — the recency lookahead every store in the run
++ *       places with (#723), read by {@code MemoryStore}; unset, its constant
+  *   <li>{@code -Dmemory.bench.perQuery=out.tsv} — also write every query's outcome per
+  *       configuration, so shards merge exactly rather than from rounded means
+  *   <li>{@code -Dmemory.bench.semanticScores=scores.tsv} — also write each query's two highest raw
+@@ -211,6 +214,8 @@ public final class DatasetSweep {
+       // Stated with the result, escaped, so an arm's prefixes are read from its log rather than
+       // inferred from its command line.
+       System.out.println("Embedding prefixes: " + prefixes.describe());
++      // #723: the recency lookahead the stores in this run place with, stated with the result.
++      System.out.println("Recency lookahead: none (window re-sort of the first k hits, before #719)");
+ 
+       // Embedding dominates the run and does not depend on any setting, so it happens once and is
+       // reused across every configuration. Re-encoding identical text per configuration would turn
+@@ -231,10 +236,7 @@ public final class DatasetSweep {
+       var vectors = cache.embedAll(texts, embedder);
+       var documentEmbeddings = new HashMap<String, float[]>();
+       var queryEmbeddings = new HashMap<String, float[]>();
+-      for (var i = 0; i < keys.size(); i++) {
+-        var key = keys.get(i);
+-        (key.indexOf('/') < 0 ? queryEmbeddings : documentEmbeddings).put(key, vectors.get(i));
+-      }
++      route(queries, keys, vectors, queryEmbeddings, documentEmbeddings);
+       System.out.printf(
+           "Embedded %d texts in %ds (%d reused from cache)%n",
+           documentEmbeddings.size() + queryEmbeddings.size(),
+@@ -450,6 +452,7 @@ public final class DatasetSweep {
+               "2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)",
+               file,
+               limit);
++      case "locomo-turns" -> LocomoTurnsEvalSet.load(file, limit);
+       default -> throw new IllegalArgumentException("no loader for dataset '" + key + "' yet");
+     };
+   }
+@@ -496,6 +499,25 @@ public final class DatasetSweep {
+     return texts;
+   }
+ 
++  /**
++   * Files each vector under its key as a query's or a document's, by the queries' own ids rather
++   * than by the shape of a key: LoCoMo's question ids carry a '/' themselves ({@code conv-26/qa0}),
++   * so a slash does not mark a document key (#723).
++   */
++  static void route(
++      List<EvalSet.Query> queries,
++      List<String> keys,
++      List<float[]> vectors,
++      Map<String, float[]> queryEmbeddings,
++      Map<String, float[]> documentEmbeddings) {
++    var queryIds = new java.util.HashSet<String>();
++    queries.forEach(query -> queryIds.add(query.id()));
++    for (var i = 0; i < keys.size(); i++) {
++      var key = keys.get(i);
++      (queryIds.contains(key) ? queryEmbeddings : documentEmbeddings).put(key, vectors.get(i));
++    }
++  }
++
+   /** Document ids repeat across queries, so the embedding cache is keyed by both. */
+   private static String keyOf(EvalSet.Query query, String documentId) {
+     return query.id() + '/' + documentId;
+diff --git a/memory-bench/src/main/java/com/integrallis/memory/bench/dataset/DatasetSource.java b/memory-bench/src/main/java/com/integrallis/memory/bench/dataset/DatasetSource.java
+index a7c9e9c3d..50b81f42c 100644
+--- a/memory-bench/src/main/java/com/integrallis/memory/bench/dataset/DatasetSource.java
++++ b/memory-bench/src/main/java/com/integrallis/memory/bench/dataset/DatasetSource.java
+@@ -84,6 +84,14 @@ public record DatasetSource(String key, String vendoredPath, String url, String
+               null,
+               "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json",
+               null),
++          // Derived, not downloaded: memory-bench/harness/derivative_keys.py prepare writes it from
++          // locomo10.json (sha 79fa87e9...) for the C3/C5 record; LoCoMo as raw turns (#723).
++          "locomo-turns",
++          new DatasetSource(
++              "locomo-turns",
++              null,
++              null,
++              "6733e0e36b81b1c67a16a7d746b71e58b929fc2bffdd025d9328795f9803dc7b"),
+           // Derived, not downloaded: memory-bench/harness/admission_dataset.py build writes it from
+           // pinned published inputs (#35); see memory-bench/harness/ADMISSION-DATASET.md.
+           "admission-v1",
+diff --git a/memory-bench/src/main/java/com/integrallis/memory/bench/dataset/LocomoTurnsEvalSet.java b/memory-bench/src/main/java/com/integrallis/memory/bench/dataset/LocomoTurnsEvalSet.java
+new file mode 100644
+index 000000000..96f12ed3d
+--- /dev/null
++++ b/memory-bench/src/main/java/com/integrallis/memory/bench/dataset/LocomoTurnsEvalSet.java
+@@ -0,0 +1,134 @@
++/*
++ * Copyright 2026 Integrallis Software, LLC
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     https://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.integrallis.memory.bench.dataset;
++
++import com.fasterxml.jackson.databind.JsonNode;
++import com.fasterxml.jackson.databind.ObjectMapper;
++import java.io.IOException;
++import java.io.UncheckedIOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.time.Instant;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.LinkedHashSet;
++import java.util.List;
++
++/**
++ * LoCoMo-10 as raw dialogue turns: every question is searched against every turn of its own
++ * conversation, and the turns its evidence names are the relevant ones.
++ *
++ * <p>Read from the derived haystack file {@code memory-bench/harness/derivative_keys.py prepare}
++ * writes from {@code locomo10.json} (the C3/C5 record, {@code
++ * benchmark-results/2026-11-08-c3-c5-derivative-keys}), not from {@code locomo10.json} itself, so
++ * the unit, the dates and the gold are the ones that record froze: a turn is {@code Speaker said,
++ * "text"} (plus {@code and shared <caption>}), dated by its session's date-time plus its index in
++ * seconds; gold is the question's resolvable evidence ids; category 5 (adversarial) and questions
++ * with no resolvable evidence are already left out; every question is asked one day after the
++ * conversation's last session. The file's published derivatives (observations, summaries) are not
++ * read.
++ *
++ * <p>Sessions span weeks to months, so turns differ in age and recency has something to act on.
++ *
++ * <p>Source: LoCoMo (CC BY-NC 4.0), Maharana et al., <i>Evaluating Very Long-Term Conversational
++ * Memory of LLM Agents</i>, ACL 2024; snap-research/locomo.
++ */
++public final class LocomoTurnsEvalSet implements EvalSet {
++
++  private final String name;
++  private final List<Query> queries;
++
++  private LocomoTurnsEvalSet(String name, List<Query> queries) {
++    this.name = name;
++    this.queries = queries;
++  }
++
++  /**
++   * Reads the first {@code limit} questions in file order (conversation by conversation, each
++   * conversation's questions in order).
++   */
++  public static LocomoTurnsEvalSet load(Path file, int limit) {
++    var mapper = new ObjectMapper();
++    var queries = new ArrayList<Query>();
++    try (var lines = Files.newBufferedReader(file)) {
++      String line;
++      while ((line = lines.readLine()) != null && queries.size() < limit) {
++        if (line.isBlank()) {
++          continue;
++        }
++        var haystack = mapper.readTree(line);
++        if (!"locomo".equals(haystack.path("dataset").asText())) {
++          throw new IllegalStateException(
++              "expected LoCoMo haystacks in " + file + ", found " + haystack.path("dataset"));
++        }
++        var documents = new LinkedHashMap<String, String>();
++        var times = new LinkedHashMap<String, Instant>();
++        for (var turn : haystack.path("turns")) {
++          var id = turn.path("id").asText();
++          documents.put(id, turn.path("text").asText());
++          times.put(id, Instant.parse(turn.path("time").asText()));
++        }
++        for (var question : haystack.path("queries")) {
++          if (queries.size() >= limit) {
++            break;
++          }
++          queries.add(query(question, documents, times));
++        }
++      }
++    } catch (IOException e) {
++      throw new UncheckedIOException("cannot read LoCoMo haystacks at " + file, e);
++    }
++    if (queries.isEmpty()) {
++      throw new IllegalStateException("no questions in " + file);
++    }
++    return new LocomoTurnsEvalSet("locomo-turns[" + queries.size() + "]", List.copyOf(queries));
++  }
++
++  private static Query query(
++      JsonNode question,
++      LinkedHashMap<String, String> documents,
++      LinkedHashMap<String, Instant> times) {
++    var relevant = new LinkedHashSet<String>();
++    question.path("gold").forEach(id -> relevant.add(id.asText()));
++    if (relevant.isEmpty()) {
++      throw new IllegalStateException(
++          "question " + question.path("id").asText() + " carries no gold turn");
++    }
++    return new Query(
++        question.path("id").asText(),
++        question.path("text").asText(),
++        documents,
++        relevant,
++        times,
++        Instant.parse(question.path("askedAt").asText()));
++  }
++
++  @Override
++  public String name() {
++    return name;
++  }
++
++  @Override
++  public String provenance() {
++    return "LoCoMo-10 (CC BY-NC 4.0), Maharana et al. ACL 2024, snap-research/locomo, as raw turns"
++        + " via memory-bench/harness/derivative_keys.py (the C3/C5 haystack)";
++  }
++
++  @Override
++  public List<Query> queries() {
++    return queries;
++  }
++}

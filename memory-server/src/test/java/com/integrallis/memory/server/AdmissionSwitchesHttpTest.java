@@ -60,7 +60,9 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     properties = {
       "memory.server.admission.near-duplicate-similarity=0.95",
-      "memory.server.admission.reject-near-duplicates=0.9",
+      "memory.server.admission.near-duplicate-rejection.enabled=true",
+      "memory.server.admission.near-duplicate-rejection.cosine=0.9",
+      "memory.server.admission.near-duplicate-rejection.jaccard=0.5",
       "memory.server.admission.update-gate=0.85",
       "memory.server.facts.enabled=true",
       "memory.server.facts.salience=worth_remembering",
@@ -152,6 +154,24 @@ class AdmissionSwitchesHttpTest {
   }
 
   @Test
+  void eachNearDuplicateCutGatesOnItsOwnScale() {
+    // #389: the words overlap by 3/5 = 0.6 ("angle" is a word to the Jaccard tokenizer), above
+    // the 0.5 overlap cut. At cosine 1.0 the claim is refused; at cos(30 degrees) = 0.87, below
+    // the 0.9 cosine cut, the same overlap is admitted. One shared cut could not do both.
+    var scope = scope();
+    memory.remember(who(scope), note(scope, "a", "angle:0 Jordan prefers email", Map.of()));
+
+    assertThat(
+            memory.remember(who(scope), note(scope, "b", "angle:0 Jordan prefers phone", Map.of())))
+        .isInstanceOfSatisfying(
+            AdmissionDecision.Refused.class,
+            refused -> assertThat(refused.reason()).startsWith("semantic near-duplicate of a"));
+    assertThat(
+            memory.remember(who(scope), note(scope, "c", "angle:30 Jordan prefers post", Map.of())))
+        .isInstanceOf(AdmissionDecision.Admitted.class);
+  }
+
+  @Test
   void anUnsignalledCompetingClaimIsAPossibleUpdateUnderTheUpdateGate() {
     var scope = scope();
     var claim = Map.of("subject", "jordan", "predicate", "city");
@@ -238,7 +258,8 @@ class AdmissionSwitchesHttpTest {
     mvc.perform(get("/api/v1/config"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.admission", containsString("semanticDedup=true@0.95")))
-        .andExpect(jsonPath("$.data.admission", containsString("rejectND=0.9")))
+        .andExpect(jsonPath("$.data.admission", containsString("rejectND=cosine@0.9,jaccard@0.5")))
+        .andExpect(jsonPath("$.data.nearDuplicateRejection").value("on cosine@0.9,jaccard@0.5"))
         .andExpect(jsonPath("$.data.admission", containsString("updateGate@0.85")))
         .andExpect(
             jsonPath(

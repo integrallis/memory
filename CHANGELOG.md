@@ -4,10 +4,32 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
-- The retrieval-quota record adds AMENDMENT-4: a local-reader attempt with the same Qwen3 8B
-  reader that measures the trust quota at 0.0 alongside its own clean and quota-off arms.
-  `summarize.py` judges each attempt's gates on that attempt's own arms (#390).
+- Benchmark of recall's recency lookahead (#723), `benchmark-results/2026-12-30-723-recency-lookahead`:
+  `MemoryStore` reads `memory.bench.recencyLookahead` when a store is built (placement and fetch
+  depth; unset, `RECENCY_LOOKAHEAD` = 9 applies, and no surface sets it). `DatasetSweep` gains
+  LoCoMo raw turns (`locomo-turns`, the C3/C5 haystack), a `lookahead` ablation group, and files
+  query vectors by query id, since LoCoMo's question ids contain a slash.
 
+- A trunk rebuild (`POST /api/v1/memories/trunks`) keeps a current trunk whose re-derivation is
+  the same memory instead of retiring it and writing a copy, so stored trunk versions grow with
+  changes to the claims, not with the number of rebuilds; changed trunks are still retired and
+  stay answerable at earlier instants (#840). `GET /api/v1/records` takes `limit` (1 to 1000) and
+  `cursor` and returns one page, with the next page's cursor in the `Memory-Next-Cursor` header;
+  without `limit` it answers as before. A kept trunk must equal what admission would store now,
+  so a changed PII policy or detector re-admits it (review of #845).
+
+- The near-duplicate rejection gate (#389) has a cosine cut and a separate word-set Jaccard cut;
+  one shared threshold could not refuse a pair overlapping by 0.5 without also lowering the cosine
+  cut. The server keys are `memory.server.admission.near-duplicate-rejection.enabled` (false),
+  `.cosine` (0.97) and `.jaccard` (0.5) (`MEMORY_ADMISSION_NEAR_DUPLICATE_REJECTION_ENABLED`,
+  `_COSINE`, `_JACCARD`); the retired `memory.server.admission.reject-near-duplicates`
+  (`MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES`) stops the server with a message naming them. The
+  cosine default is the best dev-split cut in `benchmark-results/2026-12-30-near-duplicate-cuts`,
+  measured with the gemma embedder. The Jaccard default is the protocol's tie-break: dev scores
+  every Jaccard cut in [0, 0.5] the same at cosine 0.97. The gate stays off. `/api/v1/config`
+  reports `nearDuplicateRejection`, on or off, with both cuts.
+  `AdmissionSettings.withSemanticNearDuplicateRejection(boolean, double, double)` replaces the
+  one-argument form; there is no `NearDuplicateAdmissionDecision.fromThreshold`.
 - `LocalReader` accepts `--max-context`. `main` read it and the harness reader passed it, but the
   option parser refused it, so every bounded local-reader launch exited at startup. A test now
   checks that every option `main` reads is accepted. `occupancy_reader.Reader` takes an optional

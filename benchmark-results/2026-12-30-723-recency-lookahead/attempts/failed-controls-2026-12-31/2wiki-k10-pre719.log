@@ -1,0 +1,10 @@
+=== 2026-12-31T04:51:18Z START: 2wiki-k10-pre719 ===
+host=laptop cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz nproc=12 build=pre719 commit=0c9cf9cdb7 java=openjdk version "25.0.3" 2026-04-21 LTS
+cache sha256 before: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+
+dataset '2wikimultihop' is not on disk and has no download URL. Expected it at <scratch-parent>/memory-research/reference_repos/HippoRAG/reproduce/dataset/2wikimultihopqa.json, or set -Dmemory.bench.dataset.2wikimultihop=<path>.
+Datasets available without the network: 
+per-query outcomes not written: the sweep measured nothing
+cache sha256 after: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+=== 2026-12-31T04:51:23Z FAILED rc=97: 2wiki-k10-pre719 ===
+!!! ARM FAILED — any partial result in this log is NOT a result !!!

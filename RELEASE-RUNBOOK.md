@@ -71,7 +71,23 @@ The build checks the committed version, including README coordinates. The dry-ru
 override applies to staging only. A real release requires the committed version to match its tag.
 
 After its checks pass, merge the reviewed candidate and verify main's checks. Set the final
-non-snapshot version and changelog through the reviewed release PR before creating its tag:
+non-snapshot version and changelog through the reviewed release PR before creating its tag. That
+PR assembles the changelog fragments into the version's section of `CHANGELOG.md` and deletes
+them:
+
+```bash
+python3 tools/changelog/changelog.py assemble --version <release-version> --date <YYYY-MM-DD>
+```
+
+Label the release PR `changelog-release`. The `changelog` workflow fails any other PR that changes
+`CHANGELOG.md`, and fails the release PR too if it edits a published version section or leaves a
+fragment in `changelog.d/`, or if a merged fragment or the `## Unreleased` text is missing from
+the new section. On a release tag, the Central publish (`release.yml`), the container push
+(`container.yml`) and the GitHub release assets (`native-image.yml`) each refuse a version with no
+`CHANGELOG.md` section, an empty one, or pending fragments. `.github/CODEOWNERS` assigns
+`.github/`, `tools/` and `changelog.d/README.md` to the repository owner, so with code-owner
+review required on `main`, a change to a workflow, a release or changelog gate, or the fragment
+rules needs the owner's review. Then tag the merged release commit:
 
 ```bash
 VERSION=$(grep -E '^version *=' gradle.properties | cut -d= -f2 | tr -d ' ')
@@ -87,7 +103,8 @@ refuses snapshots, mismatches and live version overrides. Do not retag or reuse 
 `.github/workflows/release.yml` triggers on `push: tags: v*.*.*`. It:
 
 1. waits for the same framework-compatibility matrix used by PR CI
-2. validates the release ref and required secrets, then builds/checks with released dependencies only
+2. validates the release ref, the version's changelog section and required secrets, then
+   builds/checks with released dependencies only
 3. clears the generated staging directory, stages every allowlisted publication and verifies it
 4. asks JReleaser to sign and deploy one bundle through the Publisher Portal
 5. requires the recorded deployment ID to reach `PUBLISHED`; `VALIDATED` alone is insufficient

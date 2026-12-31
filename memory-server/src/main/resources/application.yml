@@ -193,9 +193,20 @@ memory:
       # evidence row here, so each stays at that default; /api/v1/config reports them in `admission`.
       # The cosine at which semantic dedup reports (and stores) a near duplicate.
       near-duplicate-similarity: ${MEMORY_ADMISSION_NEAR_DUPLICATE_SIMILARITY:0.90}
-      # #389: refuse a same-type candidate at or above this cosine whose words also overlap the
-      # neighbour's (Jaccard), before contradiction detection. 0 = off. Unmeasured.
-      reject-near-duplicates: ${MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES:0}
+      # #389: refuse a same-type candidate whose embedding is at or above the cosine cut from a
+      # neighbour's AND whose words overlap that neighbour's at or above the Jaccard cut, before
+      # contradiction detection. Two cuts because the measures sit on different scales. Off by
+      # default; /api/v1/config reports both cuts as nearDuplicateRejection, on or off. The cosine
+      # cut 0.97 is the best dev-split separation of published duplicates measured with the gemma
+      # embedder (benchmark-results/2026-12-30-near-duplicate-cuts). The Jaccard cut 0.5 is not
+      # measured: at cosine 0.97 dev scores every Jaccard cut in [0, 0.5] the same, and 0.5 is the
+      # protocol's tie-break (the higher cut).
+      # The retired single threshold, reject-near-duplicates (MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES),
+      # stops the server with a message naming these keys.
+      near-duplicate-rejection:
+        enabled: ${MEMORY_ADMISSION_NEAR_DUPLICATE_REJECTION_ENABLED:false}
+        cosine: ${MEMORY_ADMISSION_NEAR_DUPLICATE_REJECTION_COSINE:0.97}
+        jaccard: ${MEMORY_ADMISSION_NEAR_DUPLICATE_REJECTION_JACCARD:0.5}
       # #70: a claim on an incumbent's key supersedes only when marked updateSignal=true and at
       # least this cosine from the incumbent; anything else is stored beside it as a possible
       # update and sent to review. 0 = off. Unmeasured.

@@ -537,14 +537,17 @@ class SelectedErasurePurgeTest {
   }
 
   @Test
-  void sessionStateRefusesWithoutErasingTheSessionOrRecords() {
+  void anotherAuthorsSessionDoesNotBlockErasureAndSurvivesIt() {
+    // Until #460's authored-turn selection, any session in the partition refused the erasure.
     try (var memory = builder().build()) {
       seed(memory);
       memory.append(OPERATOR, SCOPE.withSession("thread"), MemoryMessage.user("kept session", AT));
-      assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
-      assertThat(memory.erasurePurge().entries()).isEmpty();
-      assertThat(memory.engine().records(SCOPE)).hasSize(2);
-      assertThat(memory.session(OPERATOR, SCOPE.withSession("thread"))).isPresent();
+      erase(memory);
+      assertThat(memory.erasurePurge().entries()).hasSize(1);
+      assertThat(memory.engine().records(SCOPE)).hasSize(1);
+      assertThat(memory.session(OPERATOR, SCOPE.withSession("thread")).orElseThrow().messages())
+          .extracting(MemoryMessage::content)
+          .containsExactly("kept session");
     }
   }
 

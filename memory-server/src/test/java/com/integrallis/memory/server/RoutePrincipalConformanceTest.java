@@ -531,9 +531,6 @@ class RoutePrincipalConformanceTest {
                 "no-principal Memory#admissionSettings()Lapi/admission/AdmissionSettings; at ConfigController#config#1",
                 CONFIG_GETTER),
             Map.entry(
-                "no-principal Memory#admissionSettings()Lapi/admission/AdmissionSettings; at ConfigController#config#2",
-                CONFIG_GETTER),
-            Map.entry(
                 "no-principal Memory#durableStorage()Ljava/util/Optional; at ConfigController#putStorage#1",
                 CONFIG_GETTER),
             Map.entry(

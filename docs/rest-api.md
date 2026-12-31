@@ -274,7 +274,7 @@ caller may read, and lists what it could not read under `problems`.
 |---|---|
 | `GET /api/v1/records/{id}` | One memory by id, any version, with its content hash as the ETag. |
 | `GET /api/v1/records/{id}/versions` | Every version of the memory an id belongs to, oldest first. |
-| `GET /api/v1/records` | The segment's memories, every version; `since`, or `validAt` and `knownAt` for the segment as of an instant. |
+| `GET /api/v1/records` | The segment's memories, every version; `since`, or `validAt` and `knownAt` for the segment as of an instant. Unpaged by default. With `limit` (1 to 1000) it returns one page, ordered by transaction time and then id, and the `Memory-Next-Cursor` response header carries the `cursor` for the next page; the header is absent on the last page. An empty, non-numeric or out-of-range `limit`, a `cursor` without `limit`, or a malformed `cursor` is a 400. |
 | `GET /api/v1/journal` | The segment's admission journal as the caller may read it ([journal-format.md](journal-format.md)): lines about memories the caller can read, and lines naming no stored memory (discards, settled tasks, forgets, proposals, erasures) under the rule in [agent-isolation.md](agent-isolation.md#the-journal) (#307); 409 when the server keeps no journal. |
 | `GET /api/v1/audit/history`, `/audit/journal`, `/audit/verifications`, `/audit/since`; `POST /api/v1/audit/verify` | One claim's versions, one record's decisions, its verifications, everything changed since an instant; record a verification ([attested-computation.md](attested-computation.md)). Recording a verification needs an `X-Trust-Credential` with the `verifier` or `operator` role, and `conferred` may be at most the trust `memory.server.trust.*` gives that verifier's id; otherwise 403 with nothing recorded. The verification is recorded as that verifier; the body's `by` is optional and ignored, and a read-only attachment of the verifier refuses it. |
 
@@ -344,11 +344,33 @@ arrive. Reusing the request ID for another segment or selector is 409.
 Supported cases include direct records with attributable journal/review provenance and records
 with exact source references into plain transcripts. The latter removes those raw turns, including
 failed turns, and their author/trust entries; unrelated turns and later session incarnations stay.
+The author's own session turns are selected as well: every turn stamped with the author, still in
+the transcript or folded into a traced summary, in every stored session of the partition, whether
+or not a record was extracted from it. A request with `type` keeps a turn whose only retained
+citers are the author's own records (for example the author's decision), because that turn is
+their evidence. A turn that another author's retained record cites, as a restatement merge cites
+the second speaker's turn on the first speaker's record, refuses the request with or without
+`type`: deleting it would remove that record's evidence, keeping it would leave the author's
+words. While the partition holds a user turn with no author stamp, or a traced summary folding a
+turn with no author stamp, the request refuses (409) rather than certify an erasure that may
+leave the person's words. The answer to each erased user turn is erased with it, because a reply
+restates or quotes what it answers: the assistant turn an adapter linked to that question when it
+recorded the answer, or, with no link, the next assistant turn, but only when no other speaker's
+user turn, no tool turn, no other question's linked answer and no second assistant turn makes it
+doubtful. An unlinked assistant turn after a question's linked answers, before the next user turn,
+is doubtful too. Otherwise the request refuses. The answer is frozen in the certificate as a source turn,
+and an answer another author's retained record cites refuses the request. `wouldEraseSourceTurns` counts all of
+these turns. Turns written through the Spring AI capture advisor or the LangChain4j capture
+listener are stamped only when the application configures a speaker hook or declares each
+conversation one person's; otherwise their user turns are unstamped and the request refuses. A later turn whose
+identity (derived from its time) is an erased turn's is refused with 409.
 Consolidation tiers discard their cached state and rebuild from surviving records. A summary
 already in flight cannot write back erased content, and later summaries cannot reuse erased IDs.
 Compaction records the exact session incarnation and every source turn supplied to a rolling
 summary, including sources inherited from an earlier summary. A summary that includes a selected
-turn is removed as a whole; its other original records and unselected transcript turns remain.
+turn is removed as a whole, including what it folded from other authors' turns (interim behaviour:
+re-deriving or redacting such a summary is an open owner decision); its other original records and
+unselected transcript turns remain.
 The source proof is engine-owned and bound to the summary text. An arbitrary replacement summary
 cannot reuse it. Backup restoration hides a covered summary immediately and queues its bytes for
 purge, including repeated restores after a certificate previously reached `PURGED`.
@@ -364,8 +386,9 @@ An unrelated original sharing a selected source turn still prevents erasure: del
 turn would remove its evidence. A request also refuses before mutation when source identity or
 authorship is missing or ambiguous, the partition has summaries without complete source coverage, custom session
 data, unproven staging or task/upload state, or a deployment restore guard has not implemented
-selected-record coverage. A selection without exact source turns still refuses
-a partition with session state. Guarded or
+selected-record coverage. Sessions holding only stamped turns, traced summaries and engine-owned
+staging do not block a request. Any session-store key of a kind author erasure does not classify
+refuses, wherever it is. Guarded or
 structured deployments and CANTOR receipts currently fall in that last category. It also refuses
 journals that cannot redact, or relevant legacy journal/review entries with unknown provenance.
 These are coverage limits, not permission to erase the whole shared partition. After a selection

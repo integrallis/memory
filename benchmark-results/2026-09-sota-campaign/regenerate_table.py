@@ -316,6 +316,9 @@ def campaign_cells(runs):
 
 # Records with no cell on the page, and why. Text only: no number belongs here.
 UNCOVERED_REASON = {
+    "2026-12-31-842-recency-weight": "recency weight 0-0.8 and off on LongMemEval-S, LoCoMo and BEAM 100K; recency off qualifies under the frozen rule, default change is the owner's decision; retrieval only, no reader-quality or timing claim",
+    "2026-12-30-723-recency-lookahead": "recency-lookahead arms on LongMemEval-S and LoCoMo with untimed controls; as frozen not interpreted (gates G5 and G6 fail, one cause, #844), 9 kept by owner decision; retrieval only, no reader-quality or timing claim",
+    "2026-12-31-trunk-rebuild-storage": "laptop functional counts of stored trunk versions, inventory bytes and heap after 20 rebuilds, before and after #840; no latency claim",
     "2026-12-30-trunk-write-latency": "incomplete native HTTP contention attempt retained with lossless artifact hashes; ccx33 capacity pilot refused the original plan; the short plan was admitted but its first contended fork failed record inventory (server out of heap), no qualifying latency comparison",
     "2026-12-30-context-slices": "native evidence-delivery and exact combined-text budget conformance for diagnostic slice policies; no recommended allocation, reader-quality or latency claim",
     "2026-12-30-index-selector-parity": "published native evidence-turn availability under exact index budgets; neither static selector passes the frozen parity gate, no reader accuracy or latency claim",
@@ -334,6 +337,7 @@ UNCOVERED_REASON = {
     "2026-12-30-exact-index-budget": "exact configured index token budgets with independent tokenizer and navigation checks; no retrieval-quality or performance claim",
     "2026-12-30-c12-paired-collateral": "scripted source-forgetting conformance on artificial paired LongMemEval-S histories and native LoCoMo; strict raw-loss failure and the existing approved C12 rule reported separately, not reader quality or timing",
     "2026-12-30-cost-instrumentation": "live local accounting on all three harnesses, with independent completion-log reconciliation; instrumentation only, not reader quality or latency qualification",
+    "2026-12-30-near-duplicate-cuts": "frozen selection of the near-duplicate gate's cosine and Jaccard cuts on published dev pairs, with held-out admission rates against exact-hash; not downstream reader accuracy or latency",
     "2026-12-27-near-duplicate-admission": "labelled admission-gate comparison on pinned published pairs, with retained null and false-refusal observations; not downstream reader accuracy or latency",
     "2026-12-25-session-search": "published conversation evidence-turn retrieval with a fixed keyword constructor; primary null and separate match-mode sensitivity, not reader accuracy or latency",
     "2026-12-25-floor-checkpoints": "local structural checkpoint counts and published-vector cold-restore parity; not physical disk I/O, latency or reader accuracy",

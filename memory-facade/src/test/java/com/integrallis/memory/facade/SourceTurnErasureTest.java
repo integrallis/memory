@@ -135,6 +135,223 @@ class SourceTurnErasureTest {
         .containsExactly("decision", "other");
   }
 
+  private static void say(Memory memory, MemoryMessage.Role role, String id, String text) {
+    memory
+        .sessions()
+        .append(SESSION, MemoryMessage.of(role, text, AT).withId(id), AT, Trust.REPORTED);
+  }
+
+  private static java.util.List<String> transcriptIds(Memory memory) {
+    return memory.sessions().get(SESSION, AT).orElseThrow().messages().stream()
+        .map(MemoryMessage::id)
+        .toList();
+  }
+
+  /**
+   * #460: an unlinked assistant turn is an erased turn's answer only when nothing makes it
+   * doubtful. Another speaker asking first, a tool turn in between, or a partial answer followed by
+   * the final one leave it undecidable, and the erasure refuses before mutation rather than guess.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"another-speaker-first", "tool-between", "partial-then-final"})
+  void anUnlinkedAnswerThatMayNotBeTheErasedTurnsRefuses(String shape) {
+    try (var memory = builder().build()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      switch (shape) {
+        case "another-speaker-first" -> {
+          append(memory, "tom-q", "Tom asks about the build", "tom");
+          say(memory, MemoryMessage.Role.ASSISTANT, "answer", "The build is green");
+        }
+        case "tool-between" -> {
+          say(memory, MemoryMessage.Role.TOOL, "tool", "lookup Willowglass");
+          say(memory, MemoryMessage.Role.ASSISTANT, "answer", "Willowglass found");
+        }
+        case "partial-then-final" -> {
+          say(memory, MemoryMessage.Role.ASSISTANT, "partial", "Willow");
+          say(memory, MemoryMessage.Role.ASSISTANT, "final", "Willowglass noted");
+        }
+        default -> throw new AssertionError(shape);
+      }
+      var before = transcriptIds(memory);
+      assertThatThrownBy(
+              () -> memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("answer");
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+      assertThat(transcriptIds(memory)).isEqualTo(before);
+    }
+  }
+
+  /**
+   * #460: an answer linked to its question when it was appended is that question's, however the
+   * turns interleave: erasing Dana takes her question and her answer, and leaves Tom's.
+   */
+  @Test
+  void aLinkedAnswerIsErasedWithItsQuestionWhateverInterleaves() {
+    try (var memory = builder().build()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      append(memory, "tom-q", "Tom asks about the build", "tom");
+      var turns = memory.sessions().get(SESSION, AT).orElseThrow().messages();
+      var danaQ = turns.get(0).turnId();
+      var tomQ = turns.get(1).turnId();
+      memory
+          .sessions()
+          .append(
+              SESSION,
+              MemoryMessage.assistant("Willowglass noted", AT).withId("dana-a"),
+              AT,
+              Trust.REPORTED,
+              Map.of(),
+              danaQ);
+      memory
+          .sessions()
+          .append(
+              SESSION,
+              MemoryMessage.assistant("The build is green", AT).withId("tom-a"),
+              AT,
+              Trust.REPORTED,
+              Map.of(),
+              tomQ);
+      memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard");
+      assertThat(transcriptIds(memory)).containsExactly("tom-q", "tom-a");
+    }
+  }
+
+  private static String linkedAnswer(Memory memory, String id, String text, String question) {
+    return memory
+        .sessions()
+        .append(
+            SESSION,
+            MemoryMessage.assistant(text, AT).withId(id),
+            AT,
+            Trust.REPORTED,
+            Map.of(),
+            question)
+        .messages()
+        .getLast()
+        .turnId();
+  }
+
+  private static String turnIdOf(Memory memory, String id) {
+    return memory.sessions().get(SESSION, AT).orElseThrow().messages().stream()
+        .filter(turn -> turn.id().equals(id))
+        .findFirst()
+        .orElseThrow()
+        .turnId();
+  }
+
+  /**
+   * #836 rr4: Dana asks, Tom asks, Dana's answer is linked, Tom's is not. Erasing Tom refuses: a
+   * linked answer of another question stands before his unlinked one. Erasing Dana takes her
+   * question and linked answer, removes the link with them, and leaves Tom's exchange.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"dana", "tom"})
+  void aLinkedAnswerInTheWayOfAnUnlinkedOneIsDecidedOnlyForTheLinkedQuestion(String erased) {
+    try (var memory = builder().build()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      append(memory, "tom-q", "Tom asks about Brackenford217", "tom");
+      var danaAnswer =
+          linkedAnswer(memory, "dana-a", "Willowglass noted", turnIdOf(memory, "dana-q"));
+      say(memory, MemoryMessage.Role.ASSISTANT, "tom-a", "Brackenford217 booked");
+      var before = transcriptIds(memory);
+      if (erased.equals("tom")) {
+        assertThatThrownBy(
+                () -> memory.eraseRecords(OPERATOR, SCOPE, "tom", Optional.empty(), "offboard"))
+            .isInstanceOf(UnsupportedOperationException.class)
+            .hasMessageContaining("answer");
+        assertThat(transcriptIds(memory)).isEqualTo(before);
+      } else {
+        memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard");
+        assertThat(transcriptIds(memory)).containsExactly("tom-q", "tom-a");
+        assertThat(memory.sessions().get(SESSION, AT).orElseThrow().data())
+            .doesNotContainKey(WorkingMemorySessions.REPLY_TO_PREFIX + danaAnswer);
+      }
+    }
+  }
+
+  /**
+   * #836 rr4: a question with two linked answers and an unlinked assistant turn after them, before
+   * the next user turn, refuses: the third may or may not be one more answer.
+   */
+  @Test
+  void anUnlinkedTurnAfterLinkedAnswersRefuses() {
+    try (var memory = builder().build()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      var question = turnIdOf(memory, "dana-q");
+      linkedAnswer(memory, "a1", "Willowglass one", question);
+      linkedAnswer(memory, "a2", "Willowglass two", question);
+      say(memory, MemoryMessage.Role.ASSISTANT, "a3", "Willowglass three");
+      append(memory, "tom-q", "Tom asks about the build", "tom");
+      var before = transcriptIds(memory);
+      assertThatThrownBy(
+              () -> memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("answer");
+      assertThat(transcriptIds(memory)).isEqualTo(before);
+    }
+  }
+
+  /** A link can only join an assistant turn to a user turn of the same session. */
+  @Test
+  void aLinkToNoQuestionOrFromANonAssistantTurnIsRefused() {
+    try (var memory = builder().build()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      var danaQ = memory.sessions().get(SESSION, AT).orElseThrow().messages().get(0).turnId();
+      assertThatThrownBy(
+              () ->
+                  memory
+                      .sessions()
+                      .append(
+                          SESSION,
+                          MemoryMessage.assistant("orphan", AT),
+                          AT,
+                          Trust.REPORTED,
+                          Map.of(),
+                          "no-such-turn"))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(
+              () ->
+                  memory
+                      .sessions()
+                      .append(
+                          SESSION,
+                          MemoryMessage.user("not an answer", AT),
+                          AT,
+                          Trust.REPORTED,
+                          Map.of(),
+                          danaQ))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThat(transcriptIds(memory)).containsExactly("dana-q");
+    }
+  }
+
+  /**
+   * #460: the reply to an erased turn goes with it, unless another author's retained record cites
+   * the reply, which refuses before mutation: deleting it would remove that record's evidence.
+   */
+  @Test
+  void aReplyAnotherAuthorsRecordCitesRefusesBeforeMutation() {
+    try (var memory = builder().build()) {
+      append(memory, "question", "Willowglass private question", "dana");
+      memory
+          .sessions()
+          .append(
+              SESSION,
+              MemoryMessage.assistant("Willowglass answer", AT).withId("answer"),
+              AT,
+              Trust.REPORTED);
+      remember(memory, "tom-record", "answer", MemoryType.EPISODIC, "tom", "Tom's note on it");
+      assertThatThrownBy(() -> erase(memory))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("reply");
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().messages())
+          .extracting(MemoryMessage::id)
+          .containsExactly("question", "answer");
+    }
+  }
+
   @Test
   void erasesSelectedSourceBytesAndRestoredCopiesWithoutErasingOtherAuthorsOrDecisions(
       @TempDir Path directory) throws Exception {
@@ -986,10 +1203,14 @@ class SourceTurnErasureTest {
   }
 
   @Test
-  void restoredSourceMetadataIsRemovedEvenWhenItsRawTurnIsAbsent() {
+  void aSaveDroppingATurnDropsItsStampFromTheStore() {
+    // A save that drops a turn drops its stamp with it (#460 re-review): no write leaves an
+    // orphaned stamp naming words no longer held, for a later read or a backup to carry.
     var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
     try (var memory = builder().sessionStore(store).build()) {
       seed(memory);
+      assertThat(store.keysWithPrefix("").stream().map(key -> store.get(key).orElseThrow()))
+          .anyMatch(value -> value.contains("wm.turnAuthor.author.private"));
       var before = memory.sessions().get(SESSION, AT).orElseThrow();
       memory
           .sessions()
@@ -998,23 +1219,10 @@ class SourceTurnErasureTest {
                   before.messages().stream()
                       .filter(turn -> !turn.id().equals("private"))
                       .toList()));
-      var backup = new java.util.LinkedHashMap<String, String>();
-      store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
-      assertThat(backup.values()).anyMatch(value -> value.contains("wm.turnAuthor.author.private"));
-      memory.sessions().save(before);
-      erase(memory);
-      memory.purgePending();
-      backup.forEach(store::put);
-      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().data().keySet())
-          .doesNotContain("wm.turnAuthor.author.private", "wm.turnTrust.private");
-      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
-          .isEqualTo(PurgeStatus.PENDING);
-      memory.purgePending();
       assertThat(store.keysWithPrefix("").stream().map(key -> store.get(key).orElseThrow()))
-          .noneMatch(
-              value ->
-                  value.contains("wm.turnAuthor.author.private")
-                      || value.contains("wm.turnTrust.private"));
+          .noneMatch(value -> value.contains("wm.turnAuthor.author.private"));
+      // Only Dana's decision turn is still hers.
+      assertThat(memory.sessions().authoredTurns(SCOPE, "dana")).hasSize(1);
     }
   }
 }

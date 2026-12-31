@@ -211,7 +211,8 @@ class JournalDetailIdsConformanceTest {
     try (var memory =
         Memory.builder()
             .embedder(SAME)
-            .admission(AdmissionSettings.defaults().withSemanticNearDuplicateRejection(0.5))
+            .admission(
+                AdmissionSettings.defaults().withSemanticNearDuplicateRejection(true, 0.5, 0.5))
             .build()) {
       memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
       memory.remember(USER, record("rec-a1", "alpha beta gamma delta", Map.of()));

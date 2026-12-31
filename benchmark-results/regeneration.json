@@ -1,6 +1,12 @@
 {
   "about": "How each evidence record re-derives its committed outputs. Read by regenerate_records.py (#303); every record directory with a regenerator (regenerate*.sh, reproduce*.sh, regenerate*.py, summarize*.py) must appear here, and every such file must be run by a step or listed under not_run with its reason. A step runs in the record's directory inside a copy of the repository; afterwards every tracked file must be byte-identical and no file may be added. 'stdout' compares the step's output with a committed file; 'stdout_in' requires every non-blank output line to appear verbatim in a committed file. 'requires' names files under environment-variable roots: when they are absent the step is listed as requiring external data, with 'fetch' saying how to get them. 'requires_commits' names git commits the step asks about; 'no_public_source' marks an input no fetch can supply (listed, never a CI failure). 'status' labels a record that reports no number, with its reason.",
   "records": {
+    "2026-12-31-trunk-rebuild-storage": {
+      "steps": [
+        {"run": ["python3", "summarize.py"], "stdout": "summary.txt"}
+      ],
+      "not_run": {"measure.py": "starts the server boot jar against the native dataset; its outputs are the committed base/ and fix/ files"}
+    },
     "2026-12-30-trunk-write-latency": {
       "steps": [
         {"run": ["python3", "verify_archive.py"]},
@@ -382,6 +388,13 @@
         {"run": ["python3", "qualify_issue.py"]}
       ]
     },
+    "2026-12-30-near-duplicate-cuts": {
+      "steps": [
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
+      ],
+      "not_run": {"select_pairs.py": "needs the cached admission-v2.json; its output pairs.json is committed and summarize.py checks its hash against both runs"}
+    },
     "2026-12-27-near-duplicate-admission": {
       "steps": [
         {"run": ["python3", "test_summary.py"]},
@@ -581,6 +594,12 @@
       }
     },
     "2026-11-09-gated-rerank": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-12-31-842-recency-weight": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-12-30-723-recency-lookahead": {
       "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     },
     "2026-12-03-226-blend-normalisation": {

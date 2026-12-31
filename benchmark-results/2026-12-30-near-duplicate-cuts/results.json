@@ -1,0 +1,632 @@
+{
+ "defaults": {
+  "cosine": 0.97,
+  "jaccard": 0.5
+ },
+ "tiers": [
+  {
+   "tier": "gemma",
+   "model": "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1",
+   "weightSha256": "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63",
+   "source": "32efd62611b0b3da0097a22a63eee36968a928eb",
+   "devSelection": {
+    "cosine": 0.97,
+    "jaccard": 0.5,
+    "score": 0.422273,
+    "jaccardCutsTiedAtThisCosine": [
+     0.0,
+     0.05,
+     0.1,
+     0.15,
+     0.2,
+     0.25,
+     0.3,
+     0.35,
+     0.4,
+     0.45,
+     0.5
+    ],
+    "runnerUpCosine": {
+     "cosine": 0.96,
+     "score": 0.407525
+    }
+   },
+   "heldoutCuts": {
+    "cosine": 0.97,
+    "jaccard": 0.5
+   },
+   "heldout": [
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "alias",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "alias",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 244,
+     "exact-duplicate": 0,
+     "semantic-refusal": 156
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "alias",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 292,
+     "exact-duplicate": 0,
+     "semantic-refusal": 108
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "alias",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 22,
+     "exact-duplicate": 0,
+     "semantic-refusal": 378
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "distinct-hops",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "distinct-hops",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "distinct-hops",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "distinct-hops",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "rewrite",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "rewrite",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 399,
+     "exact-duplicate": 0,
+     "semantic-refusal": 1
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "rewrite",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 395,
+     "exact-duplicate": 0,
+     "semantic-refusal": 5
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "rewrite",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 215,
+     "exact-duplicate": 0,
+     "semantic-refusal": 185
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=false",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=false",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 208,
+     "exact-duplicate": 0,
+     "semantic-refusal": 192
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=false",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 127,
+     "exact-duplicate": 0,
+     "semantic-refusal": 273
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=false",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 10,
+     "exact-duplicate": 0,
+     "semantic-refusal": 390
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=true",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 399,
+     "exact-duplicate": 1,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=true",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 138,
+     "exact-duplicate": 1,
+     "semantic-refusal": 261
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=true",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 118,
+     "exact-duplicate": 1,
+     "semantic-refusal": 281
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=true",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 6,
+     "exact-duplicate": 1,
+     "semantic-refusal": 393
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=false",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=false",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 397,
+     "exact-duplicate": 0,
+     "semantic-refusal": 3
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=false",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 397,
+     "exact-duplicate": 0,
+     "semantic-refusal": 3
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=false",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 368,
+     "exact-duplicate": 0,
+     "semantic-refusal": 32
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=true",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=true",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=true",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=true",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 397,
+     "exact-duplicate": 0,
+     "semantic-refusal": 3
+    }
+   ],
+   "synthetic": [
+    {
+     "example": "ac2",
+     "arm": "cosine-0.85",
+     "embeddingCosine": 0.8477,
+     "outcome": "admitted"
+    },
+    {
+     "example": "ac2",
+     "arm": "selected",
+     "embeddingCosine": 0.8477,
+     "outcome": "admitted"
+    },
+    {
+     "example": "ac3",
+     "arm": "cosine-0.85",
+     "embeddingCosine": 0.2677,
+     "outcome": "admitted"
+    },
+    {
+     "example": "ac3",
+     "arm": "selected",
+     "embeddingCosine": 0.2677,
+     "outcome": "admitted"
+    }
+   ]
+  },
+  {
+   "tier": "minilm",
+   "model": "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2",
+   "weightSha256": "2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6",
+   "source": "fe79d5d788ddf5e8c23548761fa3004a67ca0e82",
+   "devSelection": {
+    "cosine": 0.97,
+    "jaccard": 0.5,
+    "score": 0.327222,
+    "jaccardCutsTiedAtThisCosine": [
+     0.0,
+     0.05,
+     0.1,
+     0.15,
+     0.2,
+     0.25,
+     0.3,
+     0.35,
+     0.4,
+     0.45,
+     0.5
+    ],
+    "runnerUpCosine": {
+     "cosine": 0.96,
+     "score": 0.307323
+    }
+   },
+   "heldoutCuts": {
+    "cosine": 0.97,
+    "jaccard": 0.5
+   },
+   "heldout": [
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "alias",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "alias",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 234,
+     "exact-duplicate": 0,
+     "semantic-refusal": 166
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "alias",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 292,
+     "exact-duplicate": 0,
+     "semantic-refusal": 108
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "alias",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 70,
+     "exact-duplicate": 0,
+     "semantic-refusal": 330
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "distinct-hops",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "distinct-hops",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "distinct-hops",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "distinct-hops",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "rewrite",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "rewrite",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "rewrite",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 396,
+     "exact-duplicate": 0,
+     "semantic-refusal": 4
+    },
+    {
+     "source": "mquake-cf-3k-v2",
+     "stratum": "rewrite",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 279,
+     "exact-duplicate": 0,
+     "semantic-refusal": 121
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=false",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=false",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 144,
+     "exact-duplicate": 0,
+     "semantic-refusal": 256
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=false",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 126,
+     "exact-duplicate": 0,
+     "semantic-refusal": 274
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=false",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 12,
+     "exact-duplicate": 0,
+     "semantic-refusal": 388
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=true",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 399,
+     "exact-duplicate": 1,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=true",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 101,
+     "exact-duplicate": 1,
+     "semantic-refusal": 298
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=true",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 117,
+     "exact-duplicate": 1,
+     "semantic-refusal": 282
+    },
+    {
+     "source": "paws-wiki-test",
+     "stratum": "duplicate=true",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 9,
+     "exact-duplicate": 1,
+     "semantic-refusal": 390
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=false",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=false",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 395,
+     "exact-duplicate": 0,
+     "semantic-refusal": 5
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=false",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 397,
+     "exact-duplicate": 0,
+     "semantic-refusal": 3
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=false",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 376,
+     "exact-duplicate": 0,
+     "semantic-refusal": 24
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=true",
+     "arm": "exact-hash",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=true",
+     "arm": "selected",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=true",
+     "arm": "shared-0.85",
+     "n": 400,
+     "admitted": 400,
+     "exact-duplicate": 0,
+     "semantic-refusal": 0
+    },
+    {
+     "source": "snli-test",
+     "stratum": "contradiction=true",
+     "arm": "cosine-0.85",
+     "n": 400,
+     "admitted": 399,
+     "exact-duplicate": 0,
+     "semantic-refusal": 1
+    }
+   ],
+   "synthetic": [
+    {
+     "example": "ac2",
+     "arm": "cosine-0.85",
+     "embeddingCosine": 0.7504,
+     "outcome": "admitted"
+    },
+    {
+     "example": "ac2",
+     "arm": "selected",
+     "embeddingCosine": 0.7504,
+     "outcome": "admitted"
+    },
+    {
+     "example": "ac3",
+     "arm": "cosine-0.85",
+     "embeddingCosine": -0.0897,
+     "outcome": "admitted"
+    },
+    {
+     "example": "ac3",
+     "arm": "selected",
+     "embeddingCosine": -0.0897,
+     "outcome": "admitted"
+    }
+   ]
+  }
+ ]
+}
