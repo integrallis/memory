@@ -65,7 +65,11 @@ def main():
     parser.add_argument('--capacity', choices=['github', 'vps-pilot', 'vps-qualify'], default='github')
     parser.add_argument('--delete-by', help='Approved host deadline, ISO-8601 UTC; required for VPS')
     parser.add_argument('--pilot', type=Path, help='Completed same-source, same-host capacity pilot')
+    parser.add_argument('--plan', choices=sorted(trunk_capacity.PLANS), default='original',
+                        help='Frozen trace plan: original (PROTOCOL.md) or short (PROTOCOL-short.md)')
     args = parser.parse_args()
+    chosen = trunk_capacity.plan(args.plan)
+    require(args.plan == 'original' or args.capacity != 'github', 'the short plan runs on a VPS only')
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     require(not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT).strip(),
@@ -86,7 +90,8 @@ def main():
         if args.capacity == 'vps-qualify':
             require(args.pilot is not None, 'qualification requires the capacity pilot')
             pilot = json.loads(args.pilot.read_text())
-            trunk_capacity.require_capacity(pilot, source=source, hardware=host_identity, budget_seconds=budget)
+            trunk_capacity.require_capacity(pilot, source=source, hardware=host_identity, budget_seconds=budget,
+                                            plan=args.plan)
             driver.dump(out / 'capacity-pilot.json', pilot)
     deadline = started + budget
     java = Path(os.environ['JAVA_HOME']) / 'bin/java'
@@ -98,7 +103,11 @@ def main():
                'hostIdentity': host_identity,
                'protocolSha256': file_hash(HERE / 'PROTOCOL.md'),
                'amendmentSha256': file_hash(HERE / 'AMENDMENT-put-contract.md'),
-               'capacityAmendmentSha256': file_hash(HERE / 'AMENDMENT-vps-capacity.md'), 'status': 'incomplete'}
+               'capacityAmendmentSha256': file_hash(HERE / 'AMENDMENT-vps-capacity.md'),
+               'hostAmendmentSha256': file_hash(HERE / 'AMENDMENT-ccx33-host.md'), 'plan': args.plan,
+               'status': 'incomplete'}
+    if args.plan == 'short':
+        receipt['shortProtocolSha256'] = file_hash(HERE / 'PROTOCOL-short.md')
     driver.dump(out / 'receipt.json', receipt)
     try:
         dataset = work / 'MQuAKE-CF-3k-v2.json'
@@ -109,7 +118,7 @@ def main():
         require(file_hash(dataset) == trunk_workload.SOURCE_SHA256, 'dataset differs')
         claims = trunk_workload.derive(json.loads(dataset.read_text()))
         require(len(claims) == 2764 and len({c['subject'] for c in claims}) == 2580, 'native population differs')
-        commands = trunk_workload.trace(claims)
+        commands = trunk_workload.trace(claims, warmup=chosen['warmup'], measured=chosen['measured'])
         driver.dump(out / 'workload.json', {'sourceSha256': file_hash(dataset), 'claims': claims, 'trace': commands})
         with (out / 'build.log').open('w') as log:
             subprocess.run(['./gradlew', ':memory-server:bootJar', '-PreleasedArtifactsOnly=true',
@@ -163,7 +172,8 @@ def main():
                 state = driver.verify_state(claims, mapping, writes, records)
                 driver.verify_content(claims, mapping, writes, records)
                 if not is_pilot:
-                    summary = summarize(commands, writes, rebuilds, contended=arm == 'contended')
+                    summary = summarize(commands, writes, rebuilds, contended=arm == 'contended',
+                                        minimum_overlap=chosen['minimumOverlap'])
                     driver.dump(fork / 'summary.json', {'arm': arm, 'state': state, 'latency': summary})
                     results[arm].append(summary)
                 else:
@@ -173,7 +183,7 @@ def main():
             # Only this experiment's completed clone; immutable seed and raw receipts are retained.
             shutil.rmtree(data)
         if is_pilot:
-            capacity = {'status': 'pilot-complete', 'sourceCommit': source, 'hardware': host_identity,
+            capacity = {'status': 'pilot-complete', 'sourceCommit': source, 'hardware': host_identity, 'plan': args.plan,
                         'commandsPerArm': 20, 'armSeconds': pilot_seconds, 'setupSeconds': setup_seconds}
             capacity['projectedQualificationSeconds'] = trunk_capacity.project(capacity)
             driver.dump(out / 'capacity.json', capacity)
