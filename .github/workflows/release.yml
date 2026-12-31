@@ -40,6 +40,14 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: python3 tools/release/release_version.py
 
+      - name: Require the version's changelog section and no pending fragment
+        # The release pull request assembles changelog.d/ into CHANGELOG.md
+        # (tools/changelog/changelog.py assemble). A dry run precedes that pull request.
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          VERSION: ${{ steps.artifact.outputs.version }}
+        run: python3 tools/changelog/changelog.py verify-release --version "$VERSION"
+
       - name: Require publishing and signing credentials
         env:
           MAVENCENTRAL_USERNAME: ${{ secrets.MAVENCENTRAL_USERNAME }}
