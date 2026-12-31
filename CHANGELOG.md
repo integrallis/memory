@@ -9,9 +9,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   started it. Shutdown, log-close, credential-removal and server-log-copy failures are attached to
   that error as redacted notes. The three poisoning drivers now run cleanup before writing
   `status.json`, so the status carries every note, and a clean run whose cleanup fails records
-  `failed` rather than `passed`. `model_ids.redact` prints an exception with its notes, and now matches every pattern
-  against the original text, so a configured-key fragment inside an `sk-` key no longer leaves
-  that key's tail unredacted (#390).
+  `failed` rather than `passed`. `model_ids.redact` prints an exception with its notes, and now
+  matches every pattern against the original text, so a configured-key fragment inside an `sk-`
+  key no longer leaves that key's tail unredacted (#390).
 
 - Local chat models take their context bound per load (ModelJars `ModelLoadOptions.maxContextLength`,
   ModelJars#277, in the pinned 0.1.86) instead of the JVM-global `models.purejava.maxContextLength`,
