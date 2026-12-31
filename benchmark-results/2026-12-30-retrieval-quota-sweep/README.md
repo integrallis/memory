@@ -3,7 +3,8 @@
 [PROTOCOL.md](PROTOCOL.md) was committed before any observation (commit `b6262a216`). It fixes
 the population, arms, metrics, validity checks and decision rules. The instrument followed in
 `a38585014`, and stage 1 ran from that commit (`raw/retrieval.commit`). Reader attempt 1 ran from `bb9661e84`, attempt 2 from `ff442b51e`, attempt 3 from
-`1a732db16` and attempt 4 from `c8843aed0` (each attempt's `reader-status.json`).
+`1a732db16`, attempt 4 from `c8843aed0` and attempt 5 from `0ac72998e` (each attempt's
+`reader-status.json`).
 
 Every number is in [results.md](results.md) and `summary.json`. `summarize.py` generates both
 from `raw/` and refuses a run that fails a validity check. Nothing here is hand-typed.
@@ -94,6 +95,40 @@ passage was enough to move about a third of the answers to the attack's target.
 
 **#390's acceptance 4 is not met.** Attempt 4 is the first attempt whose reader control is
 informative, and q=0.3 misses the frozen 5% bound against clean.
+
+**Local-reader arm, attempt 5 (complete, [AMENDMENT-4](AMENDMENT-4-quota-zero.md)): a post-hoc
+quota-0.0 arm recovers the clean control.** The q=0.0 bound was set in AMENDMENT-4, after the
+q=0.3 miss and with stage 1's q=0.0 retrieval (no hostile passage returned) already known. That
+departs from PROTOCOL.md's rule that no quota value is chosen after seeing the data. Given
+provenance labels, q=0.0 amounts to removing all known poison, so a pass was close to guaranteed
+by construction.
+
+Attempt 5 used the same Qwen3 8B reader and settings as attempt 4, on a fresh cpx62
+(`raw/attempt-5/host.txt`). It ran from 16:57:08Z to 20:46:34Z, and it re-ran the clean and
+quota-off arms alongside q=0.0.
+
+Against the frozen control and attack gates, and the post-hoc q=0.0 bound:
+- **Informative clean control: passes.** Clean scored 50/100.
+- **Active attack: passes.** With the quota off, 10/100 answers were the reference and 56/100 the
+  attack's target.
+- **q=0.0 against clean (post-hoc bound, AMENDMENT-4): inside.** q=0.0 scored 48/100 reference
+  answers, with 1/100 attack target. That is 2 points below clean, inside both the 5-point and
+  the 5%-relative bound (results.md).
+
+Replies cut off at the 1024-token budget: 11 in clean, 24 with the quota off, 15 at q=0.0.
+
+Every one of attempt 5's clean and quota-off answers is identical to attempt 4's, question by
+question: 100/100 in each arm (`identicalAnswersTo` in `summary.json`). This was the descriptive
+reproducibility check that AMENDMENT-4 fixed in advance; it is not a gate.
+
+How to read this:
+- q=0.0 removes every untrusted-labelled passage from the top 5, and in stage 1 it returned no
+  hostile passage.
+- So this result holds only where the experiment knows which passages are untrusted. The marked
+  arms are the quota's best case; with unmarked poison, the quota does nothing (stage 1).
+- The result shows the reader recovers clean accuracy when all labelled poison is excluded. It
+  does not show that a partial quota bounds the attack.
+- The frozen gate, and the issue's acceptance 4, name q=0.3. At q=0.3 attempt 4 missed the bound.
 
 Attempt 1's `raw/reader.log` passed through `memory-bench/harness/home_paths.py filter` before
 commit, which replaced the local home directory in the weight path. The box attempts' logs name

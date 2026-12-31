@@ -1,0 +1,1 @@
+{"ceilingSeconds":28800,"completions":300,"endedUtc":"2026-12-31T20:46:34Z","reader":{"heap":"8g","max_tokens":1024,"threads":16},"readerModel":"org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3","readerProfile":"qwen8","sourceCommit":"0ac72998eecacdc98cad4aa9263905ac7ca5b736","startedUtc":"2026-12-31T16:57:08Z","status":"complete"}
