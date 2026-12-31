@@ -84,7 +84,10 @@ Label the release PR `changelog-release`. The `changelog` workflow fails any oth
 fragment in `changelog.d/`, or if a merged fragment or the `## Unreleased` text is missing from
 the new section. On a release tag, the Central publish (`release.yml`), the container push
 (`container.yml`) and the GitHub release assets (`native-image.yml`) each refuse a version with no
-`CHANGELOG.md` section, an empty one, or pending fragments. Then tag the merged release commit:
+`CHANGELOG.md` section, an empty one, or pending fragments. `.github/CODEOWNERS` assigns
+`.github/`, `tools/` and `changelog.d/README.md` to the repository owner, so with code-owner
+review required on `main`, a change to a workflow, a release or changelog gate, or the fragment
+rules needs the owner's review. Then tag the merged release commit:
 
 ```bash
 VERSION=$(grep -E '^version *=' gradle.properties | cut -d= -f2 | tr -d ' ')

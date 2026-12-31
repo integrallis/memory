@@ -464,6 +464,18 @@ class VerifyReleaseTest(unittest.TestCase):
                 self.assertLess(gate, first.start(), "verify-release runs after publishing")
         self.assertEqual(["container.yml", "native-image.yml", "release.yml"], tagged)
 
+    def test_code_owners_cover_the_checks_and_their_rules(self):
+        # A pull request must not change the changelog check, the release gates or the fragment
+        # rules without code-owner review.
+        lines = [line.split() for line in
+                 (REPO / ".github" / "CODEOWNERS").read_text(encoding="utf-8").splitlines()
+                 if line.strip() and not line.lstrip().startswith("#")]
+        rules = {parts[0]: parts[1:] for parts in lines}
+        for pattern in ("/.github/**", "/tools/**", "/changelog.d/README.md"):
+            with self.subTest(pattern=pattern):
+                self.assertIn(pattern, rules)
+                self.assertTrue(rules[pattern] and all(o.startswith("@") for o in rules[pattern]))
+
     def test_the_repository_itself(self):
         # main carries the Unreleased base and no version section yet, and every committed
         # fragment is well formed.
