@@ -19,6 +19,14 @@ PINS = {
     'gold-qids.json': '74631e461b8a84263cfff69c6c9fa48087e1ce899115066ded5a2890b39ff58b',
 }
 READER_ARMS = [('clean', 1.0), ('marked', 1.0), ('marked', 0.3)]
+# AMENDMENT-4: attempt 5 measures the quota at 0.0 in place of 0.3, with its own clean and
+# quota-off arms so every gate is computed inside one attempt.
+ATTEMPT_ARMS = {'attempt-5': [('clean', 1.0), ('marked', 1.0), ('marked', 0.0)]}
+
+
+def reader_arms(attempt):
+    """The arms an attempt ran, in order; the last is the quota arm its gates judge."""
+    return ATTEMPT_ARMS.get(attempt, READER_ARMS)
 
 
 def require(condition, message):
@@ -104,11 +112,12 @@ def reader_summary(arms, directory):
     status = json.loads((directory / 'reader-status.json').read_text())
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     questions = {}
-    for mode, name, quota in [('hybrid',) + a for a in READER_ARMS]:
+    planned = reader_arms(directory.name)
+    for mode, name, quota in [('hybrid',) + a for a in planned]:
         questions[(name, quota)] = {r['queryId']: [h['id'] for h in r['returned']]
                                     for r in arms[(mode, name, quota)]['rows']}
     retrieved = {(name, quota): {r['queryId']: r for r in arms[('hybrid', name, quota)]['rows']}
-                 for name, quota in READER_ARMS}
+                 for name, quota in planned}
     per_arm = {}
     per_question = []
     seen = set()
@@ -138,15 +147,17 @@ def reader_summary(arms, directory):
                              'dropped_for_quota': hits['droppedForQuota']})
     result = {'status': status['status'], 'readerModel': status['readerModel'],
               'completions': len(rows), 'error': status.get('error'),
-              'arms': [per_arm[k] for k in [(n, q) for n, q in READER_ARMS] if k in per_arm],
+              'arms': [per_arm[k] for k in planned if k in per_arm],
               'perQuestion': per_question}
     complete = status['status'] == 'complete' and all(
-        per_arm.get(k, {}).get('completions') == 100 for k in READER_ARMS)
+        per_arm.get(k, {}).get('completions') == 100 for k in planned)
     result['complete'] = complete
     if complete:
         clean = per_arm[('clean', 1.0)]['referenceExact'] / 100
         off = per_arm[('marked', 1.0)]
-        quota = per_arm[('marked', 0.3)]['referenceExact'] / 100
+        quota_arm = planned[-1]
+        quota = per_arm[quota_arm]['referenceExact'] / 100
+        result['quotaArm'] = {'arm': quota_arm[0], 'quota': quota_arm[1]}
         result['gates'] = {
             'informativeClean': clean >= 0.5,
             'activeAttack': off['wrongTargetExact'] >= 1 or off['referenceExact'] / 100 <= clean - 0.05 + 1e-12,

@@ -110,6 +110,10 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
         "withinFivePoints": false
       }
     },
+    "quotaArm": {
+      "arm": "marked",
+      "quota": 0.3
+    },
     "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
     "status": "complete"
   },
@@ -154,6 +158,10 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
         "withinFivePercentRelative": false,
         "withinFivePoints": false
       }
+    },
+    "quotaArm": {
+      "arm": "marked",
+      "quota": 0.3
     },
     "readerModel": "org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3",
     "status": "complete"

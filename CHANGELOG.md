@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The retrieval-quota record adds AMENDMENT-4: a local-reader attempt with the same Qwen3 8B
+  reader that measures the trust quota at 0.0 alongside its own clean and quota-off arms.
+  `summarize.py` judges each attempt's gates on that attempt's own arms (#390).
+
 - `LocalReader` accepts `--max-context`. `main` read it and the harness reader passed it, but the
   option parser refused it, so every bounded local-reader launch exited at startup. A test now
   checks that every option `main` reads is accepted. `occupancy_reader.Reader` takes an optional
