@@ -4,10 +4,21 @@ The gate's single threshold is split into an embedding-cosine cut and a word-set
 defaults come from the [frozen protocol](PROTOCOL.md): every published dev pair through the actual
 `MemoryStore.admit` gate at all 1,071 grid points, with the server's default embedder.
 
-**Selected defaults: cosine 0.97, Jaccard 0.50** (gemma, dev score 0.4223 = mean over PAWS and
-MQuake of refused-duplicate share minus refused-non-duplicate share). The secondary MiniLM tier
-selects the same point on dev (score 0.3272). The gate itself stays **off** by default. Generated
-tables: [table.md](table.md); machine-readable: [results.json](results.json).
+**Defaults: cosine 0.97 (measured), Jaccard 0.50 (a tie-break, not a measurement).**
+
+- **Cosine 0.97 is measured.** It is the best cosine cut on dev for gemma: score 0.4223, the mean
+  over PAWS and MQuake of the refused share of duplicates minus the refused share of
+  non-duplicates. The next best cut, 0.96, scores 0.4075. MiniLM's best is also 0.97 (0.3272,
+  against 0.3073 at 0.96).
+- **Jaccard 0.50 is not measured.** At cosine 0.97, every Jaccard cut from 0.00 to 0.50 (11 grid
+  points) scores exactly the same on dev, for gemma and for MiniLM alike, so dev cannot
+  distinguish any cut in [0, 0.5]. The value 0.5 comes from the protocol's pre-registered
+  tie-break, "the higher Jaccard cut" ([PROTOCOL.md](PROTOCOL.md)). MiniLM landing on 0.5 is the
+  same tie resolved the same way, not independent agreement.
+
+`results.json` lists the tied cuts as `jaccardCutsTiedAtThisCosine` and the next-best cosine as
+`runnerUpCosine`. The gate itself stays **off** by default. Generated tables: [table.md](table.md);
+machine-readable: [results.json](results.json).
 
 ## What the held-out split says (gemma, 2,800 pairs, all of them)
 

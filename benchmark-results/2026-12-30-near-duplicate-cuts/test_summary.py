@@ -5,9 +5,12 @@ import json
 import unittest
 from pathlib import Path
 
-import summarize
+import sys
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))  # python3 -I leaves the script's directory off sys.path
+
+import summarize  # noqa: E402
 
 
 def load(tier):

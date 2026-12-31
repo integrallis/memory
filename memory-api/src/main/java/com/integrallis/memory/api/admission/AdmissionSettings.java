@@ -63,7 +63,11 @@ public record AdmissionSettings(
    */
   public static final double DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE = 0.97;
 
-  /** The Jaccard cut selected beside {@link #DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE}. */
+  /**
+   * The Jaccard cut beside {@link #DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE}. Not a measured value: at
+   * cosine 0.97 the dev split scores every Jaccard cut in [0, 0.5] the same, and 0.5 is the
+   * protocol's pre-registered tie-break (the higher cut).
+   */
   public static final double DEFAULT_NEAR_DUPLICATE_REJECTION_JACCARD = 0.5;
 
   public AdmissionSettings {

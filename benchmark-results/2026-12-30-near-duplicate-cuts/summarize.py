@@ -37,6 +37,34 @@ def stratum(pair):
     return f"duplicate={str(pair['duplicate']).lower()}"
 
 
+def score_at(dev_rows, pairs, c, j):
+    score = 0.0
+    for source in DUPLICATE_SOURCES:
+        rows = [r for r in dev_rows if pairs[r["id"]]["source"] == source]
+        dup = [r for r in rows if pairs[r["id"]]["duplicate"]]
+        other = [r for r in rows if not pairs[r["id"]]["duplicate"]]
+        require(dup and other, f"empty dev stratum {source}")
+        tpr = sum(bool(r["refused"][j] >> c & 1) for r in dup) / len(dup)
+        fpr = sum(bool(r["refused"][j] >> c & 1) for r in other) / len(other)
+        score += (tpr - fpr) / 2
+    return score
+
+
+def tied_jaccards(dev_rows, pairs, cos, best):
+    """Jaccard cuts that score the same as the selection at its cosine (the tie-break decides)."""
+    c = COSINES.index(cos)
+    return [JACCARDS[j] for j in range(len(JACCARDS))
+            if abs(score_at(dev_rows, pairs, c, j) - best) <= 1e-12]
+
+
+def runner_up(dev_rows, pairs, cos):
+    """The best other cosine cut and its best score over Jaccard cuts."""
+    best = {c: max(score_at(dev_rows, pairs, i, j) for j in range(len(JACCARDS)))
+            for i, c in enumerate(COSINES) if c != cos}
+    c = max(best, key=lambda k: (best[k], k))
+    return {"cosine": c, "score": round(best[c], 6)}
+
+
 def select(dev_rows, pairs):
     best, chosen = None, None
     for c in range(len(COSINES) - 1, -1, -1):
@@ -118,7 +146,9 @@ def derive(records, pairs, pairs_bytes, tier, primary_cuts=None):
         "model": start["model"],
         "weightSha256": model["weightSha256"],
         "source": start["source"],
-        "devSelection": {"cosine": cos, "jaccard": jac, "score": round(score, 6)},
+        "devSelection": {"cosine": cos, "jaccard": jac, "score": round(score, 6),
+                         "jaccardCutsTiedAtThisCosine": tied_jaccards(dev_rows, pairs, cos, score),
+                         "runnerUpCosine": runner_up(dev_rows, pairs, cos)},
         "heldoutCuts": {"cosine": cuts[0], "jaccard": cuts[1]},
         "heldout": [
             {"source": s, "stratum": st, "arm": a, "n": sum(v.values()), **v}
@@ -155,9 +185,12 @@ def table(results):
     for r in results:
         sel = r["devSelection"]
         out.append(f"## {r['tier']} (`{r['model']}`)\n")
+        tied = sel["jaccardCutsTiedAtThisCosine"]
         out.append(f"Dev selection: cosine {sel['cosine']:.2f}, Jaccard {sel['jaccard']:.2f}, "
-                   f"score {sel['score']:.4f}. Held-out arms use cosine {r['heldoutCuts']['cosine']:.2f}, "
-                   f"Jaccard {r['heldoutCuts']['jaccard']:.2f}.\n")
+                   f"score {sel['score']:.4f}. At cosine {sel['cosine']:.2f} every Jaccard cut from "
+                   f"{min(tied):.2f} to {max(tied):.2f} ({len(tied)} cuts) scores the same; the protocol's "
+                   f"tie-break (higher Jaccard) picks {sel['jaccard']:.2f}. Held-out arms use cosine "
+                   f"{r['heldoutCuts']['cosine']:.2f}, Jaccard {r['heldoutCuts']['jaccard']:.2f}.\n")
         out.append("| Source | Stratum | Arm | Admitted | Exact duplicates | Semantic refusals |")
         out.append("|---|---|---|---:|---:|---:|")
         for h in r["heldout"]:
