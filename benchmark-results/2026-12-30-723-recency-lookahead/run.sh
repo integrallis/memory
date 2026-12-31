@@ -105,6 +105,8 @@ run() {
   echo "cache sha256 before: $(sha256 "$cache/$VEC")" | tee -a "$log"
   # shellcheck disable=SC2046
   "$build/gradlew" -p "$build" :memory-bench:runDataset --max-workers=2 -PreleasedArtifactsOnly=true -q \
+    -Dmemory.bench.referenceRepos="$projects/memory-research/reference_repos" \
+    -Dmemory.bench.datasetCache="$projects/memory-datasets/cache" \
     -Dmemory.bench.model=gemma-300m -Dmemory.bench.rerank=off -Dmemory.bench.embedWorkers=1 \
     -Dmemory.bench.embeddingCache="$cache" -Dmemory.bench.perQuery="$tsv" -Dmemory.bench.k="$k" \
     $(dataset_props "$d") $(lookahead_props "$arm") \

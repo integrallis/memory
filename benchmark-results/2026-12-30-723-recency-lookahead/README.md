@@ -248,3 +248,16 @@ list (no drift from the 250 later commits on this route).
 
 Not measured here: answer accuracy, cost as counted, the controls (failed), and everything listed
 under "What this cannot say".
+- 2026-12-31, **owner decision** (relayed by the coordinator): fix the HotpotQA/2Wiki loading in its
+  own PR (#841: titles map to comma-free, reversible, collision-free record ids, gold mapped
+  alike), re-run the frozen controls on top of it with the protocol unchanged, fix the variant's
+  reference-repo path in the runner, and read #723 as frozen with the controls included, G5
+  reported as failed; keep 9 meanwhile; keep the `memory.bench.recencyLookahead` property.
+  Done here: #841 merged into this branch; `run.sh` now passes `memory.bench.referenceRepos` and
+  `memory.bench.datasetCache` to every build (both equal this checkout's defaults, so the timed
+  runs are unaffected); the eight failed control logs moved, unedited, to
+  `attempts/failed-controls-2026-12-31/`; the controls re-run once each. The `pre719` variant patch
+  is unchanged: that commit predates #696, so it loads comma titles as they are. Its per-query
+  `returned` column is then split at the comma inside those ids, which no gate reads (G6 compares
+  `L0`, `L9`, `L27`), and its recall and MRR are computed by the sweep before any split.
+  `summarize.py` prints the frozen reading when every control completes.

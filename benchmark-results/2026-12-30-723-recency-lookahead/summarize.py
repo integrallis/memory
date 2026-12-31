@@ -269,11 +269,17 @@ p("- G6 untimed controls identical across `L0`, `L9`, `L27` and to recency off: 
   % ("not evaluated: no control run completed" if not ok_controls
      else "pass" if not any(f.startswith("G6") for f in failures) else "FAIL"))
 p("")
-p("Frozen-protocol deviations (README log): %d of %d control runs FAILED, which fails G1 as frozen, and "
-  "the frozen G5 %s. As frozen, the record is therefore not interpreted. The results and decision "
-  "below are gated on the timed runs only (G1-G4, G5a, G7 over the 72 timed runs and the replicate); "
-  "whether that amended reading stands is for the reader." % (
-      len(failed_controls), len(CONTROLS) * len(CONTROL_ARMS), "fails" if g5_frozen else "passes"))
+if failed_controls:
+    p("Frozen-protocol deviations (README log): %d of %d control runs FAILED, which fails G1 as frozen, and "
+      "the frozen G5 %s. As frozen, the record is therefore not interpreted. The results and decision "
+      "below are gated on the timed runs only (G1-G4, G5a, G7 over the 72 timed runs and the replicate); "
+      "whether that amended reading stands is for the reader." % (
+          len(failed_controls), len(CONTROLS) * len(CONTROL_ARMS), "fails" if g5_frozen else "passes"))
+else:
+    p("Every frozen gate is evaluated over all %d runs, the controls included. The frozen G5 %s: its "
+      "premise was wrong for hybrid (README log, 2026-12-30T22:25Z), and it is reported as failed. "
+      "The decision below is read with every other frozen gate applied as written." % (
+          len(runs()) + 1, "fails" if g5_frozen else "passes"))
 p("")
 for n_, err in failed_controls:
     p("- `%s` FAILED: `%s`" % (n_, err))
