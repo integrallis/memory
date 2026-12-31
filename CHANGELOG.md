@@ -20,12 +20,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 - The near-duplicate rejection gate (#389) has a cosine cut and a separate word-set Jaccard cut;
   one shared threshold could not refuse a pair overlapping by 0.5 without also lowering the cosine
-  cut. `memory.server.admission.reject-near-duplicates` is now a boolean (default false), with
-  `reject-near-duplicates-cosine` (0.97) and `reject-near-duplicates-jaccard` (0.5); the defaults
-  are the dev-split selection in `benchmark-results/2026-12-30-near-duplicate-cuts`, measured with
-  the gemma embedder. `/api/v1/config` reports `nearDuplicateRejection`, on or off, with both cuts.
+  cut. The server keys are `memory.server.admission.near-duplicate-rejection.enabled` (false),
+  `.cosine` (0.97) and `.jaccard` (0.5) (`MEMORY_ADMISSION_NEAR_DUPLICATE_REJECTION_ENABLED`,
+  `_COSINE`, `_JACCARD`); the retired `memory.server.admission.reject-near-duplicates`
+  (`MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES`) stops the server with a message naming them. The
+  default cuts are the dev-split selection in `benchmark-results/2026-12-30-near-duplicate-cuts`,
+  measured with the gemma embedder; the gate stays off. `/api/v1/config` reports
+  `nearDuplicateRejection`, on or off, with both cuts.
   `AdmissionSettings.withSemanticNearDuplicateRejection(boolean, double, double)` replaces the
-  one-argument form.
+  one-argument form; there is no `NearDuplicateAdmissionDecision.fromThreshold`.
 - `LocalReader` accepts `--max-context`. `main` read it and the harness reader passed it, but the
   option parser refused it, so every bounded local-reader launch exited at startup. A test now
   checks that every option `main` reads is accepted. `occupancy_reader.Reader` takes an optional
