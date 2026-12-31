@@ -17,4 +17,9 @@
   `extendWindow`, `saveWindowChange` and `appendTurn` take the authorship of each new turn, and
   `update` gains a form that stamps the turns it adds. Author erasure also refuses when an unlinked
   assistant turn falls between a question and the next user turn after its last linked answer, since
-  it may be one more of that question's answers.
+  it may be one more of that question's answers. Erased words are not fingerprinted: application
+  code that keeps its own history and re-saves it after an erasure (`updateMessages` or `set` with
+  its own list) can have an erased turn stamped as the current speaker (re-saved in a continuing
+  window, re-sent after the last turn a non-continuing window shares, or a folded turn's words
+  re-sent after every stored turn). LangChain4j and Spring AI window memories do not re-send erased
+  turns; an application holding its own history must drop erased turns from it.
