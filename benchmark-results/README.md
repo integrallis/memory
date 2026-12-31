@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-12-31 | [#842 recency weight](2026-12-31-842-recency-weight/README.md) | Recency off qualifies under the frozen rule on LongMemEval-S, LoCoMo and BEAM 100K (hybrid MRR@10 +0.027 on BEAM, recall@10 +0.017 on LoCoMo, no loss anywhere); every weight below 0.80 loses on all three. Shipping recency off by default is the owner's decision. Retrieval only. |
 | 2026-12-30 | [#723 recency lookahead](2026-12-30-723-recency-lookahead/README.md) | As frozen, not interpreted: gates G5 and G6 fail for one cause (on hybrid the lookahead re-sorts fused places by fused score even without recency). For reference, no lookahead in {0, 3, 4, 19, 27} beats 9 on both LongMemEval-S and LoCoMo; 9 kept by owner decision. The pre-#719 re-sort repeated records across pages on 24% and 53% of queries, #719 on none. Retrieval only. |
 | 2026-12-30 | [#34 embedding recipe rebuild](2026-12-30-recipe-rebuild/README.md) | Three complete native-scope rebuilds match a fresh target-model store and reopen without embedding; measured component costs and all failed preflights retained. |
 | 2026-12-30 | [#388 indexed claim preparation](2026-12-30-claim-neighbourhood/README.md) | Frozen same-host component gate passes in both run orders, with exact walk parity and retained failed preflights; secure scope-union traversal remains open. |

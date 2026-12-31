@@ -202,3 +202,52 @@ Primary cells: recall@10 and MRR@10. Decision cells: recall@k and MRR@k at k = 2
     The check's output is committed under `attempts/`.
   - **Evidence:** the box's logs and per-query files come back into `raw/`. The box is deleted in
     the same command that pulls them.
+- 2026-12-31T15:20:28Z-18:53Z, the bench box (README amendment above; VPS log
+  `memory-research/research/842-recency-weight-2026-12-31-vps-log.md`):
+  - **Cache-reuse check:** the box's 189 texts were byte-identical to the laptop's partial cache
+    (`attempts/box-cache-reuse-check.log`), so the 512 laptop vectors were reused.
+  - **BEAM runs:** `beam-k2` embedded the other 5,565 texts in about 3 h 10 min (2 shortened to the
+    model's window). The final cache sha256 is
+    `471121cd1e468d968fe049546746b51a78013078142f72ac8bb4fe23fd3f84ff`, and `beam-k5` and
+    `beam-k10` read it with 0 texts to embed. All three runs are OK, `runs failed: 0`.
+  - **Pull and delete:** `raw/beam-*` was pulled and the box was deleted in the same command: server
+    184029141 and firewall 12548577 deleted at 18:53Z, and the re-audit shows neither. Box
+    lifetime 3 h 33 min, 4 billed hours x USD 0.2612 = USD 1.04.
+  - **Vectors not kept:** the full BEAM vector file stayed on the box and was not pulled, so the
+    vectors are gone. `raw/` is enough to re-derive every number; a new BEAM run must re-embed.
+  - **Commit field empty:** the run logs' `commit=` field is empty, because the box's copy had no
+    `.git`. The tree was this branch at `042f379a8`.
+
+## Outcome (from results.md, decided by the frozen rule)
+
+Every gate passes (G1-G4; the drift check against #723's `L9` rows shows identical lists on every
+shard and k). **Recency off qualifies; no weight does.**
+
+| hybrid, Δ against 0.80 | recall@10 | MRR@10 |
+|---|---:|---:|
+| LongMemEval-S (n=479), off | +0.0047 | +0.0029 |
+| LoCoMo (n=1,535), off | **+0.0165** | +0.0067 |
+| BEAM 100K (n=355), off | **+0.0183** | **+0.0272** |
+| LongMemEval-S, w 0.6 | **-0.0098** | -0.0048 |
+| LoCoMo, w 0.6 | **-0.0155** | **-0.0201** |
+| BEAM, w 0.6 | **-0.0186** | **-0.0385** |
+
+Bold is beyond noise.
+
+- **Recency off** beats 0.80 in a primary hybrid cell on LoCoMo and BEAM, and loses no hybrid or
+  semantic decision cell on any of the three datasets.
+- **Every weight below 0.80** loses beyond noise on all three datasets, and the loss grows as the
+  weight falls.
+- **Semantic route, MRR@10, off against 0.80:** LongMemEval-S +0.0098 (within noise), LoCoMo
+  **+0.0716**, BEAM **+0.1409**.
+- **BEAM by type** (reported, not decided on): recency off is better on `knowledge_update` too,
+  with hybrid MRR@10 +0.0883 and semantic +0.2860. Its gold includes both the original and the
+  updated message.
+
+By the rule, **the recommendation is to ship recency off by default**. That is the owner's decision;
+this record does not change `RetrievalSettings.defaults()`. Caveats, all from "What this cannot say":
+- retrieval only, no answer accuracy;
+- the half-lives are fixed;
+- on hybrid every arm also carries the lookahead's fused-score re-sort (#844);
+- one embedder;
+- BEAM is LLM-generated.

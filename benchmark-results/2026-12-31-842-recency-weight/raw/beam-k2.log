@@ -1,0 +1,56 @@
+=== 2026-12-31T15:35:41Z START: beam-k2 ===
+host=ccx33-fsn1 cpu=AMD EPYC-Milan Processor nproc=8 build=branch commit= java=openjdk version "25.0.5.1" 2026-11-17
+cache sha256 before: f362415cc619277406770a8e734e1a962f02167d2da462f31e43a8fa3d72c628
+
+Dec 31, 2026 3:35:43 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 31, 2026 3:35:44 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 31, 2026 3:35:44 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 31, 2026 3:35:44 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 31, 2026 3:35:44 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 31, 2026 3:35:44 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+beam-turns[355] — 355 queries, 101438 candidate documents, k=2, model 768-d
+Source: BEAM 100K (CC BY-SA 4.0), Tavakoli et al. 2025, Mohammadta/BEAM @ 3205395e, as raw messages via memory-bench/harness/beam_turns.py
+355 of 355 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Recency lookahead: 9 (default)
+Embedding cache <scratch>/cache-beam/8abc2805873cd76c6771768874f08411.vec: 512 of 6077 distinct texts cached, 5565 to embed
+  embedded 512/5565 (9%), 18 min elapsed, ~182 min remaining
+  embedded 1024/5565 (18%), 36 min elapsed, ~160 min remaining
+  embedded 1536/5565 (28%), 53 min elapsed, ~139 min remaining
+  embedded 2048/5565 (37%), 70 min elapsed, ~120 min remaining
+  embedded 2560/5565 (46%), 87 min elapsed, ~103 min remaining
+  embedded 3072/5565 (55%), 105 min elapsed, ~85 min remaining
+  embedded 3584/5565 (64%), 120 min elapsed, ~66 min remaining
+  embedded 4096/5565 (74%), 136 min elapsed, ~48 min remaining
+  embedded 4608/5565 (83%), 153 min elapsed, ~31 min remaining
+  embedded 5120/5565 (92%), 173 min elapsed, ~15 min remaining
+  embedded 5565/5565 (100%), 189 min elapsed, ~0 min remaining
+Embedded 101793 texts in 11345s (512 reused from cache)
+2 texts exceeded the model's context window and were shortened to fit
+
+Reranker: off
+recency-weight
+  configuration          recall@k      MRR   settings
+  hybrid-w0.0               0.019    0.031   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.00 diversity=off
+  hybrid-w0.2               0.138    0.179   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.20 diversity=off
+  hybrid-w0.4               0.161    0.206   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.40 diversity=off
+  hybrid-w0.6               0.265    0.375   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.60 diversity=off
+  hybrid-w0.8               0.301    0.418   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid-off                0.320    0.448   hybrid floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off
+  semantic-only-w0.0        0.029    0.044   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.00 diversity=off
+  semantic-only-w0.2        0.101    0.131   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.20 diversity=off
+  semantic-only-w0.4        0.136    0.187   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.40 diversity=off
+  semantic-only-w0.6        0.163    0.217   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.60 diversity=off
+  semantic-only-w0.8        0.244    0.314   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  semantic-only-off         0.343    0.479   semantic floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-31-842-recency-weight/raw/beam-k2.tsv (4260 rows)
+cache sha256 after: 471121cd1e468d968fe049546746b51a78013078142f72ac8bb4fe23fd3f84ff
+=== 2026-12-31T18:46:50Z OK: beam-k2 ===
