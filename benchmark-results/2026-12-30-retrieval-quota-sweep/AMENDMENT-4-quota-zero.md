@@ -56,3 +56,22 @@ arms (for attempt 5 the quota arm is `marked` q=0.0) and never merges attempts.
 A Hetzner bench box from a free slot, the same cpx62 type as attempt 4 if the shared slot is free,
 recorded in `raw/attempt-5/host.txt`. Its control record is
 `memory-research/research/390-quota0-vps-log.md`.
+
+## Correction after attempt 5 (wording only; nothing above was changed)
+
+This amendment says "No other quota value is selected after seeing the data." That sentence does
+not disclose that **q=0.0 itself was chosen after seeing data**. Two things were already known
+when it was chosen:
+
+- attempt 4 had missed the bound at q=0.3;
+- stage 1 had shown that q=0.0 returns no hostile passage for any question.
+
+So choosing q=0.0 departs from PROTOCOL.md's retrieval decision rule, which said no quota value
+would be selected after seeing the data. The PROTOCOL.md gate is the one at q=0.3, and attempt 4
+missed it. The q=0.0 bound used for attempt 5 was set in this amendment, after the fact.
+
+The trust labels come from fixture provenance, so q=0.0 removes all known poison. The arm then
+reads almost the clean evidence. A pass against clean was therefore close to guaranteed by
+construction. It shows that the reader recovers its clean accuracy once every labelled poisoned
+passage is excluded. It does not show that a partial quota bounds the attack.
+

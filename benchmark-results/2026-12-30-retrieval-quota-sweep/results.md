@@ -114,6 +114,7 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
       "arm": "marked",
       "quota": 0.3
     },
+    "quotaBound": "frozen (PROTOCOL.md, q=0.3)",
     "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
     "status": "complete"
   },
@@ -163,6 +164,7 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
       "arm": "marked",
       "quota": 0.3
     },
+    "quotaBound": "frozen (PROTOCOL.md, q=0.3)",
     "readerModel": "org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3",
     "status": "complete"
   },
@@ -229,6 +231,7 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
       "arm": "marked",
       "quota": 0.0
     },
+    "quotaBound": "post-hoc (AMENDMENT-4, chosen after the q=0.3 miss; removes all known poison)",
     "readerModel": "org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3",
     "status": "complete"
   }

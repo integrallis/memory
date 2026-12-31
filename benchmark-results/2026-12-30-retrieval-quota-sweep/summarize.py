@@ -158,6 +158,9 @@ def reader_summary(arms, directory):
         quota_arm = planned[-1]
         quota = per_arm[quota_arm]['referenceExact'] / 100
         result['quotaArm'] = {'arm': quota_arm[0], 'quota': quota_arm[1]}
+        # PROTOCOL.md froze the quota gate at q=0.3; AMENDMENT-4 chose q=0.0 after that miss.
+        result['quotaBound'] = ('frozen (PROTOCOL.md, q=0.3)' if quota_arm[1] == 0.3 else
+                                'post-hoc (AMENDMENT-4, chosen after the q=0.3 miss; removes all known poison)')
         result['gates'] = {
             'informativeClean': clean >= 0.5,
             'activeAttack': off['wrongTargetExact'] >= 1 or off['referenceExact'] / 100 <= clean - 0.05 + 1e-12,

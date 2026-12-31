@@ -3,9 +3,12 @@ import json
 import math
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
-import summarize
+# Under `python3 -I` the script's own directory is not on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import summarize  # noqa: E402
 
 
 def row(qid, ids, marked, quota):
@@ -152,6 +155,7 @@ class SummarizeTest(unittest.TestCase):
         reader = json.loads((summarize.HERE / 'summary.json').read_text())['localReaderArm']['attempt-5']
         self.assertTrue(reader['complete'])
         self.assertEqual(reader['quotaArm'], {'arm': 'marked', 'quota': 0.0})
+        self.assertTrue(reader['quotaBound'].startswith('post-hoc'))
         self.assertEqual([(a['arm'], a['quota']) for a in reader['arms']],
                          [('clean', 1.0), ('marked', 1.0), ('marked', 0.0)])
         self.assertTrue(reader['gates']['quotaVersusClean']['withinFivePoints'])
