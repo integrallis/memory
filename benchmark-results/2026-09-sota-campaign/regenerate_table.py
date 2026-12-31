@@ -336,6 +336,7 @@ UNCOVERED_REASON = {
     "2026-12-30-exact-index-budget": "exact configured index token budgets with independent tokenizer and navigation checks; no retrieval-quality or performance claim",
     "2026-12-30-c12-paired-collateral": "scripted source-forgetting conformance on artificial paired LongMemEval-S histories and native LoCoMo; strict raw-loss failure and the existing approved C12 rule reported separately, not reader quality or timing",
     "2026-12-30-cost-instrumentation": "live local accounting on all three harnesses, with independent completion-log reconciliation; instrumentation only, not reader quality or latency qualification",
+    "2026-12-30-near-duplicate-cuts": "frozen selection of the near-duplicate gate's cosine and Jaccard cuts on published dev pairs, with held-out admission rates against exact-hash; not downstream reader accuracy or latency",
     "2026-12-27-near-duplicate-admission": "labelled admission-gate comparison on pinned published pairs, with retained null and false-refusal observations; not downstream reader accuracy or latency",
     "2026-12-25-session-search": "published conversation evidence-turn retrieval with a fixed keyword constructor; primary null and separate match-mode sensitivity, not reader accuracy or latency",
     "2026-12-25-floor-checkpoints": "local structural checkpoint counts and published-vector cold-restore parity; not physical disk I/O, latency or reader accuracy",

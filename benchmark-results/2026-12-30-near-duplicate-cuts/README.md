@@ -1,0 +1,75 @@
+# Near-duplicate rejection: a cosine cut and a Jaccard cut (#389)
+
+The gate's single threshold is split into an embedding-cosine cut and a word-set Jaccard cut. Their
+defaults come from the [frozen protocol](PROTOCOL.md): every published dev pair through the actual
+`MemoryStore.admit` gate at all 1,071 grid points, with the server's default embedder.
+
+**Selected defaults: cosine 0.97, Jaccard 0.50** (gemma, dev score 0.4223 = mean over PAWS and
+MQuake of refused-duplicate share minus refused-non-duplicate share). The secondary MiniLM tier
+selects the same point on dev (score 0.3272). The gate itself stays **off** by default. Generated
+tables: [table.md](table.md); machine-readable: [results.json](results.json).
+
+## What the held-out split says (gemma, 2,800 pairs, all of them)
+
+At the selected cuts, against exact-hash deduplication alone (which admits everything except one
+PAWS pair that is an exact duplicate):
+
+- **Contradictions (acceptance 4).** SNLI contradictions: 400/400 admitted. MQuake counterfactual
+  rewrites: 399/400 admitted (1 refused). The gate at the selected cuts almost never keeps a
+  contradiction from the adjudicator.
+- **Duplicates.** MQuake alias duplicates: 156/400 refused (39.0%). PAWS paraphrases: 261/400
+  refused (65.3%), but PAWS non-paraphrases are refused at 192/400 (48.0%). The gate separates
+  PAWS's adversarial word-swap pairs only weakly; this is a property of the data, which holds high
+  lexical overlap constant.
+- **The old shape, one cut of 0.85 for both:** 27.0% of aliases refused, 68.3% of PAWS
+  non-paraphrases refused, 1.25% of rewrites refused.
+- **Cosine 0.85 with the selected Jaccard cut** (the acceptance example's cosine): 46.25% of MQuake
+  rewrites refused (185/400), 97.5% of PAWS non-paraphrases refused. That is the MemClaw failure
+  the issue cites: at that cut the gate swallows contradictions before adjudication.
+
+## The acceptance example, with real embeddings
+
+`Jordan prefers email` / `Jordan prefers phone` embeds at cosine **0.8477** with gemma and 0.7504
+with MiniLM. Both are below 0.85, so with either shipped embedder the pair is admitted at
+acceptance 2's t = 0.85 whatever the Jaccard cut is (their overlap is 0.5). The unit test that
+meets acceptance 2 uses controlled vectors at cosine 1.0. `Staging db restored Sunday` is admitted
+in every arm (acceptance 3). These are synthetic diagnostics and are in no rate.
+
+## Limits
+
+One dev split, two published duplicate sources, one seed-free deterministic run per embedder. The
+selection is a grid argmax of a balanced score, not a cost-weighted operating point; a deployment
+that values refusing duplicates over admitting non-duplicates would choose differently. MiniLM's
+held-out rows use gemma's cuts. Nothing here measures downstream recall or reader accuracy, or
+latency: the laptop was shared (load averages 50 to 450), which affects only elapsed time.
+
+## Provenance and reproduction
+
+- Protocol, selector and `pairs.json` committed before inference in `77c589b37`. Gemma run from
+  source `32efd626`, MiniLM from `fe79d5d7` (which differs only in `/config` reading the settings
+  once); both start lines record it.
+- `admission-v2.json` SHA-256 `dd1392392e1dba6420c59fd738f8c24b27ba6e87b523d1d934ecd1b9a85e6dee`
+  (its provenance header is retained beside the 12-27 record).
+- Gemma `org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1`, weights
+  `b5ce9d77…0d63`; MiniLM `…all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2`, weights
+  `2ec4cee2…55e6`. Offline, through `ModelJarsEmbedder` as the server's bean uses it. Java 25,
+  macOS x86-64; runtime JAR hashes in each start block.
+- [raw/](raw/) holds every observation (dev refusal bitmaps, held-out outcomes per arm, synthetic
+  rows) and the Gradle logs, home paths scrubbed with `home_paths.py`. No source sentence is
+  committed.
+- `python3 summarize.py` re-derives the selection from the bitmaps independently of the
+  instrument's own selection line, validates every row, and fails if `AdmissionSettings`,
+  `MemoryServerConfig` or `application.yml` carry other defaults. `python3 test_summary.py` checks
+  its refusals. Both are registered in `benchmark-results/regeneration.json`.
+
+To rerun (new output paths; gemma first, MiniLM reads its completed selection):
+
+```sh
+./gradlew :memory-bench:nearDuplicateCutsSweep -PreleasedArtifactsOnly=true \
+  -PadmissionCommit=<head> -PadmissionCorpus=<datasets>/cache/admission-v2.json \
+  -PadmissionTier=gemma -PadmissionOutput=$PWD/build/cuts-gemma.jsonl
+./gradlew :memory-bench:nearDuplicateCutsSweep -PreleasedArtifactsOnly=true \
+  -PadmissionCommit=<head> -PadmissionCorpus=<datasets>/cache/admission-v2.json \
+  -PadmissionTier=minilm -PadmissionOutput=$PWD/build/cuts-minilm.jsonl \
+  -PadmissionPrimary=$PWD/build/cuts-gemma.jsonl
+```

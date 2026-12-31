@@ -55,13 +55,16 @@ public record AdmissionSettings(
     double updateGateThreshold) {
 
   /**
-   * The cosine cut of the near-duplicate rejection gate when none is configured. PLACEHOLDER until
-   * measured.
+   * The cosine cut of the near-duplicate rejection gate when none is configured: the best
+   * separation of published duplicates from non-duplicates on admission-v2's dev split, measured
+   * with the server's default embedder (embeddinggemma-300m) through this gate
+   * (benchmark-results/2026-12-30-near-duplicate-cuts). Measured for that embedder only; the gate
+   * itself stays off by default.
    */
-  public static final double DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE = 0.85;
+  public static final double DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE = 0.97;
 
-  /** The Jaccard cut of the near-duplicate rejection gate when none is configured. PLACEHOLDER. */
-  public static final double DEFAULT_NEAR_DUPLICATE_REJECTION_JACCARD = 0.85;
+  /** The Jaccard cut selected beside {@link #DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE}. */
+  public static final double DEFAULT_NEAR_DUPLICATE_REJECTION_JACCARD = 0.5;
 
   public AdmissionSettings {
     if (!(nearDuplicateSimilarity > 0.0 && nearDuplicateSimilarity <= 1.0)) {
