@@ -208,7 +208,11 @@ class RecallReplayTest {
     try (var memory =
         Memory.builder()
             .embedder(TWINS)
-            .retrieval(com.integrallis.memory.api.query.RetrievalSettings.defaults().semanticOnly())
+            // Recency on (off by default since #842): the test is about its novelty half.
+            .retrieval(
+                com.integrallis.memory.api.query.RetrievalSettings.defaults()
+                    .semanticOnly()
+                    .withRecency(0.8))
             .clock(clock)
             .build()) {
       memory.remember(USER, note("a", TWIN_A, T0));
