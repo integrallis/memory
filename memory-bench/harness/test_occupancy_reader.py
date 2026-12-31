@@ -92,6 +92,24 @@ class OccupancyReaderReportTest(unittest.TestCase):
             reader.__exit__(None, None, None)
         self.assertTrue(any('log failed' in note for note in caught.exception.__notes__))
 
+    def test_the_reader_command_defaults_to_the_frozen_threads_heap_and_profile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            classpath = Path(directory) / 'classpath.txt'; classpath.write_text('reader.jar')
+            args = SimpleNamespace(java=Path('java'), reader_classpath=classpath, reader_profile='qwen17')
+            frozen = driver.Reader(args, Path(directory) / 'reader.log', 0).command()
+            self.assertIn('-Xmx3g', frozen)
+            self.assertIn('-Dvectors.gguf.threads=2', frozen)
+            self.assertIn('-Dmodels.native.kernels.threads=2', frozen)
+            self.assertIn(driver.reader_profile('qwen17')['model'], frozen)
+            pinned = {'model': 'org.example:other:1', 'sha256': '0' * 64, 'sizeBytes': 1, 'runtime': 'x'}
+            amended = driver.Reader(args, Path(directory) / 'reader.log', 0, profile=pinned,
+                                    threads=16, heap='8g').command()
+            self.assertIn('-Xmx8g', amended)
+            self.assertIn('-Dmodels.native.kernels.threads=16', amended)
+            self.assertIn('org.example:other:1', amended)
+            with self.assertRaises(ValueError):
+                driver.Reader(args, Path(directory) / 'reader.log', 0, threads=0)
+
     def test_reader_profiles_never_silently_substitute_a_model(self):
         old = driver.reader_profile('qwen06')
         new = driver.reader_profile('qwen17')
