@@ -393,8 +393,11 @@ p("")
 p("## Decision (README \"Decision rule\", applied mechanically)")
 p("")
 if failures:
-    p("Not applied: %d gate failure(s) above." % len(failures))
-else:
+    p("**Not applied as frozen: %d gate failure(s) above.** What the rule would give is computed "
+      "below for reference only; it is not a decision of this record (owner decision of 2026-12-31, "
+      "README log: keep 9 meanwhile)." % len(failures))
+    p("")
+if True:
     qualified = []
     for x in ALTERNATIVES:
         verdicts = []
@@ -412,9 +415,9 @@ else:
             for t, b, l in verdicts), "**qualifies**" if ok else "does not qualify"))
     p("")
     if not qualified:
-        p("**No lookahead qualifies: 9 stays.** No arm in {0, 3, 4, 19, 27} beat `L9` beyond noise "
+        p("**No lookahead qualifies%s.** No arm in {0, 3, 4, 19, 27} beat `L9` beyond noise "
           "in a primary cell on both LongMemEval-S and LoCoMo without losing a decision cell; this is "
-          "not a proof that 9 is optimal.")
+          "not a proof that 9 is optimal." % ("" if failures else ": 9 stays"))
     else:
         def gain(x):
             return mean([compare(s, 10, x, "hybrid", "rr")[2] for _, _, s in DATASETS])

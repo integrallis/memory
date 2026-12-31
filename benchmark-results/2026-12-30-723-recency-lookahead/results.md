@@ -76,9 +76,17 @@
 | `locomo-k10-L27` | L27 a68f50699e | 1535 | 1535 | 0 | ok | 27 |
 | `locomo-k10-m719` | m719 9d689f3fb1 | 1535 | 1535 | 0 | ok | 9 (the #719 merge's constant; the property is not read at this commit) |
 | `locomo-k10-pre719` | pre719 0c9cf9cdb7 | 1535 | 1535 | 0 | ok | none (window re-sort of the first k hits, before #719) |
+| `hotpotqa-k10-L9` | L9 e49c36f8d8 | 200 | 0 | 0 | ok | 9 (default) |
+| `hotpotqa-k10-L0` | L0 e49c36f8d8 | 200 | 0 | 0 | ok | 0 |
+| `hotpotqa-k10-L27` | L27 e49c36f8d8 | 200 | 0 | 0 | ok | 27 |
+| `hotpotqa-k10-pre719` | pre719 0c9cf9cdb7 | 200 | 0 | 0 | ok | none (window re-sort of the first k hits, before #719) |
+| `2wiki-k10-L9` | L9 e49c36f8d8 | 200 | 0 | 0 | ok | 9 (default) |
+| `2wiki-k10-L0` | L0 e49c36f8d8 | 200 | 0 | 0 | ok | 0 |
+| `2wiki-k10-L27` | L27 e49c36f8d8 | 200 | 0 | 0 | ok | 27 |
+| `2wiki-k10-pre719` | pre719 0c9cf9cdb7 | 200 | 0 | 0 | ok | none (window re-sort of the first k hits, before #719) |
 
 - G3 one order under every lookahead (k=2 prefix of k=5 prefix of k=10), 48336 query-configurations: **pass**
-- G4 `L0` equals recency off, 12084 query-configurations: **pass**
+- G4 `L0` equals recency off, 12884 query-configurations: **pass**
 - G5 as frozen, recency-off rows identical across the six `L` arms: **FAIL, 11 arm-runs** (not gating after the amendment in the README log)
   - hybrid-recency-off, lme-a k=2 L0: 12 of 119 queries differ from L9
   - hybrid-recency-off, lme-a k=5 L0: 18 of 119 queries differ from L9
@@ -92,19 +100,18 @@
   - hybrid-recency-off, locomo k=10 L0: 382 of 1535 queries differ from L9
   - hybrid-recency-off, locomo k=10 L3: 3 of 1535 queries differ from L9
 - G5a (amendment) `semantic-only-recency-off` identical across the six `L` arms: **pass**
-- G6 untimed controls identical across `L0`, `L9`, `L27` and to recency off: **not evaluated: no control run completed**
+- G6 untimed controls identical across `L0`, `L9`, `L27` and to recency off: **FAIL**
 
-Frozen-protocol deviations (README log): 8 of 8 control runs FAILED, which fails G1 as frozen, and the frozen G5 fails. As frozen, the record is therefore not interpreted. The results and decision below are gated on the timed runs only (G1-G4, G5a, G7 over the 72 timed runs and the replicate); whether that amended reading stands is for the reader.
+Every frozen gate is evaluated over all 81 runs, the controls included. The frozen G5 fails: its premise was wrong for hybrid (README log, 2026-12-30T22:25Z), and it is reported as failed. The decision below is read with every other frozen gate applied as written.
 
-- `hotpotqa-k10-L9` FAILED: `Exception in thread "main" java.lang.IllegalArgumentException: a memory id may not contain ',' (at 11): it separates the ids a record link names`
-- `hotpotqa-k10-L0` FAILED: `Exception in thread "main" java.lang.IllegalArgumentException: a memory id may not contain ',' (at 11): it separates the ids a record link names`
-- `hotpotqa-k10-L27` FAILED: `Exception in thread "main" java.lang.IllegalArgumentException: a memory id may not contain ',' (at 11): it separates the ids a record link names`
-- `hotpotqa-k10-pre719` FAILED: `dataset 'hotpotqa' is not on disk and has no download URL. Expected it at <scratch-parent>/memory-research/reference_repos/HippoRAG/reproduce/dataset/hotpotqa.json, or set -Dmemory.bench.dataset.hotpotqa=<path>.`
-- `2wiki-k10-L9` FAILED: `Exception in thread "main" java.lang.IllegalArgumentException: a memory id may not contain ',' (at 7): it separates the ids a record link names`
-- `2wiki-k10-L0` FAILED: `Exception in thread "main" java.lang.IllegalArgumentException: a memory id may not contain ',' (at 7): it separates the ids a record link names`
-- `2wiki-k10-L27` FAILED: `Exception in thread "main" java.lang.IllegalArgumentException: a memory id may not contain ',' (at 7): it separates the ids a record link names`
-- `2wiki-k10-pre719` FAILED: `dataset '2wikimultihop' is not on disk and has no download URL. Expected it at <scratch-parent>/memory-research/reference_repos/HippoRAG/reproduce/dataset/2wikimultihopqa.json, or set -Dmemory.bench.dataset.2wikimultihop=<path>.`
 - G7 replicate byte-identical: **pass**
+
+## GATE FAILURES: nothing below is interpreted
+
+- G6 2wiki hybrid: L0 differs from L9
+- G6 2wiki hybrid-recency-off: L0 differs from L9
+- G6 hotpotqa hybrid: L0 differs from L9
+- G6 hotpotqa hybrid-recency-off: L0 differs from L9
 
 ## Results
 
@@ -243,7 +250,16 @@ Queries whose k=2 result is not the first two of their k=5 result, whose k=5 res
 
 ## Untimed controls (no timestamps: no data, not no effect)
 
-No control run completed (see the gates); nothing to show.
+| dataset | arm | hybrid recall@10 | hybrid MRR@10 | semantic-only recall@10 | semantic-only MRR@10 |
+|---|---|---:|---:|---:|---:|
+| 2wiki | L9 | 1.0000 | 0.9457 | 1.0000 | 0.8986 |
+| 2wiki | L0 | 1.0000 | 0.9482 | 1.0000 | 0.8986 |
+| 2wiki | L27 | 1.0000 | 0.9457 | 1.0000 | 0.8986 |
+| 2wiki | pre719 | 1.0000 | 0.9507 | 1.0000 | 0.8986 |
+| hotpotqa | L9 | 1.0000 | 0.9350 | 1.0000 | 0.9393 |
+| hotpotqa | L0 | 1.0000 | 0.9291 | 1.0000 | 0.9393 |
+| hotpotqa | L27 | 1.0000 | 0.9350 | 1.0000 | 0.9393 |
+| hotpotqa | pre719 | 1.0000 | 0.9375 | 1.0000 | 0.9393 |
 
 ## Cost per recall, from the source formula (not measured)
 
@@ -260,13 +276,15 @@ Hybrid fetches `(k + L) x 4` candidates per retriever; a single channel `max(4k,
 
 ## Decision (README "Decision rule", applied mechanically)
 
+**Not applied as frozen: 4 gate failure(s) above.** What the rule would give is computed below for reference only; it is not a decision of this record (owner decision of 2026-12-31, README log: keep 9 meanwhile).
+
 - `L0`: LongMemEval-S (0-499) beats in [none], loses in [none]; LoCoMo-10 turns beats in [recall@10], loses in [none] -> does not qualify
 - `L3`: LongMemEval-S (0-499) beats in [none], loses in [none]; LoCoMo-10 turns beats in [recall@10, MRR@10], loses in [none] -> does not qualify
 - `L4`: LongMemEval-S (0-499) beats in [none], loses in [none]; LoCoMo-10 turns beats in [recall@10], loses in [none] -> does not qualify
 - `L19`: LongMemEval-S (0-499) beats in [none], loses in [none]; LoCoMo-10 turns beats in [none], loses in [none] -> does not qualify
 - `L27`: LongMemEval-S (0-499) beats in [none], loses in [none]; LoCoMo-10 turns beats in [none], loses in [recall@10] -> does not qualify
 
-**No lookahead qualifies: 9 stays.** No arm in {0, 3, 4, 19, 27} beat `L9` beyond noise in a primary cell on both LongMemEval-S and LoCoMo without losing a decision cell; this is not a proof that 9 is optimal.
+**No lookahead qualifies.** No arm in {0, 3, 4, 19, 27} beat `L9` beyond noise in a primary cell on both LongMemEval-S and LoCoMo without losing a decision cell; this is not a proof that 9 is optimal.
 
 - `pre719` (window re-sort) against `L9`: LongMemEval-S (0-499) better in [none], worse in [none]; LoCoMo-10 turns better in [recall@10, MRR@10], worse in [none] -> not better on both datasets
 - recency off against `L9`: LongMemEval-S (0-499) better in [none], worse in [none]; LoCoMo-10 turns better in [recall@10], worse in [none] -> not better on both datasets

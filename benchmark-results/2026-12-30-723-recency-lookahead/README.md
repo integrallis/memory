@@ -261,3 +261,22 @@ under "What this cannot say".
   `returned` column is then split at the comma inside those ids, which no gate reads (G6 compares
   `L0`, `L9`, `L27`), and its recall and MRR are computed by the sweep before any split.
   `summarize.py` prints the frozen reading when every control completes.
+- 2026-12-31T05:49Z: the eight controls re-ran OK at `e49c36f8` (this branch with #841 and the
+  `origin/main` it was based on merged in; no change to `MemoryStore` placement since the timed
+  runs). `summarize.py`'s decision block now prints what the rule would give, labelled reference
+  only, when a gate fails.
+
+## Outcome as frozen, with the controls (2026-12-31, from results.md)
+
+**As frozen, the record is not interpreted: G5 and G6 fail; every other gate passes over all 81
+runs** (G1-G4, G5a, G7). Both failures have one cause, the wrong premise recorded at 22:25Z: on
+hybrid, `placeByLookahead` re-sorts fused places by fused score inside the lookahead, so the lookahead
+changes the order with recency off and on data with no timestamps. G6 on the controls: `L0` differs
+from `L9` on hybrid for 7 of 200 HotpotQA and 18 of 200 2Wiki questions (the recency-off rows the
+same); `L27` equals `L9` on every list; semantic-only is identical across all three arms. On these
+sets recall@10 is 1.000 in every arm (ten candidates per question), and hybrid MRR@10 moves by at most
+0.006 (HotpotQA `L0` 0.9291 against `L9` 0.9350; 2Wiki `L0` 0.9482 against 0.9457).
+
+The decision rule is therefore not applied as frozen. Computed for reference only, it gives the
+reading above: no lookahead qualifies. 9 stays by the owner's decision of 2026-12-31, not by this
+record. The LoCoMo recency-weight finding is filed as #842.
