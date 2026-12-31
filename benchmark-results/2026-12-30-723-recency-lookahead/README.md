@@ -199,3 +199,13 @@ the brief's, written before any lookahead arm ran.
   `semantic-only-recency-off` only, and `hybrid-recency-off` is reported per arm as data. The arms,
   metrics, bars and decision rule are unchanged. Whether the frozen-protocol failure invalidates the
   record is for the reader; both outcomes are printed.
+- 2026-12-31T04:49Z: all 72 timed runs OK. The first control, `hotpotqa-k10-L9`, FAILED (rc 1):
+  `java.lang.IllegalArgumentException: a memory id may not contain ',' (at 11): it separates the ids
+  a record link names` (`MemoryStore.refuseSeparator`, from `requireMintableId`). HotpotQA's document
+  ids are article titles, some with commas, and #696 (`b0fec970`, after #226) refuses a comma in a new
+  record id, so `DatasetSweep` cannot load HotpotQA on this branch or on `origin/main`; `pre719` and
+  `m719` predate #696. The runner stopped at the failure, as written. **Amendment:** the runner now
+  treats a failed run as final (never re-run) and attempts every remaining run once
+  (`2wiki` controls, the other `hotpotqa` controls, the replicate). The harness defect is reported,
+  not fixed here. Runs before 2026-12-30T22:25Z record build commit `158a6d70`, later ones
+  `a68f5069`; the two differ only in this README and `summarize.py`.

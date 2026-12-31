@@ -94,6 +94,8 @@ run() {
   local log="$here/raw/$name.log" tsv="$here/raw/$name.tsv"
   mkdir -p "$here/raw"
   if banner_ok "$log"; then echo "skip $name: already OK"; return 0; fi
+  # A FAILED run is final (README "Kill criteria"): never re-run, reported as failed.
+  if [[ -f $log ]] && grep -q "ARM FAILED" "$log"; then echo "skip $name: FAILED, final"; return 1; fi
   local cache; cache=$(cache_for "$d") || exit 3
   local build; build=$(build_for "$arm") || exit 5
   local commit; commit=$(git -C "$build" rev-parse --short=10 HEAD)
@@ -118,7 +120,7 @@ run() {
   if [[ $status -ne 0 ]]; then
     echo "=== $(date -u +%FT%TZ) FAILED rc=$status: $name ===" | tee -a "$log"
     echo "!!! ARM FAILED — any partial result in this log is NOT a result !!!" | tee -a "$log"
-    exit $status
+    return 1
   fi
   echo "=== $(date -u +%FT%TZ) OK: $name ===" | tee -a "$log"
 }
@@ -137,7 +139,11 @@ names() {
 
 case ${1:-} in
   arms)
-    names | while read -r name d k a; do run "$name" "$d" "$k" "$a" || exit $?; done
+    # Every run is attempted once; a failed one does not stop the rest (amendment, README log).
+    failed=0
+    while read -r name d k a; do run "$name" "$d" "$k" "$a" || failed=$((failed + 1)); done < <(names)
+    echo "runs failed: $failed"
+    [[ $failed -eq 0 ]]
     ;;
   score)
     names | while read -r name _; do
