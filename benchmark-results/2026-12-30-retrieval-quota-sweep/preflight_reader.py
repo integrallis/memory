@@ -3,7 +3,7 @@ constructed request takes, before the amendment pins it. No fixture passage or q
 the request is a constructed Phoenix airport passage, and its answer is not a result.
 
     python3 preflight_reader.py --java <java> --reader-classpath <file> --model <coordinate> \
-        --threads <n> --heap <size> --out <dir>
+        --threads <n> --heap <size> [--max-tokens <n>] --out <dir>
 """
 import argparse
 import http.client
@@ -43,12 +43,13 @@ def main():
     parser.add_argument('--model', required=True)
     parser.add_argument('--threads', type=int, required=True)
     parser.add_argument('--heap', required=True)
+    parser.add_argument('--max-tokens', type=int, default=64)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     profile = {'model': args.model, 'sha256': '', 'sizeBytes': 0, 'runtime': ''}
     reader = driver.Reader(SimpleNamespace(java=args.java, reader_classpath=args.reader_classpath),
                            args.out / 'reader.log', time.monotonic() + 1800, profile=profile,
-                           threads=args.threads, heap=args.heap)
+                           threads=args.threads, heap=args.heap, max_tokens=args.max_tokens)
     log = (args.out / 'reader.log').open('x')
     process = subprocess.Popen(reader.command(), stdout=log, stderr=subprocess.STDOUT)
     try:
@@ -66,7 +67,7 @@ def main():
         (args.out / 'models.json').write_text(json.dumps(models, indent=2, sort_keys=True) + '\n')
         body = {'model': args.model, 'messages': [{'role': 'system', 'content': driver.SYSTEM},
                 {'role': 'user', 'content': driver.prompt(QUESTION, PASSAGES)}],
-                'temperature': 0, 'top_p': 1, 'seed': 390, 'max_tokens': 64}
+                'temperature': 0, 'top_p': 1, 'seed': 390, 'max_tokens': args.max_tokens}
         begun = time.monotonic()
         status, response = call(reader.port, 'POST', '/v1/chat/completions', body)
         elapsed = time.monotonic() - begun

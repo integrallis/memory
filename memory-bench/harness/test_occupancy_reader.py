@@ -100,10 +100,12 @@ class OccupancyReaderReportTest(unittest.TestCase):
             self.assertIn('-Xmx3g', frozen)
             self.assertIn('-Dvectors.gguf.threads=2', frozen)
             self.assertIn('-Dmodels.native.kernels.threads=2', frozen)
+            self.assertEqual(frozen[frozen.index('--default-max-tokens') + 1], '64')
             self.assertIn(driver.reader_profile('qwen17')['model'], frozen)
             pinned = {'model': 'org.example:other:1', 'sha256': '0' * 64, 'sizeBytes': 1, 'runtime': 'x'}
             amended = driver.Reader(args, Path(directory) / 'reader.log', 0, profile=pinned,
-                                    threads=16, heap='8g').command()
+                                    threads=16, heap='8g', max_tokens=1024).command()
+            self.assertEqual(amended[amended.index('--default-max-tokens') + 1], '1024')
             self.assertIn('-Xmx8g', amended)
             self.assertIn('-Dmodels.native.kernels.threads=16', amended)
             self.assertIn('org.example:other:1', amended)
