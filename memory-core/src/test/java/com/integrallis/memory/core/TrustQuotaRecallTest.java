@@ -110,9 +110,9 @@ class TrustQuotaRecallTest {
 
   @Test
   void withNoUntrustedRecordTheQuotaChangesNothingUnderRecency() {
-    // Recency on (the default weight): c is the least relevant of the three and the newest, so a
-    // the pagination lookahead reaches it and ranks it first, with either quota setting.
-    var settings = RetrievalSettings.defaults().semanticOnly();
+    // Recency on at 0.80 (the default before #842): c is the least relevant of the three and the
+    // newest, so the pagination lookahead reaches it and ranks it first, with either quota setting.
+    var settings = RetrievalSettings.defaults().semanticOnly().withRecency(0.8);
     var off = store(settings, null);
     var on = store(settings.withTrustQuota(0.5), null);
     for (var store : List.of(off, on)) {

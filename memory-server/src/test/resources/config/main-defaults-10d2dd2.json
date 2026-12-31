@@ -4,7 +4,7 @@
   "config": {
     "build": "unknown",
     "buildCommit": "10d2dd2245b2e8f0fbe38d1c2a492b409ff9524c",
-    "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+    "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off",
     "graphHops": "0",
     "narrateExpansion": "true",
     "embedder": "gemma",

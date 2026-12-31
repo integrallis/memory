@@ -178,7 +178,8 @@ abstract class ProfileSettingsHttpTest {
                           "memory.server.retrieval.mode",
                           "memory.server.retrieval.graph-hops",
                           "memory.server.retrieval.narrate-expansion",
-                          "memory.server.retrieval.recency",
+                          // The profile's recency "off" is the property's default since #842,
+                          // so it overrides nothing there.
                           "memory.server.dreaming.trigger.every-turns",
                           "memory.server.dreaming.trigger.every-admissions",
                           "memory.server.dreaming.trigger.on-session-end",
