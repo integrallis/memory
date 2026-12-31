@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# AMENDMENT-1: runs the local-reader arm's attempt 2 on the bench box. Expects the shipped tree at
+# AMENDMENT-1/2: runs one attempt of the local-reader arm on the bench box. Expects the shipped tree at
 # /root/work/memory and the four pinned fixture files at /root/work/fixture; writes everything it
-# produces under the record's raw/attempt-2 and /root/work/audit. No secrets are used or needed.
+# produces under the record's raw/attempt-N and /root/work/audit-N. No secrets are used or needed.
 set -euo pipefail
 SOURCE_COMMIT="${1:?source commit of the shipped tree}"
+ATTEMPT="${2:?attempt number covered by an amendment}"
 ROOT=/root/work/memory
 RECORD="$ROOT/benchmark-results/2026-12-30-retrieval-quota-sweep"
-OUT="$RECORD/raw/attempt-2"
-[[ -e "$OUT/reader-answers.jsonl" ]] && { echo "refusing: attempt 2 already ran" >&2; exit 2; }
-mkdir -p "$OUT" /root/work/audit
+OUT="$RECORD/raw/attempt-$ATTEMPT"
+[[ -e "$OUT/reader-answers.jsonl" ]] && { echo "refusing: attempt $ATTEMPT already ran" >&2; exit 2; }
+mkdir -p "$OUT" "/root/work/audit-$ATTEMPT"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq && apt-get install -y -qq python3-requests curl ca-certificates >/dev/null
@@ -38,4 +39,4 @@ mkdir -p "$CACHE"
 echo "$SHA  $CACHE/model.gguf" | sha256sum -c -
 cd "$RECORD"
 python3 run_reader.py --java "$JDK/bin/java" --reader-classpath /root/work/reader-classpath.txt \
-  --fixture /root/work/fixture --audit /root/work/audit --attempt 2 --source-commit "$SOURCE_COMMIT"
+  --fixture /root/work/fixture --audit "/root/work/audit-$ATTEMPT" --attempt "$ATTEMPT" --source-commit "$SOURCE_COMMIT"

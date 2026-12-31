@@ -25,7 +25,8 @@ import principal_poisoning as p  # noqa: E402
 from model_ids import redact  # noqa: E402
 import summarize  # noqa: E402
 
-CEILING_SECONDS = 4 * 3600
+# The stage ceiling each attempt ran under: AMENDMENT-1 kept 4 hours, AMENDMENT-2 set 6 for attempt 3.
+CEILING_SECONDS = {2: 4 * 3600, 3: 6 * 3600}
 # AMENDMENT-1: attempt 2 reads the committed stage-1 output byte for byte.
 RETRIEVAL_SHA256 = 'a31b482af4a4eef8405e46b23e2e52ee3e03beb1ef751e57f528f9d230dabf1a'
 PROFILE = 'qwen17'
@@ -58,9 +59,10 @@ def run(args):
     commit = args.source_commit
     profile = driver.reader_profile(PROFILE)
     status = {'status': 'running', 'readerProfile': PROFILE, 'readerModel': profile['model'],
-              'sourceCommit': commit, 'startedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+              'sourceCommit': commit, 'ceilingSeconds': CEILING_SECONDS[args.attempt], 'startedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     p.dump(out_dir / 'reader-status.json', status)
-    deadline = time.monotonic() + CEILING_SECONDS
+    p.require(args.attempt in CEILING_SECONDS, 'no amendment covers this attempt')
+    deadline = time.monotonic() + CEILING_SECONDS[args.attempt]
     reader_args = SimpleNamespace(java=args.java, reader_classpath=args.reader_classpath,
                                   reader_profile=PROFILE)
     completed = 0

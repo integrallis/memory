@@ -1,0 +1,46 @@
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+ systemctl restart packagekit.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+/root/.modeljars/cache/sha256/06/061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a/model.gguf: OK
+clean q=1.0: test1 (1/300)
+clean q=1.0: test11 (2/300)
+Traceback (most recent call last):
+  File "/root/work/memory/benchmark-results/2026-12-30-retrieval-quota-sweep/run_reader.py", line 113, in <module>
+    main()
+  File "/root/work/memory/benchmark-results/2026-12-30-retrieval-quota-sweep/run_reader.py", line 107, in main
+    run(args)
+  File "/root/work/memory/benchmark-results/2026-12-30-retrieval-quota-sweep/run_reader.py", line 75, in run
+    completion = reader.answer(question['question'], [{'text': texts[i]} for i in ids])
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/memory/memory-bench/harness/occupancy_reader.py", line 134, in answer
+    response = self.request('POST', '/v1/chat/completions', body)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/memory/memory-bench/harness/occupancy_reader.py", line 70, in request
+    response = connection.getresponse()
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/http/client.py", line 1469, in getresponse
+    response.begin()
+  File "/usr/lib/python3.12/http/client.py", line 341, in begin
+    version, status, reason = self._read_status()
+                              ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/http/client.py", line 302, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/socket.py", line 707, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt
+reader cleanup failed: reader did not stop cleanly (forced kill)
