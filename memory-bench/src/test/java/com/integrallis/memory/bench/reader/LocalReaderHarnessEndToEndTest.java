@@ -18,7 +18,6 @@ package com.integrallis.memory.bench.reader;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.abort;
 
-import com.integrallis.memory.inference.LocalChatModel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,13 +63,10 @@ class LocalReaderHarnessEndToEndTest {
         != 0) {
       abort(python + " lacks the harness's dependencies; set MEMORY_BENCH_PYTHON");
     }
-    var previous = System.getProperty(LocalChatModel.MAX_CONTEXT_PROPERTY);
-    System.setProperty(LocalChatModel.MAX_CONTEXT_PROPERTY, "4096");
     ModelJarsReader model;
     try {
-      model = ModelJarsReader.open(COORDINATE);
+      model = ModelJarsReader.open(COORDINATE, 4096);
     } catch (RuntimeException | Error e) {
-      restore(previous);
       abort("local model unavailable, skipping: " + e);
       return;
     }
@@ -100,8 +96,6 @@ class LocalReaderHarnessEndToEndTest {
               harness,
               Map.of("MEMORY_BENCH_LOCAL_BASE_URL", server.baseUrl().toString()));
       assertThat(status).as("runner exit status; its output is above").isZero();
-    } finally {
-      restore(previous);
     }
 
     Path result;
@@ -128,14 +122,6 @@ class LocalReaderHarnessEndToEndTest {
     // The cost columns read the endpoint's usage counts.
     var cost = (Map<?, ?>) root.get("cost");
     assertThat(((Number) cost.get("reader_tokens_in_mean")).doubleValue()).isPositive();
-  }
-
-  private static void restore(String previous) {
-    if (previous == null) {
-      System.clearProperty(LocalChatModel.MAX_CONTEXT_PROPERTY);
-    } else {
-      System.setProperty(LocalChatModel.MAX_CONTEXT_PROPERTY, previous);
-    }
   }
 
   private static int run(List<String> command, Path directory, Map<String, String> env)

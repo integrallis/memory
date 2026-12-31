@@ -57,7 +57,8 @@ public final class IndexTokenCost {
     Files.createDirectories(out);
     var turns = ProjectionRenderSweep.turns(data, SIZES[SIZES.length - 1]);
     var scope = MemoryScope.of("bench", "longmemeval-s");
-    try (var tokenizer = LocalChatModel.open(tokenizerModel)) {
+    try (var tokenizer =
+        LocalChatModel.open(tokenizerModel, 1, org.modeljars.ModelLoadOptions.UNBOUNDED_CONTEXT)) {
       for (var size : SIZES) {
         try (var store =
             new MemoryStore(

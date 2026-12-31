@@ -29,6 +29,11 @@ management:
 
 memory:
   server:
+    inference:
+      local-generation:
+        enabled: ${MEMORY_LOCAL_GENERATION_BUDGET:true}
+        workers: ${MEMORY_LOCAL_GENERATION_WORKERS:2}
+        queue-capacity: ${MEMORY_LOCAL_GENERATION_QUEUE_CAPACITY:32}
     # Secure by default (#187). The listen address, 127.0.0.1 unless set. Another address (0.0.0.0
     # for every interface) is an explicit choice, and the token below is still required on it. An
     # empty value (MEMORY_BIND= passed through unset) is the default, never every interface (#251).
@@ -468,10 +473,16 @@ memory:
       # when off), the evidence behind it (factsEvidence) and, once it has answered, the id that
       # answered (factsModelResolved).
       # A long-context model such as Qwen3.5 sizes each session to its full native context unless
-      # the JVM property -Dmodels.purejava.maxContextLength bounds it (models#357); ModelJars
-      # 0.1.76 has no per-model setting. Until it does, the server sets that property to 8192 at
-      # startup when it is unset, before any model opens, and /config reports it
-      # (localMaxContextLength, localMaxContextLengthSource). An operator's own -D value is kept.
+      # its load bounds it (models#357). Each local chat stage has its own bound, passed with that
+      # stage's load only (ModelLoadOptions.maxContextLength, models#392), so an extractor and a
+      # summarizer in one server can differ and no JVM-global property is set:
+      # memory.server.local-models.facts.max-context-length for fact extraction and
+      # memory.server.local-models.summarizer.max-context-length for the summarizer, which
+      # consolidation also uses. Each defaults to 8192 tokens, the bound #134 S1 measured under; a
+      # value that is not a positive integer stops the server at startup. A per-load bound
+      # outranks -Dmodels.purejava.maxContextLength, so that JVM property no longer changes them.
+      # /config reports each (factsMaxContextLength, summarizerMaxContextLength) and who chose it
+      # (factsMaxContextLengthSource, summarizerMaxContextLengthSource: default or operator).
       # The local extractor's output cap is the JVM property memory.facts.max-output-tokens, as
       # for the hosted one.
       model: ${MEMORY_FACTS_MODEL:modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2}

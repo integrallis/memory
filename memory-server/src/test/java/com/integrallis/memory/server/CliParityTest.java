@@ -49,6 +49,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * #128 C0 parity gate: every command the CLI's parser defines is run against an embedded store and
@@ -63,11 +64,15 @@ import tools.jackson.databind.json.JsonMapper;
  * the last memory a command in that mode wrote, and {@code {t}}, the instant of the last {@code
  * @mark} step.
  *
- * <p>Shapes are compared, not values: the two modes report different locations by design. Two maps
- * are open by design and compared by presence only: {@code backend.reported}, where the server
- * reports far more than an embedded store can (both must report {@code build} and {@code
- * persistence}), and a profile's {@code settings}, which hold whichever backend was named. YAML is
- * the JSON document re-serialized by the same code, so the cases use JSON and NDJSON.
+ * <p>Shapes are compared, not values: the two modes report different locations by design. Ranked
+ * answers are the exception, compared line for line by value as well (see {@link #ranking}), so a
+ * remote-only reordering fails here. Each store breaks equal scores by its own record IDs, so the
+ * comparison finds ties itself and compares a tied run as a multiset, printing each one it relaxes
+ * ("parity tie relaxed"); the fixtures are chosen not to tie. Two maps are open by design and compared by presence only:
+ * {@code backend.reported}, where the server reports far more than an embedded store can (both
+ * must report {@code build} and {@code persistence}), and a profile's {@code settings}, which hold
+ * whichever backend was named. YAML is the JSON document re-serialized by the same code, so the
+ * cases use JSON and NDJSON.
  */
 // The projection's write path is on (#15), so `memory sync` reaches the same route a server
 // operator turns on; with it off the remote mode answers 4 by design (ProjectionSyncOffHttpTest).
@@ -152,11 +157,26 @@ class CliParityTest {
   private static Map<String, List<List<String>>> cases() {
     var cases = new LinkedHashMap<String, List<List<String>>>();
     cases.put("memory", List.of(List.of(), List.of("-o", "json")));
+    cases.put("memory hook", List.of(List.of("hook", "-o", "json")));
+    cases.put(
+        "memory hook capture",
+        List.of(List.of("hook", "capture", "Build using Java 25.", "-o", "json")));
+    cases.put(
+        "memory hook context",
+        List.of(
+            // Its own word: every case shares one store per mode, and a second "cafe" record
+            // would tie with the recall case's below, which each store breaks by its own IDs.
+            List.of("remember", "The shop closes at eight.", "-o", "json"),
+            List.of("hook", "context", "shop", "--max-chars", "100", "-o", "json"),
+            List.of("hook", "context", "shop", "--max-chars", "29", "-o", "json")));
+
     cases.put(
         "memory remember",
         List.of(
-            List.of("remember", "The office is in Leeds.", "-o", "json"),
-            List.of("remember", "The office is in Leeds.", "-o", "json"),
+            // Not "Leeds": the toy embedder puts that text on the recall case's "cafe" axis, where
+            // its semantic-only rank would tie in fusion with the best keyword match.
+            List.of("remember", "The office is in Hull.", "-o", "json"),
+            List.of("remember", "The office is in Hull.", "-o", "json"),
             List.of(
                 "remember",
                 "Jordan lives in York.",
@@ -179,6 +199,9 @@ class CliParityTest {
         "memory recall",
         List.of(
             List.of("remember", "The cafe opens at nine.", "-o", "json"),
+            // A second, better keyword match, so every recall below ranks two results by distinct
+            // scores and the comparison holds their order, ranks and scores line for line.
+            List.of("remember", "The cafe sells cafe au lait.", "-o", "json"),
             List.of(MARK),
             List.of("recall", "cafe", "-o", "json"),
             List.of("recall", "cafe", "-o", "ndjson"),
@@ -194,7 +217,9 @@ class CliParityTest {
     cases.put(
         "memory get",
         List.of(
-            List.of("remember", "The desk is by the window.", "-o", "json"),
+            // Not "by the window": the toy embedder put that text on the blame case's "ship"
+            // axis beside "A line of its own.", a tie on every signal that each store broke by ID.
+            List.of("remember", "The desk is by the door.", "-o", "json"),
             List.of("get", "{id}", "-o", "json"),
             List.of("get", "{id}", "-o", "ndjson"),
             List.of("get", "{id}", "--as-of", "2000-01-01", "-o", "json"),
@@ -509,20 +534,27 @@ class CliParityTest {
           continue;
         }
         var label = command + " " + args;
-        var embedded =
-            run(embeddedHome, prepend("--store", store, substitute(args, embeddedVariables)));
-        var remote =
-            run(remoteHome, prepend("--server", server, substitute(args, remoteVariables)));
+        var embeddedArgs = prepend("--store", store, substitute(args, embeddedVariables));
+        var remoteArgs = prepend("--server", server, substitute(args, remoteVariables));
+        var embedded = run(embeddedHome, embeddedArgs);
+        var remote = run(remoteHome, remoteArgs);
         remember(embedded, embeddedVariables);
         remember(remote, remoteVariables);
 
         assertThat(remote.exit())
             .as(label + " exit; stderr: " + remote.err())
             .isEqualTo(embedded.exit());
-        assertSameShape(label + " stdout", embedded.out(), remote.out());
+        assertSameShape(
+            label + " stdout",
+            embedded.out(),
+            remote.out(),
+            explanations(embeddedHome, embeddedArgs),
+            explanations(remoteHome, remoteArgs));
         assertSameShape(label + " stderr", embedded.err(), remote.err());
       }
     }
+    // Every tie the comparison relaxed, so a fixture that ties is visible, not silently tolerated.
+    RELAXED_TIES.forEach(tie -> System.out.println("parity tie relaxed: " + tie));
   }
 
   /** An instant strictly between what ran before it and what runs after it. */
@@ -957,6 +989,20 @@ class CliParityTest {
    * part of the comparison (human usage and completion text name neither).
    */
   private static void assertSameShape(String label, String embedded, String remote) {
+    assertSameShape(label, embedded, remote, List.of(), List.of());
+  }
+
+  /**
+   * As {@link #assertSameShape(String, String, String)}, with each mode's explanations by place for
+   * an answer that does not print its own (a recall without {@code --explain}), taken from the same
+   * recall explained in the same mode.
+   */
+  private static void assertSameShape(
+      String label,
+      String embedded,
+      String remote,
+      List<JsonNode> explainedA,
+      List<JsonNode> explainedB) {
     var a = embedded.strip();
     var b = remote.strip();
     if (a.startsWith("{") && b.startsWith("{")) {
@@ -965,17 +1011,376 @@ class CliParityTest {
       if (linesA.size() > 1 && linesA.stream().allMatch(l -> l.startsWith("{\"v\""))) {
         // NDJSON: line for line
         assertThat(linesB).as(label).hasSameSizeAs(linesA);
+        var documentsA = new ArrayList<JsonNode>();
+        var documentsB = new ArrayList<JsonNode>();
         for (var i = 0; i < linesA.size(); i++) {
-          assertThat(shape(JSON.readTree(linesB.get(i))))
-              .as(label + " line " + i)
-              .isEqualTo(shape(JSON.readTree(linesA.get(i))));
+          var lineA = JSON.readTree(linesA.get(i));
+          var lineB = JSON.readTree(linesB.get(i));
+          assertThat(shape(lineB)).as(label + " line " + i).isEqualTo(shape(lineA));
+          documentsA.add(lineA);
+          documentsB.add(lineB);
         }
+        assertSameRanking(
+            label + " ranking", ranked(documentsA, explainedA), ranked(documentsB, explainedB));
         return;
       }
-      assertThat(shape(JSON.readTree(b))).as(label).isEqualTo(shape(JSON.readTree(a)));
+      var documentA = JSON.readTree(a);
+      var documentB = JSON.readTree(b);
+      assertThat(shape(documentB)).as(label).isEqualTo(shape(documentA));
+      assertSameRanking(
+          label + " ranking",
+          ranked(List.of(documentA), explainedA),
+          ranked(List.of(documentB), explainedB));
     } else {
       assertThat(b).as(label).isEqualTo(a);
     }
+  }
+
+  /** The ties {@link #assertSameRanking} compared as multisets, reported by the parity test. */
+  private static final List<String> RELAXED_TIES =
+      java.util.Collections.synchronizedList(new ArrayList<>());
+
+  /**
+   * One place in a ranked answer: what it says by value with its ranks ({@code strict}) and without
+   * them ({@code unranked}, for a place inside a tie), its fused score as printed, and what every
+   * signal scored it ({@code signals}). Either score is null when nothing explains the place.
+   */
+  private record Ranked(String strict, String unranked, String fused, String signals) {}
+
+  /**
+   * What a ranked answer says by value, which a shape cannot see: each recalled result's rank,
+   * content and explanation (every signal's rank and score), in order, and each line of a context
+   * block's text. IDs and timestamps are left out because each mode's store mints its own; every
+   * other document kind has no ranking and projects to an empty list.
+   *
+   * <p>One value is compared by presence only: the lexical signal's raw BM25 score. BM25 takes its
+   * document count and average length from the whole index ({@code Bm25TextIndex.search}, the
+   * facade's default in both modes), not the principal's results, and the server's one store also
+   * holds what this class's other tests wrote through it, while each test's embedded store is new.
+   * The lexical rank, the semantic score and the fused score and rank are compared by value.
+   *
+   * <p>Equal scores are broken by record ID (each signal's ranking, then {@code AdaptiveFusion}),
+   * and each mode's store mints its own IDs, so the order inside a tie is not part of the contract.
+   * A signal rank shared by results with the same score on that signal is replaced by the ranks the
+   * tie spans; {@link #assertSameRanking} then relaxes the places that tie.
+   */
+  private static List<Ranked> ranked(List<JsonNode> documents, List<JsonNode> explained) {
+    var items = new ArrayList<JsonNode>();
+    var context = new ArrayList<String>();
+    for (var document : documents) {
+      switch (document.path("kind").asString("")) {
+        case "recall" -> document.path("items").forEach(items::add);
+        case "memory" -> {
+          if (document.has("rank")) {
+            items.add(document);
+          }
+        }
+        case "context" -> context.addAll(document.path("text").asString().lines().toList());
+        default -> {}
+      }
+    }
+    var explains = items.stream().map(item -> item.path("explain").deepCopy()).toList();
+    spanTiedSignalRanks(explains);
+    var ranked = new ArrayList<Ranked>();
+    for (var i = 0; i < items.size(); i++) {
+      var explain = explains.get(i);
+      if (explain.path("signals").path("lexical") instanceof ObjectNode lexical
+          && lexical.has("score")) {
+        lexical.put("score", "corpus-dependent");
+      }
+      var unranked = items.get(i).path("content").asString() + " " + withoutRanks(explain);
+      var why =
+          explain.path("signals").isObject() ? items.get(i).path("explain") : at(explained, i);
+      ranked.add(
+          new Ranked(
+              items.get(i).path("rank").asInt() + " " + unranked,
+              unranked,
+              fused(why),
+              signals(why)));
+    }
+    // A context block is a header line, then one line per result in recall order.
+    for (var i = 0; i < context.size(); i++) {
+      var why = i == 0 ? null : at(explained, i - 1);
+      ranked.add(new Ranked(i + " " + context.get(i), context.get(i), fused(why), signals(why)));
+    }
+    return ranked;
+  }
+
+  private static JsonNode at(List<JsonNode> explained, int place) {
+    return place < explained.size() ? explained.get(place) : null;
+  }
+
+  private static String fused(JsonNode explain) {
+    var score = explain == null ? null : explain.path("signals").path("fusion").path("score");
+    return score != null && score.isNumber() ? score.toString() : null;
+  }
+
+  /** Every signal's score but fusion's, which reciprocal rank fusion derives from ranks alone. */
+  private static String signals(JsonNode explain) {
+    if (explain == null || !explain.path("signals").isObject()) {
+      return null;
+    }
+    var scores = new java.util.TreeMap<String, String>();
+    explain
+        .path("signals")
+        .properties()
+        .forEach(
+            signal -> {
+              if (!signal.getKey().equals("fusion")) {
+                scores.put(signal.getKey(), signal.getValue().path("score").toString());
+              }
+            });
+    return scores.isEmpty() ? null : scores.toString();
+  }
+
+  /** Replaces each signal rank shared by equal scores on that signal with the ranks they span. */
+  private static void spanTiedSignalRanks(List<JsonNode> explains) {
+    var spans = new HashMap<String, List<Integer>>();
+    for (var explain : explains) {
+      explain
+          .path("signals")
+          .properties()
+          .forEach(
+              signal ->
+                  spans
+                      .computeIfAbsent(
+                          signal.getKey() + " " + signal.getValue().path("score"),
+                          key -> new ArrayList<>())
+                      .add(signal.getValue().path("rank").asInt()));
+    }
+    for (var explain : explains) {
+      explain
+          .path("signals")
+          .properties()
+          .forEach(
+              signal -> {
+                var span = spans.get(signal.getKey() + " " + signal.getValue().path("score"));
+                if (span.size() > 1 && signal.getValue() instanceof ObjectNode node) {
+                  node.put("rank", "tied " + span.stream().sorted().toList());
+                }
+              });
+    }
+  }
+
+  private static String withoutRanks(JsonNode explain) {
+    var copy = explain.deepCopy();
+    copy.path("signals")
+        .forEach(
+            signal -> {
+              ((ObjectNode) signal).remove("rank");
+              if (signal == copy.path("signals").path("fusion")) {
+                ((ObjectNode) signal).remove("score");
+              }
+            });
+    return copy.toString();
+  }
+
+  /**
+   * Holds two ranked answers to the same order, place for place, except where places tie: the same
+   * printed fused score, or the same score on every signal (reciprocal rank fusion reads only
+   * ranks, so results tied on every signal get distinct fused scores from the ID tie-break alone).
+   * Ties join transitively into runs of adjacent places; a run is compared as a multiset without
+   * ranks or fused score and is reported in {@link #RELAXED_TIES}. Both modes must find the same
+   * runs and the same fused scores place for place, so distinct results in a different order fail.
+   */
+  private static void assertSameRanking(String label, List<Ranked> a, List<Ranked> b) {
+    assertThat(b).as(label + " size").hasSameSizeAs(a);
+    assertThat(b.stream().map(Ranked::fused).toList())
+        .as(label + " fused scores")
+        .isEqualTo(a.stream().map(Ranked::fused).toList());
+    var runsA = tiedRuns(a);
+    assertThat(tiedRuns(b)).as(label + " tied places").isEqualTo(runsA);
+    var i = 0;
+    while (i < a.size()) {
+      var end = runsA.getOrDefault(i, i + 1);
+      if (end - i == 1) {
+        assertThat(b.get(i).strict()).as(label + " place " + (i + 1)).isEqualTo(a.get(i).strict());
+      } else {
+        assertThat(b.subList(i, end).stream().map(Ranked::unranked).toList())
+            .as(label + " tie at places " + (i + 1) + ".." + end)
+            .containsExactlyInAnyOrderElementsOf(
+                a.subList(i, end).stream().map(Ranked::unranked).toList());
+        RELAXED_TIES.add(
+            label
+                + ": places "
+                + (i + 1)
+                + ".."
+                + end
+                + ", fused "
+                + a.subList(i, end).stream().map(Ranked::fused).toList()
+                + ", signals "
+                + a.subList(i, end).stream().map(Ranked::signals).toList());
+      }
+      i = end;
+    }
+  }
+
+  /** Each run of tied places, from its first place (inclusive) to its end (exclusive). */
+  private static Map<Integer, Integer> tiedRuns(List<Ranked> ranked) {
+    var runs = new java.util.TreeMap<Integer, Integer>();
+    var start = 0;
+    while (start < ranked.size()) {
+      var end = start + 1;
+      for (var j = start + 1; j < ranked.size(); j++) {
+        for (var k = start; k < j; k++) {
+          if (ties(ranked.get(k), ranked.get(j))) {
+            end = Math.max(end, j + 1);
+          }
+        }
+        if (end <= j) {
+          break;
+        }
+      }
+      if (end - start > 1) {
+        runs.put(start, end);
+      }
+      start = end;
+    }
+    return runs;
+  }
+
+  private static boolean ties(Ranked x, Ranked y) {
+    return (x.fused() != null && x.fused().equals(y.fused()))
+        || (x.signals() != null && x.signals().equals(y.signals()));
+  }
+
+  /**
+   * Each place's explanation in a recall answer that does not print one, from the same recall run
+   * again with {@code --explain} (without {@code --touch} or {@code --context-chars}, which would
+   * write or are refused beside it). Not a recall, or a failed one, has none.
+   */
+  private List<JsonNode> explanations(Path home, List<String> args) {
+    if (!args.contains("recall") || args.contains("--explain")) {
+      return List.of();
+    }
+    var explained = new ArrayList<String>();
+    for (var i = 0; i < args.size(); i++) {
+      var arg = args.get(i);
+      if (arg.equals("--touch")) {
+        continue;
+      }
+      if (arg.equals("--context-chars") || arg.equals("-o")) {
+        i++;
+        continue;
+      }
+      explained.add(arg);
+    }
+    explained.addAll(List.of("--explain", "-o", "json"));
+    var result = run(home, explained);
+    if (result.exit() != 0) {
+      return List.of();
+    }
+    var explains = new ArrayList<JsonNode>();
+    JSON.readTree(result.out()).path("items").forEach(item -> explains.add(item.path("explain")));
+    return explains;
+  }
+
+  @Test
+  void rankingComparesOrderAndScoresNotOnlyFieldNames() {
+    var first = "{\"v\":1,\"kind\":\"memory\",\"rank\":1,\"content\":\"a\"}";
+    var second = "{\"v\":1,\"kind\":\"memory\",\"rank\":2,\"content\":\"b\"}";
+    assertSameShape("memory recall fixture", first + "\n" + second, first + "\n" + second);
+    var swapped =
+        first.replace("\"rank\":1", "\"rank\":2")
+            + "\n"
+            + second.replace("\"rank\":2", "\"rank\":1");
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                assertSameShape(
+                    "memory recall fixture", first + "\n" + second, second + "\n" + first))
+        .isInstanceOf(AssertionError.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> assertSameShape("memory recall fixture", first + "\n" + second, swapped))
+        .isInstanceOf(AssertionError.class);
+    var scored =
+        "{\"v\":1,\"kind\":\"recall\",\"items\":[{\"rank\":1,\"content\":\"a\","
+            + "\"explain\":{\"signals\":{\"fusion\":{\"rank\":1,\"score\":0.5}}}}]}";
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> assertSameShape("memory recall fixture", scored, scored.replace("0.5", "0.25")))
+        .isInstanceOf(AssertionError.class);
+  }
+
+  @Test
+  void equalFusedScoresCompareAsAMultisetAndDistinctScoresStayInOrder() {
+    var tiedA = item(1, "a", 0.5, 1) + "," + item(2, "b", 0.5, 2) + "," + item(3, "c", 0.25, 3);
+    var tiedB = item(1, "b", 0.5, 1) + "," + item(2, "a", 0.5, 2) + "," + item(3, "c", 0.25, 3);
+    RELAXED_TIES.clear();
+    assertSameShape("memory recall fixture", recall(tiedA), recall(tiedB));
+    assertThat(RELAXED_TIES)
+        .containsExactly(
+            "memory recall fixture ranking: places 1..2, fused [0.5, 0.5], signals [null, null]");
+    RELAXED_TIES.clear();
+    // Distinct scores in a different order fail, and so does a tie holding different results.
+    var reversed = item(1, "c", 0.25, 1) + "," + item(2, "b", 0.5, 2) + "," + item(3, "a", 0.5, 3);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> assertSameShape("memory recall fixture", recall(tiedA), recall(reversed)))
+        .isInstanceOf(AssertionError.class);
+    var other = item(1, "a", 0.5, 1) + "," + item(2, "d", 0.5, 2) + "," + item(3, "c", 0.25, 3);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> assertSameShape("memory recall fixture", recall(tiedA), recall(other)))
+        .isInstanceOf(AssertionError.class);
+    // Without printed scores, the same recall's explained scores mark the tie.
+    var plainA =
+        "{\"v\":1,\"kind\":\"recall\",\"items\":[{\"rank\":1,\"content\":\"a\"},"
+            + "{\"rank\":2,\"content\":\"b\"}]}";
+    var plainB =
+        plainA.replace("\"a\"", "\"x\"").replace("\"b\"", "\"a\"").replace("\"x\"", "\"b\"");
+    assertSameShape(
+        "memory recall fixture", plainA, plainB, explained("0.5", "0.5"), explained("0.5", "0.5"));
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                assertSameShape(
+                    "memory recall fixture",
+                    plainA,
+                    plainB,
+                    explained("0.5", "0.25"),
+                    explained("0.5", "0.25")))
+        .isInstanceOf(AssertionError.class);
+    // Results tied on every signal score tie even though fusion, reading only ranks, separates
+    // them: the order between them comes from the ID tie-break.
+    var semanticA = semantic(1, "a", 0.5) + "," + semantic(2, "b", 0.3333333432674408);
+    var semanticB = semantic(1, "b", 0.5) + "," + semantic(2, "a", 0.3333333432674408);
+    assertSameShape("memory recall fixture", recall(semanticA), recall(semanticB));
+    RELAXED_TIES.clear();
+  }
+
+  private static List<JsonNode> explained(String... fused) {
+    var explains = new ArrayList<JsonNode>();
+    for (var score : fused) {
+      explains.add(
+          JSON.readTree("{\"signals\":{\"fusion\":{\"rank\":1,\"score\":" + score + "}}}"));
+    }
+    return explains;
+  }
+
+  private static String semantic(int rank, String content, double fused) {
+    return "{\"rank\":"
+        + rank
+        + ",\"content\":\""
+        + content
+        + "\",\"explain\":{\"signals\":{\"semantic\":{\"rank\":"
+        + rank
+        + ",\"score\":1.0},\"fusion\":{\"rank\":"
+        + rank
+        + ",\"score\":"
+        + fused
+        + "}}}}";
+  }
+
+  private static String recall(String items) {
+    return "{\"v\":1,\"kind\":\"recall\",\"items\":[" + items + "]}";
+  }
+
+  private static String item(int rank, String content, double fused, int fusionRank) {
+    return "{\"rank\":"
+        + rank
+        + ",\"content\":\""
+        + content
+        + "\",\"explain\":{\"signals\":{\"fusion\":{\"rank\":"
+        + fusionRank
+        + ",\"score\":"
+        + fused
+        + "}}}}";
   }
 
   private static Set<String> shape(JsonNode document) {

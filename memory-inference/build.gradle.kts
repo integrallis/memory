@@ -35,7 +35,24 @@ dependencies {
 
 // -PchatReplay.record=true re-records the committed chat replay fixture from the real model
 // (RealModelRecordTest); without it that test skips and the committed fixture is only replayed.
+// models#392: two chat runtimes in one JVM, each with its own per-load context bound. The chat
+// fixture's only qualified backend is rust-ffm, which needs native access, as memory-server's launch
+// line grants. Its own task, so the module's other tests keep the routing they were written for.
+val contextBoundTest =
+    tasks.register<Test>("contextBoundTest") {
+        group = "verification"
+        description = "Per-load context bounds on two real chat runtimes in one JVM (models#392)."
+        testClassesDirs = sourceSets["test"].output.classesDirs
+        classpath = sourceSets["test"].runtimeClasspath
+        filter { includeTestsMatching("com.integrallis.memory.inference.LocalChatModelContextBoundTest") }
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
+        maxHeapSize = "2g"
+    }
+
+tasks.named("check") { dependsOn(contextBoundTest) }
+
 tasks.named<Test>("test") {
+    filter { excludeTestsMatching("com.integrallis.memory.inference.LocalChatModelContextBoundTest") }
     if (providers.gradleProperty("chatReplay.record").getOrElse("false").toBoolean()) {
         systemProperty(
             "memory.chatReplay.recordDir",

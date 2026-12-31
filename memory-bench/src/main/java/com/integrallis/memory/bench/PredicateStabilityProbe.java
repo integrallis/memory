@@ -141,18 +141,19 @@ public final class PredicateStabilityProbe {
     // A single pass. Every arm scores this same output.
     var raw = new ArrayList<Fact>();
     if (model.local()) {
-      // The bound the server applies when unset (LocalContextBound, #201, models#357; S1 ran at
-      // 8192). That class is a Spring post-processor this module cannot load, so the value is
-      // repeated here; without it Qwen3.5's native context exceeds the heap (S1 amendment A6).
-      var setByProbe = System.getProperty(LocalChatModel.MAX_CONTEXT_PROPERTY) == null;
-      if (setByProbe) {
-        System.setProperty(LocalChatModel.MAX_CONTEXT_PROPERTY, "8192");
-      }
-      System.out.println(
-          "local context bound: "
-              + System.getProperty(LocalChatModel.MAX_CONTEXT_PROPERTY)
-              + (setByProbe ? " (set by the probe, the server's default)" : " (configured)"));
-      try (var chat = LocalChatModel.open(model.configured())) {
+      // The bound the server opens a local chat model under (LocalModels.CHAT_MAX_CONTEXT_LENGTH,
+      // #201, models#357; S1 ran at 8192), passed per load (models#392). Without it Qwen3.5's
+      // native context exceeds the heap (S1 amendment A6).
+      try (var chat =
+          LocalChatModel.open(
+              model.configured(),
+              1,
+              com.integrallis.memory.server.LocalModels.CHAT_MAX_CONTEXT_LENGTH)) {
+        System.out.println(
+            "local context bound: "
+                + chat.maxContextLength()
+                + " (the server's default), runtime capacity "
+                + chat.contextCapacity());
         extractAll(new LocalFactExtractor(chat, PredicateResolver.passthrough(), 0), chunks, raw);
       }
     } else {
