@@ -36,7 +36,7 @@ steps:
         data.profile.retrieval.mode: lexical
         data.profile.dreaming.stages: duplicate-merge
         data.profile.surfaces.tools: "false"
-        data.profile.overridden: "memory.server.retrieval.mode,memory.server.dreaming.trigger.every-turns,memory.server.dreaming.stages.duplicate-merge,memory.server.surfaces.tools,memory.server.surfaces.projection"
+        data.profile.overridden: "memory.server.retrieval.mode,memory.server.retrieval.recency,memory.server.dreaming.trigger.every-turns,memory.server.dreaming.stages.duplicate-merge,memory.server.surfaces.tools,memory.server.surfaces.projection"
         data.surfaces.tools: "false"
         data.surfaces.projection: "false"
         data.dreaming.trigger.every-turns: "3"
