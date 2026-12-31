@@ -250,7 +250,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       } catch (IllegalArgumentException gone) {
         // The question is no longer in the session (it expired, or was cleared): record the
         // answer unlinked; author erasure then decides from the transcript, or refuses.
-        sessions.append(scope, message, clock.instant(), writerTrust, Map.of());
+        sessions.append(scope, message, clock.instant(), writerTrust);
       }
     }
     return response;
@@ -414,7 +414,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     var scope = scopes.apply(request.context());
     var message = MemoryMessage.of(MemoryMessage.Role.USER, text, at);
     if (speaker == null && !subjectSpeaks) {
-      var stored = sessions.append(scope, message, clock.instant(), writerTrust, Map.of());
+      var stored = sessions.append(scope, message, clock.instant(), writerTrust);
       return new Recorded(scope, message, stored.messages().getLast().turnId());
     }
     var principal =

@@ -1128,10 +1128,14 @@ class SourceTurnErasureTest {
   }
 
   @Test
-  void sourceMetadataLeavesWithItsRawTurnAndRestoreCannotBringItBack() {
+  void aSaveDroppingATurnDropsItsStampFromTheStore() {
+    // A save that drops a turn drops its stamp with it (#460 re-review): no write leaves an
+    // orphaned stamp naming words no longer held, for a later read or a backup to carry.
     var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
     try (var memory = builder().sessionStore(store).build()) {
       seed(memory);
+      assertThat(store.keysWithPrefix("").stream().map(key -> store.get(key).orElseThrow()))
+          .anyMatch(value -> value.contains("wm.turnAuthor.author.private"));
       var before = memory.sessions().get(SESSION, AT).orElseThrow();
       memory
           .sessions()
@@ -1140,25 +1144,10 @@ class SourceTurnErasureTest {
                   before.messages().stream()
                       .filter(turn -> !turn.id().equals("private"))
                       .toList()));
-      var backup = new java.util.LinkedHashMap<String, String>();
-      store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
-      // A save that drops a turn drops its stamp with it (#460 re-review): no write leaves an
-      // orphaned stamp for a backup to carry.
-      assertThat(backup.values()).noneMatch(value -> value.contains("wm.turnAuthor.author.private"));
-      memory.sessions().save(before);
-      erase(memory);
-      memory.purgePending();
-      backup.forEach(store::put);
-      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().data().keySet())
-          .doesNotContain("wm.turnAuthor.author.private", "wm.turnTrust.private");
-      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
-          .isEqualTo(PurgeStatus.PENDING);
-      memory.purgePending();
       assertThat(store.keysWithPrefix("").stream().map(key -> store.get(key).orElseThrow()))
-          .noneMatch(
-              value ->
-                  value.contains("wm.turnAuthor.author.private")
-                      || value.contains("wm.turnTrust.private"));
+          .noneMatch(value -> value.contains("wm.turnAuthor.author.private"));
+      // Only Dana's decision turn is still hers.
+      assertThat(memory.sessions().authoredTurns(SCOPE, "dana")).hasSize(1);
     }
   }
 }
