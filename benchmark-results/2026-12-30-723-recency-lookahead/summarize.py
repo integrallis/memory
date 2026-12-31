@@ -95,15 +95,25 @@ def gate(ok, what):
 
 ROWS = {}
 LOGS = {}
+# A control run that FAILED is final (README log, 2026-12-31): reported with its error, and its gates
+# are not evaluated. A failed timed run is a gate failure like any other.
+failed_controls = []
 for (d, k, a) in runs():
     n = name(d, k, a)
     LOGS[n] = read_log(n)
+    if d in CONTROLS and "ARM FAILED" in LOGS[n]:
+        err = re.search(r"^(Exception in thread .*|dataset '.*)$", LOGS[n], re.M)
+        failed_controls.append((n, err.group(1) if err else "no error line"))
+        continue
     ROWS[n] = read_rows(n)
+ok_controls = {d for d in CONTROLS if all(name(d, 10, a) in ROWS for a in CONTROL_ARMS)}
 
 # ---------------------------------------------------------------- G1, G2: each run's own banner
 g1 = []
 for (d, k, a) in runs():
     n = name(d, k, a)
+    if n not in ROWS:
+        continue
     log = LOGS[n]
     expected = SHARDS.get(d, CONTROLS.get(d))
     m = re.search(r"— (\d+) queries, (\d+) candidate documents, k=(\d+)", log)
@@ -149,7 +159,7 @@ for d in SHARDS:
 
 # ---------------------------------------------------------------- G4: L0 is recency off
 g4_checked = 0
-for d in list(SHARDS) + list(CONTROLS):
+for d in list(SHARDS) + sorted(ok_controls):
     for k in (KS if d in SHARDS else [10]):
         rows = ROWS[name(d, k, "L0")]
         for on, off in (("hybrid", "hybrid-recency-off"), ("semantic-only", "semantic-only-recency-off")):
@@ -175,7 +185,7 @@ for d in SHARDS:
                 g5_frozen.append("%s k=%d %s: %d of %d queries differ from L9" % (d, k, a, differ, len(base[c])))
 
 # ---------------------------------------------------------------- G6: untimed controls are flat
-for d in CONTROLS:
+for d in sorted(ok_controls):
     base = ROWS[name(d, 10, "L9")]
     for a in ("L0", "L27"):
         rows = ROWS[name(d, 10, a)]
@@ -256,7 +266,17 @@ for line in g5_frozen:
 p("- G5a (amendment) `semantic-only-recency-off` identical across the six `L` arms: **%s**"
   % ("pass" if not any(f.startswith("G5a") for f in failures) else "FAIL"))
 p("- G6 untimed controls identical across `L0`, `L9`, `L27` and to recency off: **%s**"
-  % ("pass" if not any(f.startswith("G6") for f in failures) else "FAIL"))
+  % ("not evaluated: no control run completed" if not ok_controls
+     else "pass" if not any(f.startswith("G6") for f in failures) else "FAIL"))
+p("")
+p("Frozen-protocol deviations (README log): %d of %d control runs FAILED, which fails G1 as frozen, and "
+  "the frozen G5 %s. As frozen, the record is therefore not interpreted. The results and decision "
+  "below are gated on the timed runs only (G1-G4, G5a, G7 over the 72 timed runs and the replicate); "
+  "whether that amended reading stands is for the reader." % (
+      len(failed_controls), len(CONTROLS) * len(CONTROL_ARMS), "fails" if g5_frozen else "passes"))
+p("")
+for n_, err in failed_controls:
+    p("- `%s` FAILED: `%s`" % (n_, err))
 p("- G7 replicate byte-identical: **%s**" % ("pass" if g7 else "FAIL"))
 p("")
 if failures:
@@ -337,9 +357,12 @@ p("")
 # ---------------------------------------------------------------- untimed controls
 p("## Untimed controls (no timestamps: no data, not no effect)")
 p("")
-p("| dataset | arm | hybrid recall@10 | hybrid MRR@10 | semantic-only recall@10 | semantic-only MRR@10 |")
-p("|---|---|---:|---:|---:|---:|")
-for d in CONTROLS:
+if ok_controls:
+    p("| dataset | arm | hybrid recall@10 | hybrid MRR@10 | semantic-only recall@10 | semantic-only MRR@10 |")
+    p("|---|---|---:|---:|---:|---:|")
+if not ok_controls:
+    p("No control run completed (see the gates); nothing to show.")
+for d in sorted(ok_controls):
     for a in CONTROL_ARMS:
         cells = []
         for c in ("hybrid", "semantic-only"):

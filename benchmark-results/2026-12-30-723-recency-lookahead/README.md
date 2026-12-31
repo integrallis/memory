@@ -209,3 +209,42 @@ the brief's, written before any lookahead arm ran.
   (`2wiki` controls, the other `hotpotqa` controls, the replicate). The harness defect is reported,
   not fixed here. Runs before 2026-12-30T22:25Z record build commit `158a6d70`, later ones
   `a68f5069`; the two differ only in this README and `summarize.py`.
+- 2026-12-31T04:52Z: the remaining runs, once each. The other five `hotpotqa`/`2wiki` controls on
+  this branch FAILED the same way (#696's comma refusal). `hotpotqa-k10-pre719` and
+  `2wiki-k10-pre719` FAILED for a runner defect: the variant checkouts resolve
+  `memory.bench.referenceRepos` against their own location, and `run.sh` does not pass it, so the
+  HippoRAG files were not found (`rc=97`, no per-query file). Not re-run. The first `m719` run
+  fetched LongMemEval-S from its pinned URL into the variant's default cache for the same reason;
+  `DatasetSource` verified its sha256 (`d6f21ea9…`), so every arm read the same bytes.
+  `lme-a-k10-L9-rep` OK. Two raw logs had the scratch path's parent written out in a
+  `DatasetSource` error message; it was replaced by `<scratch-parent>` (no other byte changed).
+  `summarize.py` was changed to report failed control runs instead of stopping on their missing
+  per-query files; `results.md` is its output from `raw/` only.
+
+## Outcome (from results.md)
+
+**As frozen, the record is not interpreted**: all eight untimed control runs FAILED (G1) and the
+frozen G5 fails on hybrid (see the amendment above). Gated on the timed runs only (G1-G4, G5a, G7
+pass over 72 runs plus the replicate), the decision rule says **keep 9**: no lookahead beats `L9`
+beyond noise in a primary cell on both datasets. LongMemEval-S (n = 479) cannot separate any arm
+from `L9` on hybrid; `L19` and `L27` return exactly `L9`'s lists there, and `L3`/`L4` move two
+queries. LoCoMo (n = 1,535) does separate them, in one direction:
+
+- hybrid recall@10: `L0` +0.0165, `L3` +0.0080, `L4` +0.0060 (beyond noise), `L19` -0.0013,
+  `L27` -0.0087 (beyond noise, a loss); MRR@10 moves by at most +0.0016.
+- semantic-only (reported, not decided on) is monotone and large: MRR@10 `L0` +0.0716, `L3`
+  +0.0321, `L4` +0.0255, `L19` -0.0245, `L27` -0.0339, all beyond noise.
+
+Since `L0` is recency off on that route (G4), this reads as the recency blend at 0.80 costing
+retrieval on LoCoMo, where questions ask about any session and are asked after the last one, and
+the lookahead bounding how much it can cost. It is a question about the recency weight, not about
+9, and is for the owner (the decision rule did not qualify any arm: one dataset is not two).
+
+`pre719` against `L9`: LoCoMo hybrid recall@10 +0.0165 and MRR@10 +0.0084 (beyond noise), nothing
+beyond noise on LongMemEval-S. Paging: under `pre719`, page 1 and page 2 (limit 5) shared a record
+on 114 of 479 LongMemEval-S queries and 819 of 1,535 LoCoMo queries; under every #719 arm, 0. That
+is the trade #723 names, measured on one dataset's quality side only. `m719` equals `L9` on every
+list (no drift from the 250 later commits on this route).
+
+Not measured here: answer accuracy, cost as counted, the controls (failed), and everything listed
+under "What this cannot say".
