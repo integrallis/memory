@@ -108,6 +108,19 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
   /** The provider whose invocations this store's saves are attributed to (#349), or null. */
   private final MemoryChatMemoryProvider provider;
 
+  /**
+   * Who a user turn is attributed to (#460); null: unstamped unless the provider declared {@code
+   * subjectSpeaks}.
+   */
+  private final java.util.function.BiFunction<
+          Object,
+          dev.langchain4j.data.message.UserMessage,
+          com.integrallis.memory.api.security.Principal>
+      speaker;
+
+  /** Each conversation is its scope subject's alone (#460), from the provider. */
+  private final boolean subjectSpeaks;
+
   public MemoryChatMemoryStore(WorkingMemorySessions sessions, ConversationScope scopes) {
     this(sessions, scopes, Clock.systemUTC());
   }
@@ -136,12 +149,55 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
       Clock clock,
       Executor executor,
       com.integrallis.memory.api.provenance.Trust writerTrust) {
+    this(sessions, scopes, clock, executor, writerTrust, null);
+  }
+
+  /**
+   * As above, attributing each new user turn a save stores to the principal {@code speaker} answers
+   * for the memory id and the message (#460), in the conversation's tenant: the stamp author-scoped
+   * erasure selects turns by. Give a speaker when a conversation is shared (a channel), or {@link
+   * #speakerIsScopeSubject} when each is one person's. The other constructors leave user turns
+   * unstamped, and author erasure refuses their partition. Only this hook decides the stamp: a
+   * message cannot set it.
+   */
+  public MemoryChatMemoryStore(
+      WorkingMemorySessions sessions,
+      ConversationScope scopes,
+      Clock clock,
+      Executor executor,
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      java.util.function.BiFunction<
+              Object,
+              dev.langchain4j.data.message.UserMessage,
+              com.integrallis.memory.api.security.Principal>
+          speaker) {
     this.sessions = Objects.requireNonNull(sessions, "sessions");
     this.scopes = Objects.requireNonNull(scopes, "scopes");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.executor = Objects.requireNonNull(executor, "executor");
     this.writerTrust = Objects.requireNonNull(writerTrust, "writerTrust");
     this.provider = null;
+    this.speaker = speaker;
+    this.subjectSpeaks = false;
+  }
+
+  /**
+   * A speaker hook for a store whose conversations are each their scope subject's alone (#460):
+   * every user turn is stamped as the subject's. Only for a scope that is one person's; a shared
+   * scope (a channel) stamped this way would attribute every speaker's words to the channel. The
+   * constructors without a speaker leave user turns unstamped, and author erasure refuses their
+   * partition.
+   */
+  public static java.util.function.BiFunction<
+          Object,
+          dev.langchain4j.data.message.UserMessage,
+          com.integrallis.memory.api.security.Principal>
+      speakerIsScopeSubject(ConversationScope scopes) {
+    Objects.requireNonNull(scopes, "scopes");
+    return (memoryId, message) -> {
+      var scope = scopes.resolve(memoryId);
+      return com.integrallis.memory.api.security.Principal.user(scope.scopeId(), scope.tenantId());
+    };
   }
 
   /** On {@code provider}'s sessions, scopes, clock and executor, attributing saves to it (#349). */
@@ -152,6 +208,8 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     this.clock = provider.clock();
     this.executor = provider.executor();
     this.writerTrust = provider.writerTrust();
+    this.speaker = provider.speaker();
+    this.subjectSpeaks = provider.subjectSpeaks();
   }
 
   /**
@@ -271,8 +329,15 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     // The transcript only (#294): the staging area, summary and data stay, so a window slide does
     // not drop a staged candidate that was never promoted.
     var scope = scopes.resolve(memoryId);
+    var origins = new IdentityHashMap<MemoryMessage, ChatMessage>();
     if (provider == null) {
-      sessions.replaceMessages(scope, turnsOf(messages, now), now, fresh -> {}, writerTrust);
+      sessions.replaceMessages(
+          scope,
+          turnsOf(messages, now, origins),
+          now,
+          fresh -> {},
+          writerTrust,
+          authorship(memoryId, scope, origins));
       return;
     }
     SessionProviders.sweepAll(sessions);
@@ -292,7 +357,9 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
         from.add(handed.get().read());
       } else {
         addedMessages.add(message);
-        added.add(ChatMessages.toTurn(message, now));
+        var turn = ChatMessages.toTurn(message, now);
+        origins.put(turn, message);
+        added.add(turn);
       }
     }
     if (from.isEmpty()) {
@@ -301,7 +368,14 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
       // apart. Whatever other writers stored is kept; the window is appended, or, when it continues
       // all of what is stored, only its remaining messages. At worst a turn is stored twice; a
       // replacement would delete turns this window was never computed from.
-      sessions.extendWindow(scope, turnsOf(messages, now), now, attribute, writerTrust);
+      var window = new IdentityHashMap<MemoryMessage, ChatMessage>();
+      sessions.extendWindow(
+          scope,
+          turnsOf(messages, now, window),
+          now,
+          attribute,
+          writerTrust,
+          authorship(memoryId, scope, window));
       return;
     }
     // The new turns come back from the save with any system message first, as it stores them.
@@ -334,7 +408,8 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
             }
           }
         },
-        writerTrust);
+        writerTrust,
+        authorship(memoryId, scope, origins));
   }
 
   /**
@@ -390,20 +465,44 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     Objects.requireNonNull(messages, "messages");
     var now = clock.instant();
     var scope = scopes.resolve(memoryId);
+    var origins = new IdentityHashMap<MemoryMessage, ChatMessage>();
+    var window = turnsOf(messages, now, origins);
     if (provider == null) {
-      sessions.replaceMessages(scope, turnsOf(messages, now), now, fresh -> {}, writerTrust);
+      sessions.replaceMessages(
+          scope, window, now, fresh -> {}, writerTrust, authorship(memoryId, scope, origins));
       return;
     }
     SessionProviders.sweepAll(sessions);
-    sessions.replaceMessages(scope, turnsOf(messages, now), now, attribution(scope), writerTrust);
+    sessions.replaceMessages(
+        scope, window, now, attribution(scope), writerTrust, authorship(memoryId, scope, origins));
   }
 
-  private static List<MemoryMessage> turnsOf(List<ChatMessage> messages, java.time.Instant now) {
+  /** The turns of {@code messages}, each recorded in {@code origins} against its message. */
+  private static List<MemoryMessage> turnsOf(
+      List<ChatMessage> messages,
+      java.time.Instant now,
+      IdentityHashMap<MemoryMessage, ChatMessage> origins) {
     var window = new ArrayList<MemoryMessage>(messages.size());
     for (var message : messages) {
-      window.add(ChatMessages.toTurn(message, now));
+      var turn = ChatMessages.toTurn(message, now);
+      origins.put(turn, message);
+      window.add(turn);
     }
     return window;
+  }
+
+  /**
+   * The authorship of each new turn a save stores (#460), from this store's speaker hook or the
+   * conversation's subject ({@link Speakers}), looked up by the turn's own message; never from it.
+   */
+  private java.util.function.Function<MemoryMessage, java.util.Map<String, String>> authorship(
+      Object memoryId, MemoryScope scope, IdentityHashMap<MemoryMessage, ChatMessage> origins) {
+    return turn -> {
+      var message = origins.get(turn);
+      return message == null
+          ? java.util.Map.of()
+          : Speakers.authorship(speaker, subjectSpeaks, memoryId, scope, message);
+    };
   }
 
   @Override

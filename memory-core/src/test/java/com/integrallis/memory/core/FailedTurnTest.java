@@ -376,7 +376,12 @@ class FailedTurnTest {
     window.add(MemoryMessage.user("Book me to Porto.", T2));
     window.add(MemoryMessage.assistant("Booked.", T2));
     sessions.replaceMessages(
-        SESSION, window, T2, turns -> {}, com.integrallis.memory.api.provenance.Trust.REPORTED);
+        SESSION,
+        window,
+        T2,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        m -> java.util.Map.of());
 
     assertThat(transcript())
         .containsExactly(

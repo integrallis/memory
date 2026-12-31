@@ -101,7 +101,7 @@ class TranscriptReadersTest {
           Map.entry(
               "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
               new Reviewed(
-                  49,
+                  50,
                   Kind.SESSION_LIFECYCLE,
                   "append (and the turn it appended, keyed for its writer's trust, #651),"
                       + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
@@ -123,6 +123,8 @@ class TranscriptReadersTest {
                       + " the reply link check, recordExchange's question lookup and write's held-turn"
                       + " set read turn ids only, so a link and a stamp name only turns the session"
                       + " holds (#460);"
+                      + " update's stamping form reads the stored turn ids only to refuse"
+                      + " re-attributing one (#460);"
                       + " these erasure reads never offer conversation to a model",
                   "unpersistedMessages()")),
           Map.entry(
