@@ -11,6 +11,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the frozen protocol's and fails instead of printing "nothing to measure". Record:
   `benchmark-results/2026-12-30-retrieval-quota-sweep`.
 
+- The CLI parity test finds equal-score ties itself (the same fused score, or the same score on
+  every signal) and compares only a tied run as a multiset, reporting each one; it no longer fails
+  on whichever order each store's record IDs gave a tie (#74).
+
 - `hook capture` submits credential-redacted selected facts with HOOK authority, and `hook context`
   returns bounded labelled context in embedded and remote CLI modes (#74, #448). Admission and
   identity checks apply; capture receipts omit content. No coding-task accuracy claim is made.
