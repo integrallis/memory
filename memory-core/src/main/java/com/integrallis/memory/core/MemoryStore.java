@@ -275,6 +275,19 @@ public final class MemoryStore implements AutoCloseable {
   static final String RECENCY_LOOKAHEAD_PROPERTY = "memory.bench.recencyLookahead";
 
   /**
+   * How many fused places hybrid recall re-ranks by fused score when no blend applies (#844): place
+   * n takes the best fused score among the first {@code n + FUSED_RERANK_WINDOW} positions not yet
+   * placed. {@code fuseByPlace} gives place n the score summed over only the first {@code n x
+   * perPlace} entries of each ranking, so a later place can carry a higher fused score than an
+   * earlier one; this step puts it first. It was a side effect of the recency lookahead until #844
+   * and is kept as its own step because #723's record measured it to help MRR on LongMemEval-S and
+   * LoCoMo. A single channel's scores fall with position, so there it changes nothing. With a
+   * recency or importance blend, the blend's own placement (within {@link #RECENCY_LOOKAHEAD})
+   * already orders by fused relevance and this step is not applied separately.
+   */
+  public static final int FUSED_RERANK_WINDOW = 9;
+
+  /**
    * The lookahead this store places with and fetches for: {@link #RECENCY_LOOKAHEAD}, or {@link
    * #RECENCY_LOOKAHEAD_PROPERTY} when it was set as this store was built. One value for every path
    * that uses the lookahead, so an arm of the measurement changes placement and depth together.
@@ -9229,7 +9242,7 @@ public final class MemoryStore implements AutoCloseable {
 
   /** The hits a recall of {@code window} places ranks: those places and the lookahead (#699). */
   private int reach(int window) {
-    return (int) Math.min((long) window + recencyLookahead, Integer.MAX_VALUE);
+    return (int) Math.min((long) window + placementWindow(), Integer.MAX_VALUE);
   }
 
   /**
@@ -9502,6 +9515,19 @@ public final class MemoryStore implements AutoCloseable {
     return new Hydrated(recalled, List.copyOf(backfill));
   }
 
+  /** Whether recall blends relevance with recency or importance. */
+  private boolean blends() {
+    return settings.recencyEnabled() || settings.importanceWeight() > 0.0;
+  }
+
+  /**
+   * The window each place is chosen from: the recency lookahead when a blend applies, otherwise the
+   * fused-score re-rank's own window (#844), so with no blend the lookahead changes nothing.
+   */
+  private int placementWindow() {
+    return blends() ? recencyLookahead : FUSED_RERANK_WINDOW;
+  }
+
   /** A hydrated hit in retrieval order, before recency and importance are blended. */
   private record RankedHit(MemoryRecord memory, int position, double raw) {}
 
@@ -9514,12 +9540,37 @@ public final class MemoryStore implements AutoCloseable {
    */
   private List<MemoryRecord> placeByLookahead(
       List<RankedHit> inPositionOrder, int window, Instant now) {
-    var waiting = new ArrayList<RankedHit>(recencyLookahead + 1);
+    // With no blend, scoreOf is the normalised fused score: this is the fused-score re-rank (#844)
+    // over its own window; with a blend, the blended score over the recency lookahead.
+    return blends()
+        ? placeWithin(inPositionOrder, window, recencyLookahead, now)
+        : rerankByFusedScore(inPositionOrder, window);
+  }
+
+  /**
+   * The fused-score re-rank (#844): place n is the best fused score among the first {@code n +}
+   * {@link #FUSED_RERANK_WINDOW} positions not yet placed, ties by id. The same construction as the
+   * blend's placement, with relevance alone as the key, so results are those recall gave before the
+   * step was named (pinned by {@code FusedScoreRerankTest}).
+   */
+  private List<MemoryRecord> rerankByFusedScore(List<RankedHit> inPositionOrder, int window) {
+    return placeWithin(inPositionOrder, window, FUSED_RERANK_WINDOW, null);
+  }
+
+  /**
+   * Places {@code window} records, each the best-scored of the hits whose position is below {@code
+   * places + 1 + lookahead} and not yet placed; the score is {@link #scoreOf} at {@code now} of the
+   * relevance normalised by the hits reached so far, or that relevance alone when {@code now} is
+   * {@code null}.
+   */
+  private List<MemoryRecord> placeWithin(
+      List<RankedHit> inPositionOrder, int window, int lookahead, Instant now) {
+    var waiting = new ArrayList<RankedHit>(lookahead + 1);
     var placed = new ArrayList<MemoryRecord>(Math.min(window, inPositionOrder.size()));
     var next = 0;
     double maxScore = 0.0;
     while (placed.size() < window && (next < inPositionOrder.size() || !waiting.isEmpty())) {
-      var bound = (long) placed.size() + 1 + recencyLookahead;
+      var bound = (long) placed.size() + 1 + lookahead;
       while (next < inPositionOrder.size() && inPositionOrder.get(next).position() < bound) {
         var hit = inPositionOrder.get(next++);
         waiting.add(hit);
@@ -9533,8 +9584,10 @@ public final class MemoryStore implements AutoCloseable {
       var scale = maxScore;
       var better =
           Comparator.comparingDouble(
-                  (RankedHit hit) ->
-                      scoreOf(scale > 0.0 ? hit.raw() / scale : hit.raw(), hit.memory(), now))
+                  (RankedHit hit) -> {
+                    var relevance = scale > 0.0 ? hit.raw() / scale : hit.raw();
+                    return now == null ? relevance : scoreOf(relevance, hit.memory(), now);
+                  })
               .reversed()
               .thenComparing(hit -> hit.memory().id());
       var best = waiting.stream().min(better).orElseThrow();
