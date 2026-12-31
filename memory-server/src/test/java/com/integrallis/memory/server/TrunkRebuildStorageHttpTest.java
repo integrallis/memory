@@ -32,7 +32,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -58,11 +57,16 @@ import tools.jackson.databind.ObjectMapper;
 @ActiveProfiles("test")
 class TrunkRebuildStorageHttpTest {
 
+  // Under the module's build directory, which a clean removes, and never deleted here: the shared
+  // Spring context closes this store at JVM shutdown, after any class-level teardown would have
+  // run, and deleting the directory first makes that close fail.
   private static final Path DATA;
 
   static {
     try {
-      DATA = Files.createTempDirectory("trunk-rebuild-storage");
+      DATA =
+          Files.createTempDirectory(
+              Files.createDirectories(Path.of("build", "tmp")), "trunk-rebuild-storage");
     } catch (IOException e) {
       throw new java.io.UncheckedIOException(e);
     }
@@ -71,13 +75,6 @@ class TrunkRebuildStorageHttpTest {
   @DynamicPropertySource
   static void dataDir(DynamicPropertyRegistry registry) {
     registry.add("memory.server.data-dir", DATA::toString);
-  }
-
-  @AfterAll
-  static void clean() throws IOException {
-    try (var paths = Files.walk(DATA)) {
-      paths.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
-    }
   }
 
   @TestConfiguration
@@ -243,8 +240,79 @@ class TrunkRebuildStorageHttpTest {
 
   @Test
   void aMalformedPageRequestIsRefused() throws Exception {
-    assertThat(send("GET", "/api/v1/records?userId=x&limit=0", null).statusCode()).isEqualTo(400);
-    assertThat(send("GET", "/api/v1/records?userId=x&limit=1&cursor=%21%21", null).statusCode())
+    for (var limit : List.of("0", "-1", "1001", "", "abc", "2147483648")) {
+      assertThat(send("GET", "/api/v1/records?userId=x&limit=" + q(limit), null).statusCode())
+          .as("limit=" + limit)
+          .isEqualTo(400);
+    }
+    assertThat(send("GET", "/api/v1/records?userId=x&limit=1000", null).statusCode())
+        .isEqualTo(200);
+    var issued = cursorOf("2026-01-01T00:00:00Z", "mem-1");
+    assertThat(send("GET", "/api/v1/records?userId=x&cursor=" + q(issued), null).statusCode())
+        .as("cursor without limit")
         .isEqualTo(400);
+    for (var malformed : List.of("!!", "", cursorOf("not-a-time", "x"), encoded("no-separator"))) {
+      assertThat(
+              send("GET", "/api/v1/records?userId=x&limit=1&cursor=" + q(malformed), null)
+                  .statusCode())
+          .as("cursor=" + malformed)
+          .isEqualTo(400);
+    }
+  }
+
+  /**
+   * A cursor is a position, not a credential: a well-formed one the server did not issue, or one
+   * issued for another segment, is answered (200) and reads only the requested segment.
+   */
+  @Test
+  void aForeignOrForgedCursorReadsOnlyTheRequestedSegment() throws Exception {
+    var mine = new HashSet<String>();
+    for (var i = 0; i < 4; i++) {
+      mine.add(claim("cursor-owner", "owner-" + i, "knows", "secret-" + i));
+    }
+    for (var i = 0; i < 4; i++) {
+      claim("cursor-other", "other-" + i, "knows", "note-" + i);
+    }
+    var first = send("GET", "/api/v1/records?userId=cursor-owner&limit=2", null);
+    var cursor = first.headers().firstValue("Memory-Next-Cursor").orElseThrow();
+    for (var foreign : List.of(cursor, cursorOf("1970-01-01T00:00:00Z", "!"))) {
+      var response =
+          send("GET", "/api/v1/records?userId=cursor-other&limit=10&cursor=" + q(foreign), null);
+      assertThat(response.statusCode()).isEqualTo(200);
+      var ids = new HashSet<String>();
+      json.readTree(response.body()).path("data").forEach(r -> ids.add(r.path("id").asString()));
+      assertThat(ids).doesNotContainAnyElementsOf(mine);
+    }
+  }
+
+  /** A record written between pages is served later, and none already served is repeated. */
+  @Test
+  void aWriteBetweenPagesNeitherRepeatsNorSkips() throws Exception {
+    var user = "between-pages";
+    var before = new ArrayList<String>();
+    for (var i = 0; i < 6; i++) {
+      before.add(claim(user, "item-" + i, "is", "value-" + i));
+    }
+    var seen = new ArrayList<String>();
+    var page = send("GET", "/api/v1/records?userId=" + user + "&limit=3", null);
+    json.readTree(page.body()).path("data").forEach(r -> seen.add(r.path("id").asString()));
+    var cursor = page.headers().firstValue("Memory-Next-Cursor").orElseThrow();
+    var added = claim(user, "item-late", "is", "value-late");
+    while (cursor != null) {
+      page = send("GET", "/api/v1/records?userId=" + user + "&limit=3&cursor=" + q(cursor), null);
+      json.readTree(page.body()).path("data").forEach(r -> seen.add(r.path("id").asString()));
+      cursor = page.headers().firstValue("Memory-Next-Cursor").orElse(null);
+    }
+    assertThat(seen).doesNotHaveDuplicates().containsAll(before).contains(added);
+  }
+
+  private static String cursorOf(String instant, String id) {
+    return encoded(instant + "\n" + id);
+  }
+
+  private static String encoded(String text) {
+    return java.util.Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString(text.getBytes(StandardCharsets.UTF_8));
   }
 }

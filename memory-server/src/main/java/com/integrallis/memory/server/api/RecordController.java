@@ -113,8 +113,10 @@ public class RecordController {
    * <p>With {@code limit} (1 to {@value #MAX_PAGE}) the answer is one page, in the same order
    * (transaction time, then id), and the {@value #NEXT_CURSOR_HEADER} header carries the {@code
    * cursor} of the next page, absent on the last (#840). Without {@code limit} every matching
-   * version is returned at once, as before. A {@code cursor} without {@code limit}, or one this
-   * server did not issue, is a 400.
+   * version is returned at once, as before. A {@code limit} that is empty, not a number or out of
+   * range, a {@code cursor} without {@code limit}, or a malformed {@code cursor} is a 400. A cursor
+   * is a position, not a credential: the segment read is always the caller's, so a well-formed
+   * cursor the server did not issue only chooses where in that segment the page starts.
    */
   @GetMapping("/records")
   public ResponseEntity<ApiResponse<List<MemoryResponse>>> records(
@@ -124,10 +126,11 @@ public class RecordController {
       @RequestParam(value = "since", required = false) String since,
       @RequestParam(value = "validAt", required = false) String validAt,
       @RequestParam(value = "knownAt", required = false) String knownAt,
-      @RequestParam(value = "limit", required = false) Integer limit,
+      @RequestParam(value = "limit", required = false) String limitParameter,
       @RequestParam(value = "cursor", required = false) String cursor) {
     var request = Request.of(userId, namespace, agentId);
     var from = instantOf("since", since).orElse(Instant.MIN);
+    var limit = pageSize(limitParameter);
     if (limit != null && (limit < 1 || limit > MAX_PAGE)) {
       throw new IllegalArgumentException(
           "limit must be between 1 and " + MAX_PAGE + ", got " + limit);
@@ -173,6 +176,22 @@ public class RecordController {
     return response.body(ApiResponse.success(page.stream().map(render()).toList()));
   }
 
+  /**
+   * {@code limit} as given: absent is unpaged; present it must be an integer, so an empty {@code
+   * limit=} is a 400 rather than silently unpaged.
+   */
+  private static Integer pageSize(String value) {
+    if (value == null) {
+      return null;
+    }
+    try {
+      return Integer.valueOf(value.trim());
+    } catch (NumberFormatException malformed) {
+      throw new IllegalArgumentException(
+          "limit must be an integer, got '" + value + "'", malformed);
+    }
+  }
+
   /** The largest page {@code GET /records} serves. */
   static final int MAX_PAGE = 1000;
 
@@ -205,7 +224,7 @@ public class RecordController {
         }
         return new Cursor(Instant.parse(text.substring(0, split)), text.substring(split + 1));
       } catch (IllegalArgumentException | java.time.DateTimeException malformed) {
-        throw new IllegalArgumentException("cursor is not one this server issued", malformed);
+        throw new IllegalArgumentException("malformed cursor", malformed);
       }
     }
 

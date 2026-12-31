@@ -1956,6 +1956,10 @@ public final class Memory implements AutoCloseable {
     // Without this every rebuild wrote a copy of every trunk and kept the old ones as history, so
     // stored versions grew with rebuilds, not with changes.
     var candidates = new java.util.ArrayList<MemoryRecord>();
+    // Each candidate as admission would store it now (authorship, restated agents, the PII
+    // policy's redaction, annotation and sensitivity raise): a stored trunk is kept only when it
+    // equals that, so a policy or detector change re-admits it rather than keeping it unchanged.
+    var asAdmitted = new java.util.IdentityHashMap<MemoryRecord, MemoryRecord>();
     for (var trunk : trunks) {
       var access =
           com.integrallis.memory.api.security.AccessPolicy.narrowest(
@@ -1977,6 +1981,7 @@ public final class Memory implements AutoCloseable {
         continue;
       }
       candidates.add(record);
+      asAdmitted.put(record, secured.admissibleDerived(engineToken, who, record));
     }
     var unchanged = new java.util.HashMap<String, java.util.ArrayDeque<MemoryRecord>>();
     for (var existing : replaceable) {
@@ -1986,7 +1991,7 @@ public final class Memory implements AutoCloseable {
     }
     var keptFor = new java.util.IdentityHashMap<MemoryRecord, String>();
     for (var record : candidates) {
-      var same = unchanged.get(sameTrunkKey(record));
+      var same = unchanged.get(sameTrunkKey(asAdmitted.get(record)));
       if (same != null && !same.isEmpty()) {
         keptFor.put(record, same.poll().id());
       }
@@ -2034,16 +2039,16 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * What makes a current trunk the same memory a rebuild would write (#840): the same segment,
-   * type, narration, access and metadata, {@code derivedFrom} included, leaving out only what the
-   * engine stamps on the way in from the writer and the sources (who wrote it, #460, and the agents
-   * its sources belong to, #480), which a candidate does not carry yet. A stored trunk with any
-   * other key differs and is replaced, as every trunk was before.
+   * What makes a stored trunk the same memory a rebuild would store now (#840), comparing the
+   * stored record with the candidate as admission would store it ({@code admissibleDerived}): the
+   * same segment, type, narration, access and every metadata key, {@code derivedFrom}, authorship,
+   * restated agents and PII notes included. Only what differs between two writes of one memory is
+   * left out: the writer (who ran the rebuild) and the record's id, validity and vector, none of
+   * which this key reads.
    */
-  private static String sameTrunkKey(MemoryRecord trunk) {
+  static String sameTrunkKey(MemoryRecord trunk) {
     var metadata = new java.util.TreeMap<>(trunk.metadata());
-    metadata.keySet().removeAll(com.integrallis.memory.api.provenance.Authorship.KEYS);
-    metadata.remove(com.integrallis.memory.api.provenance.EngineProvenance.RESTATES_AGENTS);
+    metadata.remove(com.integrallis.memory.api.provenance.Authorship.WRITER);
     return String.join(
         "\u001f",
         trunk.scope().segmentKey(),

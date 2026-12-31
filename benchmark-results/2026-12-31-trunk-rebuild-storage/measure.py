@@ -1,6 +1,6 @@
 """#840 functional measurement: seed the native population, then 20 x (one trace write + POST /trunks).
 
-Usage: measure840.py <repo-with-harness> <boot-jar> <dataset> <out-dir> <label>
+Usage: measure.py <repo-with-harness> <boot-jar> <dataset> <out-dir> <label>
 Reports stored trunk versions, unpaged /records bytes, paged traversal (if supported), data-dir
 bytes and heap used after a full GC (jcmd). Functional numbers only; not a latency measurement.
 """

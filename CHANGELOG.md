@@ -9,7 +9,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   changes to the claims, not with the number of rebuilds; changed trunks are still retired and
   stay answerable at earlier instants (#840). `GET /api/v1/records` takes `limit` (1 to 1000) and
   `cursor` and returns one page, with the next page's cursor in the `Memory-Next-Cursor` header;
-  without `limit` it answers as before.
+  without `limit` it answers as before. A kept trunk must equal what admission would store now,
+  so a changed PII policy or detector re-admits it (review of #845).
 
 - `LocalReader` accepts `--max-context`. `main` read it and the harness reader passed it, but the
   option parser refused it, so every bounded local-reader launch exited at startup. A test now
