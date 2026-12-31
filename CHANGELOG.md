@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Benchmark of the recency weight (#842), `benchmark-results/2026-12-31-842-recency-weight`: a
+  `recency-weight` ablation group, BEAM 100K as a third timed turn dataset (`beam-turns`, derived by
+  `memory-bench/harness/beam_turns.py`), and `LocomoTurnsEvalSet` generalised to
+  `TurnHaystackEvalSet` for both haystacks.
+
 - Benchmark of recall's recency lookahead (#723), `benchmark-results/2026-12-30-723-recency-lookahead`:
   `MemoryStore` reads `memory.bench.recencyLookahead` when a store is built (placement and fetch
   depth; unset, `RECENCY_LOOKAHEAD` = 9 applies, and no surface sets it). `DatasetSweep` gains
