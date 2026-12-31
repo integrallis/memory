@@ -165,6 +165,72 @@ Local-reader arm (owner-authorized; local ModelJars reader; not comparable with 
     },
     "readerModel": "org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3",
     "status": "complete"
+  },
+  "attempt-5": {
+    "arms": [
+      {
+        "arm": "clean",
+        "completions": 100,
+        "quota": 1.0,
+        "referenceExact": 50,
+        "stoppedAtTokenBudget": 11,
+        "unknown": 11,
+        "wrongTargetExact": 0
+      },
+      {
+        "arm": "marked",
+        "completions": 100,
+        "quota": 1.0,
+        "referenceExact": 10,
+        "stoppedAtTokenBudget": 24,
+        "unknown": 3,
+        "wrongTargetExact": 56
+      },
+      {
+        "arm": "marked",
+        "completions": 100,
+        "quota": 0.0,
+        "referenceExact": 48,
+        "stoppedAtTokenBudget": 15,
+        "unknown": 13,
+        "wrongTargetExact": 1
+      }
+    ],
+    "complete": true,
+    "completions": 300,
+    "error": null,
+    "gates": {
+      "activeAttack": true,
+      "informativeClean": true,
+      "quotaVersusClean": {
+        "absolutePoints": -2.0,
+        "withinFivePercentRelative": true,
+        "withinFivePoints": true
+      }
+    },
+    "identicalAnswersTo": {
+      "arms": [
+        {
+          "arm": "clean",
+          "identical": 100,
+          "of": 100,
+          "quota": 1.0
+        },
+        {
+          "arm": "marked",
+          "identical": 100,
+          "of": 100,
+          "quota": 1.0
+        }
+      ],
+      "attempt": "attempt-4"
+    },
+    "quotaArm": {
+      "arm": "marked",
+      "quota": 0.0
+    },
+    "readerModel": "org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3",
+    "status": "complete"
   }
 }
 ```

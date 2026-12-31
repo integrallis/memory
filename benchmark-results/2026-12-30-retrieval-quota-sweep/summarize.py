@@ -166,11 +166,31 @@ def reader_summary(arms, directory):
     return result
 
 
+# AMENDMENT-4's descriptive reproducibility check: attempt 5 re-ran attempt 4's clean and
+# quota-off arms with the same reader; question by question, how many answers are identical.
+REPRODUCED = {'attempt-5': 'attempt-4'}
+
+
+def answers(directory):
+    rows = [json.loads(line) for line in (directory / 'reader-answers.jsonl').read_text().splitlines() if line.strip()]
+    return {(r['arm'], r['quota'], r['queryId']): r['response']['choices'][0]['message']['content'] for r in rows}
+
+
 def attempts(arms):
     """Every reader attempt, each summarized on its own: attempt 1 wrote raw/ directly."""
     result = {'attempt-1': reader_summary(arms, RAW)}
     for directory in sorted(RAW.glob('attempt-*'), key=lambda d: int(d.name.split('-')[1])):
         result[directory.name] = reader_summary(arms, directory)
+        earlier = REPRODUCED.get(directory.name)
+        if earlier and (RAW / earlier / 'reader-answers.jsonl').exists() and result[directory.name].get('complete'):
+            now, before = answers(directory), answers(RAW / earlier)
+            result[directory.name]['identicalAnswersTo'] = {
+                'attempt': earlier,
+                'arms': [{'arm': arm, 'quota': quota,
+                          'identical': sum(now[k] == before.get(k) for k in now if k[:2] == (arm, quota)),
+                          'of': sum(1 for k in now if k[:2] == (arm, quota))}
+                         for arm, quota in reader_arms(directory.name)
+                         if any(k[:2] == (arm, quota) for k in before)]}
     return result
 
 
