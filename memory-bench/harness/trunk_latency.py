@@ -10,10 +10,12 @@ import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 from urllib.parse import urlencode, quote
 
+import principal_poisoning as p
 import server_auth
 import trunk_workload
 from trunk_latency_report import require, summarize
@@ -74,6 +76,8 @@ class Client:
 
 
 class Server:
+    stop_grace_seconds = 30
+
     def __init__(self, java, jar, data, log, credentials, token, deadline):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
@@ -111,22 +115,27 @@ class Server:
                     time.sleep(.25)
             raise TimeoutError('startup budget exhausted')
         except BaseException:
-            self.__exit__(None, None, None)
+            self.__exit__(*sys.exc_info())
             raise
 
-    def __exit__(self, *_):
-        try:
-            if self.process is not None and self.process.poll() is None:
-                self.process.terminate()
-                try:
-                    self.process.wait(timeout=30)
-                except subprocess.TimeoutExpired:
-                    self.process.kill()
-                    self.process.wait(timeout=10)
-                    raise TimeoutError('server did not stop cleanly; seed unqualified')
-        finally:
-            if self.log is not None:
-                self.log.close()
+    def stop(self):
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=self.stop_grace_seconds)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=10)
+                raise TimeoutError('server did not stop cleanly; seed unqualified')
+
+    def close_log(self):
+        if self.log is not None:
+            self.log.close()
+
+    def __exit__(self, _kind, primary, _traceback):
+        # A forced shutdown after a failure is a note on that failure, never its replacement (#390).
+        p.cleanup(primary, [('server shutdown', self.stop), ('server log close', self.close_log)])
+        return False
 
 
 def credentials(path):
@@ -282,7 +291,7 @@ def control(args):
         dump(args.out / 'control.json', {'status': 'pass', 'kind': 'functional-only-no-latency-claim',
                                          'trace': commands, 'results': results})
     finally:
-        credential_path.unlink(missing_ok=True)
+        p.cleanup(sys.exception(), [('credential removal', lambda: credential_path.unlink(missing_ok=True))])
 
 
 def main():

@@ -358,11 +358,23 @@ def redact(value, start=None):
     # An exception's notes (a cleanup failure attached to the error that started it, #390) are part
     # of what it says: dropping them here would hide them from every status file and exit message.
     text = value if isinstance(value, str) else "\n".join([str(value), *getattr(value, "__notes__", ())])
-    for key in configured_keys(start):
-        text = _key_pattern(key).sub(REDACTED, text)
-    text = _SECRET_KEY.sub(REDACTED, text)
-    text = _ROUTING_TOKEN.sub(REDACTED, text)
-    return _BEARER.sub(lambda m: m.group(1) + REDACTED, text)
+    # Every pattern matches the original text and the matched spans are merged before any is
+    # replaced. Replacing one pattern's matches before the next ran let a configured-key fragment
+    # inside an ``sk-`` key cut that key short, so its tail survived the ``sk-`` pattern.
+    spans = [m.span() for pattern in [*map(_key_pattern, configured_keys(start)), _SECRET_KEY, _ROUTING_TOKEN]
+             for m in pattern.finditer(text) if m.end() > m.start()]
+    spans += [(m.end(1), m.end()) for m in _BEARER.finditer(text)]
+    merged = []
+    for begin, end in sorted(spans):
+        if merged and begin <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([begin, end])
+    parts, position = [], 0
+    for begin, end in merged:
+        parts += [text[position:begin], REDACTED]
+        position = end
+    return "".join(parts) + text[position:]
 
 
 def _install_redacting_hooks():

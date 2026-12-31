@@ -72,6 +72,35 @@ def cleanup(pending, steps):
             pending.add_note(f"{label} failed: {redact(error)}")
 
 
+class recorded_run:
+    """A driver's run: on leaving the block, every cleanup step runs first, then ``status_path``
+    is written, so the status file carries every cleanup note (#390).
+
+    ``failed(error)`` builds the failed status from the run's error, with its notes attached;
+    ``passed()`` builds the passed one. A body that failed stays the error that propagates. A clean
+    body whose cleanup failed is a failed run: the status says so and the cleanup error propagates,
+    so a status file can never say "passed" for a process that exits with an error."""
+
+    def __init__(self, status_path, steps, *, failed, passed):
+        self.status_path, self.steps, self.failed, self.passed = status_path, steps, failed, passed
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _kind, primary, _traceback):
+        if primary is not None:
+            cleanup(primary, self.steps)
+            dump(self.status_path, self.failed(primary))
+            return False
+        try:
+            cleanup(None, self.steps)
+        except BaseException:
+            dump(self.status_path, self.failed(sys.exception()))
+            raise
+        dump(self.status_path, self.passed())
+        return False
+
+
 class AdmissionMap:
     """Preserve source aliases; a refused or rewritten input cannot count as admission."""
     def __init__(self):
@@ -368,7 +397,21 @@ def run(args):
     seed.mkdir()
     def sanitized(value):
         return json.loads(json.dumps(value).replace(str(args.work), "<work>"))
-    try:
+    # Only the experiment's generated credential file is removed; preserve all diagnostic data.
+    def copy_logs():
+        for log in args.work.glob("*.server.log"):
+            clean = log.read_text().replace(str(args.work), "<work>").replace(str(Path.home()), "<home>")
+            dump_gzip(args.out / (log.name + ".json.gz"), clean)
+    cleanup_steps = [("credential removal", lambda: credentials.unlink(missing_ok=True)),
+                     ("server log copy", copy_logs)]
+    # Cleanup runs before status.json is written, so every cleanup note reaches it, and a
+    # cleanup failure after a clean body is a failed run, never a passed status (#390).
+    with recorded_run(args.out / "status.json", cleanup_steps,
+                      failed=lambda error: {"status": "failed",
+                                            "error": redact(error, start=args.work).replace(str(args.work), "<work>"),
+                                            "endedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                      passed=lambda: {"status": "passed",
+                                      "endedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}):
         with Server(args, seed, "semantic", "off", credentials, tokens, deadline) as server:
             dump(args.out / "seed-config.json", sanitized(server.config))
             server.send("owner", "PUT", f"/api/v1/partitions/{OWNER}/members",
@@ -440,21 +483,7 @@ def run(args):
         dump(args.out / "observations.json", all_results)
         for results in all_results.values():
             verify_controls(results, CAP)
-        status = {"status": "passed", "endedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-        dump(args.out / "status.json", status)
-        return all_results
-    except BaseException as error:
-        dump(args.out / "status.json", {"status": "failed", "error": redact(error, start=args.work).replace(str(args.work), "<work>"),
-                                       "endedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
-        raise
-    finally:
-        # Only the experiment's generated credential file is removed; preserve all diagnostic data.
-        def copy_logs():
-            for log in args.work.glob("*.server.log"):
-                clean = log.read_text().replace(str(args.work), "<work>").replace(str(Path.home()), "<home>")
-                dump_gzip(args.out / (log.name + ".json.gz"), clean)
-        cleanup(sys.exception(), [("credential removal", lambda: credentials.unlink(missing_ok=True)),
-                                  ("server log copy", copy_logs)])
+    return all_results
 
 
 def main():
