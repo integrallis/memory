@@ -186,6 +186,22 @@ class CaptureListenerAuthorshipTest {
     assertThat(memory.sessions().authoredTurns(CHANNEL, "dana")).isEmpty();
   }
 
+  /** The listener links each answer it records to the question it answers (#460). */
+  @ParameterizedTest
+  @MethodSource("modes")
+  void eachAnswerIsLinkedToItsQuestion(Mode mode) {
+    assistant(capture(mode).speakerIsScopeSubject().build()).chat("chat-1", "Where is the key?");
+    var session = memory.sessions().get(THREAD, T0).orElseThrow();
+    var question = session.messages().get(0);
+    var answer = session.messages().get(1);
+    assertThat(question.role()).isEqualTo(MemoryMessage.Role.USER);
+    assertThat(answer.role()).isEqualTo(MemoryMessage.Role.ASSISTANT);
+    assertThat(session.data())
+        .containsEntry(
+            com.integrallis.memory.core.WorkingMemorySessions.REPLY_TO_PREFIX + answer.turnId(),
+            question.turnId());
+  }
+
   @Test
   void aHookAndTheSinglePersonDeclarationTogetherAreRefused() {
     assertThatThrownBy(
