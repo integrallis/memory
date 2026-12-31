@@ -89,29 +89,14 @@ public final class LocalChatModel implements ChatReplay.Recordable, AutoCloseabl
   }
 
   /**
-   * Opens the model a configured id names: {@code modeljars:<marker coordinate>} or the bare
-   * coordinate, with no bound of memory's own ({@link ModelLoadOptions#UNBOUNDED_CONTEXT}).
-   */
-  public static LocalChatModel open(String configured) {
-    return open(configured, 1);
-  }
-
-  /**
-   * Opens the model with up to {@code batch} concurrent completions sharing one continuous-batching
-   * scheduler. {@code 1} serializes completions on one context, which is what an unmeasured model
-   * gets: ModelJars documents batching gains for some models and regressions for others, so a batch
-   * size is a measured choice per model and machine, never a default. No context bound of memory's
-   * own ({@link ModelLoadOptions#UNBOUNDED_CONTEXT}).
-   */
-  public static LocalChatModel open(String configured, int batch) {
-    return open(configured, batch, ModelLoadOptions.UNBOUNDED_CONTEXT);
-  }
-
-  /**
-   * Opens the model with up to {@code batch} concurrent completions and its context bounded to
-   * {@code maxContextLength} tokens for this runtime only ({@link
-   * ModelLoadOptions#maxContextLength()}, ModelJars#277). {@link
-   * ModelLoadOptions#UNBOUNDED_CONTEXT} sets no bound of memory's own.
+   * Opens the model a configured id names ({@code modeljars:<marker coordinate>} or the bare
+   * coordinate) with up to {@code batch} concurrent completions sharing one continuous-batching
+   * scheduler, and its context bounded to {@code maxContextLength} tokens for this runtime only
+   * ({@link ModelLoadOptions#maxContextLength()}, ModelJars#277). {@link
+   * ModelLoadOptions#UNBOUNDED_CONTEXT} sets no bound of memory's own. {@code batch} 1 serializes
+   * completions on one context, which is what an unmeasured model gets: ModelJars documents
+   * batching gains for some models and regressions for others, so a batch size is a measured choice
+   * per model and machine, never a default.
    */
   public static LocalChatModel open(String configured, int batch, int maxContextLength) {
     return open(configured, batch, maxContextLength, false);
