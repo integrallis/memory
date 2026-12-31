@@ -505,6 +505,81 @@ class SpeakerHookErasureTest {
     }
   }
 
+  private MemoryChatMemoryStore liveStore(Memory live, Clock clock) {
+    return MemoryChatMemoryProvider.builder()
+        .sessions(live.sessions())
+        .scopes(scopes)
+        .clock(clock)
+        .executor(Runnable::run)
+        .speaker(hook)
+        .build()
+        .chatMemoryStore();
+  }
+
+  private static String stampOf(Memory live, Clock clock, String text) {
+    var session = live.sessions().get(SESSION, clock.instant()).orElseThrow();
+    var stamp = com.integrallis.memory.core.WorkingMemorySessions.TURN_AUTHOR_PREFIX + "author.";
+    return session.messages().stream()
+        .filter(turn -> turn.content().equals(text))
+        .map(turn -> session.data().get(stamp + turn.turnId()))
+        .findFirst()
+        .orElse("absent");
+  }
+
+  /**
+   * #843 rr7, a documented limit pinned as it is. An application that keeps its own copy of the
+   * history and re-saves it after an erasure (here [T1, D1, T2] through {@code updateMessages})
+   * re-sends the erased D1 in a window that continues what is stored, so D1 is stamped as the
+   * speaker now configured. Erased words are not fingerprinted (owner decision); an application
+   * holding its own history must drop erased turns from it.
+   */
+  @Test
+  void anApplicationReSavingItsOwnHistoryAfterErasureReStampsTheErasedTurnDocumentedLimit() {
+    var clock = new Ticking();
+    try (var live =
+        Memory.builder().embedder(EMBEDDER).clock(clock).purgeScheduling(false).build()) {
+      var store = liveStore(live, clock);
+      speaking.set("tom");
+      store.updateMessages("chat-1", List.of(UserMessage.from("Tom T1")));
+      speaking.set("dana");
+      store.updateMessages("chat-1", List.of(UserMessage.from("Tom T1"), UserMessage.from(DANA)));
+      live.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "first");
+      assertThat(stampOf(live, clock, DANA)).isEqualTo("absent");
+      speaking.set("tom");
+      store.updateMessages(
+          "chat-1",
+          List.of(UserMessage.from("Tom T1"), UserMessage.from(DANA), UserMessage.from("Tom T2")));
+      assertThat(stampOf(live, clock, DANA)).isEqualTo("tom");
+    }
+  }
+
+  /**
+   * #843 rr7: LangChain4j's own window memory does not re-send an erased turn: after Dana's erasure
+   * it reads the stored transcript and saves its window from that, so her words are gone.
+   */
+  @Test
+  void aFrameworkWindowMemoryDoesNotReSendAnErasedTurn() {
+    var clock = new Ticking();
+    try (var live =
+        Memory.builder().embedder(EMBEDDER).clock(clock).purgeScheduling(false).build()) {
+      var chat =
+          MessageWindowChatMemory.builder()
+              .id("chat-1")
+              .maxMessages(20)
+              .chatMemoryStore(liveStore(live, clock))
+              .build();
+      speaking.set("tom");
+      chat.add(UserMessage.from("Tom T1"));
+      speaking.set("dana");
+      chat.add(UserMessage.from(DANA));
+      live.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "first");
+      speaking.set("tom");
+      chat.add(UserMessage.from("Tom T2"));
+      assertThat(stampOf(live, clock, DANA)).isEqualTo("absent");
+      assertThat(stampOf(live, clock, "Tom T2")).isEqualTo("tom");
+    }
+  }
+
   /** A turn whose secret is redacted on write keeps the speaker its original message named. */
   @Test
   void aRedactedTurnIsStillStamped() {

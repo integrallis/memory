@@ -363,7 +363,16 @@ and an answer another author's retained record cites refuses the request. `would
 these turns. Turns written through the Spring AI capture advisor, or through the LangChain4j capture
 listener, chat-memory store or chat-memory provider, are stamped only when the application
 configures a speaker hook or declares each conversation one person's; otherwise their user turns
-are unstamped and the request refuses. A later turn whose
+are unstamped and the request refuses. Erased words are not fingerprinted, so one trigger can
+still misattribute them: application code that keeps its own copy of the history and re-saves it
+after an erasure (`updateMessages` or `set` with its own list). Re-saved in a window that continues
+what is stored, an erased turn is stamped as the speaker now configured (Tom saves [T1], Dana
+saves [T1, D1], Dana is erased, the application re-saves [T1, D1, T2]: D1 is stamped as Tom's).
+The same trigger reaches the two other cases left: an erased turn re-sent after the last turn a
+non-continuing window shares with what is stored, and words of a turn compaction folded re-sent
+after every stored turn of a continuing window; each is stamped as the current speaker. LangChain4j
+and Spring AI window memories save from what they read back, so they do not re-send erased turns;
+an application that holds its own history must drop erased turns from it. A later turn whose
 identity (derived from its time) is an erased turn's is refused with 409.
 Consolidation tiers discard their cached state and rebuild from surviving records. A summary
 already in flight cannot write back erased content, and later summaries cannot reuse erased IDs.
