@@ -1,4 +1,4 @@
-# Trunk rebuild contention: full qualification refused on capacity
+# Trunk rebuild contention: no qualifying result in three attempts
 
 The original GitHub attempt exhausted its 13,320-second execution budget after the complete
 1,020-command baseline and 137 commands in the first contended fork. It did not complete the
@@ -67,3 +67,43 @@ method) and scales the overlap floor to the same 20%. `run.py --plan short` runs
 reduced power is quantified there, from `power_short.py` (output in
 [`power-short.txt`](power-short.txt)): a null from this plan does not rule out effects below
 about 5–10×.
+
+### Attempt 3 result: qualification admitted, failed in its first contended fork
+
+A second ccx33 (fsn1, AMD EPYC-Milan, 8 vCPU, 32 GB, OpenJDK 25.0.5.1) cloned the public
+repository at the freeze commit `8c9d5ecb3`, ran the short-plan pilot and then the
+qualification against it. `attempt-3-ccx33-short/` keeps every file the box produced,
+gzip-compressed, with original and compressed hashes in `publication.json`; `host/spec.txt` holds
+`lscpu`, `uname`, os-release, meminfo and `java -version`. `python3 regenerate_short.py` verifies
+the archive and both run manifests and re-derives every line of
+[`attempt-3-short.txt`](attempt-3-short.txt).
+
+- The pilot projected 70,602 s against a 75,600 s admissible ceiling, and the runner admitted the
+  qualification.
+- Fork 1 (baseline) completed all 210 commands with HTTP 200, and the runner's state and content
+  checks passed.
+- Fork 2 (contended) completed all 210 commands and 211 rebuilds with HTTP 200. The runner then
+  requested the record inventory that state verification reads (`run.py:170`,
+  `trunk_latency.py:70-73`). The server answered with an error: its log shows
+  `java.lang.OutOfMemoryError: Java heap space` in `RecordController.records`
+  (`RecordController.java:141`) under the protocol's `-Xmx8g`. The runner raised
+  `ValueError: record inventory failed` and exited 1 at 2026-12-31T05:24:31Z. Forks 3 to 6 never
+  ran.
+
+The inventory lists every stored version, and each `POST /trunks` writes a new version of every
+trunk without removing the superseded ones. The 211 rebuilds returned 534,559 distinct trunk ids.
+For scale, the pilot's 20-rebuild contended fork had already listed 54,198 trunk versions, 2,571 of
+them current. This is a property of the server and of the instrument's design. It is not a
+reporting defect: `report.py` was never reached on the box, and run locally on the unchanged
+archive it refuses at `report.py:33` (`incomplete source/runtime receipt`, because the receipt
+status is `failed`). The protocol requires every command's observed state transition
+(PROTOCOL.md, "Every command must have its expected HTTP outcome and observed state transition")
+and forbids retrying outcomes or reducing data. No reporting code was changed after collection.
+
+Verdict against the frozen decision rule: **not evaluated.** One of six forks was verified, so
+there are no three pairs and no paired p99 ratio. This is neither a material signal nor a null,
+and the "no material signal detected at this trace length" wording does not apply. No latency
+figure from either fork is published. Under the frozen protocols, #656's latency measurement is
+still not done. Another attempt needs a protocol change frozen before data, such as an inventory
+that does not hold every trunk version in one response, or a different heap. Only the owner can
+make that decision, and none was made here.
