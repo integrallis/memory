@@ -167,6 +167,14 @@ public final class ConversationCaptureListener {
   /** The trust recorded against each turn this listener appends (#658). */
   private final com.integrallis.memory.api.provenance.Trust writerTrust;
 
+  /** Who a user turn is attributed to (#460); null: see {@link #subjectSpeaks}. */
+  private final java.util.function.BiFunction<
+          Object, UserMessage, com.integrallis.memory.api.security.Principal>
+      speaker;
+
+  /** Each conversation is its scope subject's alone: a user turn is the subject's (#460). */
+  private final boolean subjectSpeaks;
+
   private final List<AiServiceListener<?>> listeners;
 
   /** The newest write per session; each write starts when the one before it has finished. */
@@ -182,6 +190,9 @@ public final class ConversationCaptureListener {
    */
   private final Map<UUID, MemoryMessage> questions = new ConcurrentHashMap<>();
 
+  /** Per-event mode only: the authorship of each held question (#460). */
+  private final Map<UUID, Map<String, String>> askers = new ConcurrentHashMap<>();
+
   private final AtomicLong failures = new AtomicLong();
   private final AtomicLong unclaimed = new AtomicLong();
   private final AtomicLong unmarked = new AtomicLong();
@@ -196,22 +207,32 @@ public final class ConversationCaptureListener {
 
   private ConversationCaptureListener(Builder builder) {
     if (builder.memory != null) {
-      if (builder.sessions != null || builder.scopes != null || builder.writerTrust != null) {
+      if (builder.sessions != null
+          || builder.scopes != null
+          || builder.writerTrust != null
+          || builder.speaker != null
+          || builder.subjectSpeaks) {
         throw new IllegalStateException(
             "A listener built on a MemoryChatMemoryProvider takes its sessions, scope"
                 + " resolution and writer trust from that provider; do not also set sessions,"
-                + " scopes or writerTrust");
+                + " scopes, writerTrust, speaker or speakerIsScopeSubject");
       }
       this.sessions = builder.memory.sessions();
       this.scopes = builder.memory.scopes();
       this.turns = builder.memory.turns();
       this.memory = builder.memory;
       this.writerTrust = builder.memory.writerTrust();
+      // A provider-bound listener writes only a question the memory never saw: not stamped.
+      this.speaker = null;
+      this.subjectSpeaks = false;
     } else {
       this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
       this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
       this.turns = null;
       this.memory = null;
+      Speakers.requireOneSource(builder.speaker, builder.subjectSpeaks);
+      this.speaker = builder.speaker;
+      this.subjectSpeaks = builder.subjectSpeaks;
       this.writerTrust =
           builder.writerTrust == null
               ? com.integrallis.memory.api.provenance.Trust.REPORTED
@@ -318,11 +339,13 @@ public final class ConversationCaptureListener {
   private void onSummary(SummaryTypes types, Object summary) {
     try {
       String user = null;
+      UserMessage asked = null;
       String answer = null;
       var completed = false;
       for (var event : (List<?>) types.events().invoke(summary)) {
         if (event instanceof AiServiceStartedEvent started) {
           user = userText(started.userMessage());
+          asked = started.userMessage();
         } else if (event instanceof AiServiceResponseReceivedEvent response) {
           var text = finalAnswer(response);
           if (text != null) {
@@ -339,17 +362,21 @@ public final class ConversationCaptureListener {
         if (!writesItself(settled, (AiServiceEvent) summary, completed, now)) {
           return;
         }
+        if (!java.util.Objects.equals(user, settled.text())) {
+          asked = null;
+        }
         user = settled.text();
       }
       var question = user == null ? null : MemoryMessage.of(MemoryMessage.Role.USER, user, now);
+      var asker = user == null ? Map.<String, String>of() : askerOf(memoryId, asked, user);
       var reply =
           completed && answer != null
               ? MemoryMessage.of(MemoryMessage.Role.ASSISTANT, answer, now)
               : null;
       if (completed) {
-        recordExchange(memoryId, question, reply, now);
+        recordExchange(memoryId, question, reply, now, asker);
       } else if (question != null) {
-        record(memoryId, List.of(question.markFailed()), now);
+        record(memoryId, List.of(question.markFailed()), now, asker);
       }
     } catch (ReflectiveOperationException | RuntimeException failure) {
       failed(failure);
@@ -368,14 +395,16 @@ public final class ConversationCaptureListener {
       if (text != null) {
         var now = clock.instant();
         var question = MemoryMessage.of(MemoryMessage.Role.USER, text, now);
+        var asker = askerOf(memoryIdOf(event), event.userMessage(), text);
         var id = invocationIdOf(event);
         if (id == null) {
           // Nothing to correlate an outcome with: record the turn as it arrives.
-          record(memoryIdOf(event), List.of(question), now);
+          record(memoryIdOf(event), List.of(question), now, asker);
         } else {
           // Marked failed until a completion says otherwise: a failure may never be reported.
           questions.put(id, question);
-          record(memoryIdOf(event), List.of(question.markFailed()), now);
+          askers.put(id, asker);
+          record(memoryIdOf(event), List.of(question.markFailed()), now, asker);
         }
       }
     } catch (RuntimeException failure) {
@@ -408,6 +437,7 @@ public final class ConversationCaptureListener {
         return;
       }
       var question = questions.remove(id);
+      var asker = askers.remove(id);
       var text = answers.remove(id);
       var now = clock.instant();
       if (turns != null) {
@@ -419,9 +449,11 @@ public final class ConversationCaptureListener {
             settled.text() == null
                 ? null
                 : MemoryMessage.of(MemoryMessage.Role.USER, settled.text(), now);
+        asker =
+            settled.text() == null ? Map.of() : askerOf(memoryIdOf(event), null, settled.text());
       }
       var reply = text == null ? null : MemoryMessage.of(MemoryMessage.Role.ASSISTANT, text, now);
-      recordExchange(memoryIdOf(event), question, reply, now);
+      recordExchange(memoryIdOf(event), question, reply, now, asker == null ? Map.of() : asker);
     } catch (RuntimeException failure) {
       failed(failure);
     }
@@ -435,12 +467,17 @@ public final class ConversationCaptureListener {
       }
       answers.remove(id);
       questions.remove(id);
+      askers.remove(id);
       if (turns != null) {
         var now = clock.instant();
         var settled = settle(event);
         if (writesItself(settled, event, false, now) && settled.text() != null) {
           var question = MemoryMessage.of(MemoryMessage.Role.USER, settled.text(), now);
-          record(memoryIdOf(event), List.of(question.markFailed()), now);
+          record(
+              memoryIdOf(event),
+              List.of(question.markFailed()),
+              now,
+              askerOf(memoryIdOf(event), null, settled.text()));
         }
       }
       // Unbound, the turn was written marked failed when the invocation started; it stays so.
@@ -625,25 +662,32 @@ public final class ConversationCaptureListener {
   private void recordAnswer(AiServiceEvent event, String text) {
     var now = clock.instant();
     record(
-        memoryIdOf(event), List.of(MemoryMessage.of(MemoryMessage.Role.ASSISTANT, text, now)), now);
+        memoryIdOf(event),
+        List.of(MemoryMessage.of(MemoryMessage.Role.ASSISTANT, text, now)),
+        now,
+        Map.of());
   }
 
   // --- Writing ---------------------------------------------------------
 
   /**
-   * A user turn is the words of the scope's subject, stamped as theirs (#460) so author-scoped
-   * erasure can select it: an unstamped user turn makes that erasure refuse. The host application
-   * established the subject, not a credential, so the stamp says it was asserted.
+   * The authorship of a user turn (#460), from this listener's speaker hook or the scope's subject
+   * ({@link Speakers}); never from the message. Where LangChain4j hands this listener only the
+   * question's text (a provider-bound invocation's settled question), the hook is given a message
+   * rebuilt from that text.
    */
-  private static Map<String, String> authorshipOf(MemoryScope scope, MemoryMessage turn) {
-    return turn.role() == MemoryMessage.Role.USER
-        ? com.integrallis.memory.api.provenance.Authorship.of(
-            com.integrallis.memory.api.security.Principal.user(scope.scopeId(), scope.tenantId()))
-        : Map.of();
+  private Map<String, String> askerOf(Object memoryId, UserMessage asked, String text) {
+    return Speakers.authorship(
+        speaker,
+        subjectSpeaks,
+        memoryId,
+        scopes.resolve(memoryId),
+        asked == null ? UserMessage.from(text) : asked);
   }
 
   /** Appends turns, in one step under the session's lock, through the per-session chain. */
-  private void record(Object memoryId, List<MemoryMessage> turns, Instant now) {
+  private void record(
+      Object memoryId, List<MemoryMessage> turns, Instant now, Map<String, String> asker) {
     if (turns.isEmpty()) {
       return;
     }
@@ -654,7 +698,12 @@ public final class ConversationCaptureListener {
                 scope,
                 () -> {
                   for (var turn : turns) {
-                    sessions.append(scope, turn, now, writerTrust, authorshipOf(scope, turn));
+                    sessions.append(
+                        scope,
+                        turn,
+                        now,
+                        writerTrust,
+                        turn.role() == MemoryMessage.Role.USER ? asker : Map.of());
                   }
                   return null;
                 }));
@@ -662,16 +711,18 @@ public final class ConversationCaptureListener {
 
   /** A completed exchange, through {@link WorkingMemorySessions#recordExchange}. */
   private void recordExchange(
-      Object memoryId, MemoryMessage question, MemoryMessage answer, Instant now) {
+      Object memoryId,
+      MemoryMessage question,
+      MemoryMessage answer,
+      Instant now,
+      Map<String, String> asker) {
     if (question == null) {
-      record(memoryId, answer == null ? List.of() : List.of(answer), now);
+      record(memoryId, answer == null ? List.of() : List.of(answer), now, Map.of());
       return;
     }
     enqueue(
         memoryId,
-        scope ->
-            sessions.recordExchange(
-                scope, question, answer, now, writerTrust, authorshipOf(scope, question)));
+        scope -> sessions.recordExchange(scope, question, answer, now, writerTrust, asker));
   }
 
   /** Resolves the session on the caller's thread and hands the write to the executor. */
@@ -777,6 +828,10 @@ public final class ConversationCaptureListener {
     private Mode mode;
     private MemoryChatMemoryProvider memory;
     private com.integrallis.memory.api.provenance.Trust writerTrust;
+    private java.util.function.BiFunction<
+            Object, UserMessage, com.integrallis.memory.api.security.Principal>
+        speaker;
+    private boolean subjectSpeaks;
 
     /**
      * Builds this listener on the {@link MemoryChatMemoryProvider} its AI Service keeps its chat
@@ -835,6 +890,35 @@ public final class ConversationCaptureListener {
      */
     public Builder writerTrust(com.integrallis.memory.api.provenance.Trust writerTrust) {
       this.writerTrust = Objects.requireNonNull(writerTrust, "writerTrust");
+      return this;
+    }
+
+    /**
+     * Who each user turn this listener appends is attributed to (#460): given the memory id and the
+     * user message, the principal whose words it is, in the conversation's tenant. Author-scoped
+     * erasure selects turns by this stamp. Set it when a conversation is shared (a channel), so
+     * each turn names its real speaker. Only this hook decides the stamp: a message cannot set it.
+     * Without it, or {@link #speakerIsScopeSubject()}, user turns are not stamped and author
+     * erasure refuses their partition. Not available on a listener built on a {@link
+     * MemoryChatMemoryProvider}.
+     */
+    public Builder speaker(
+        java.util.function.BiFunction<
+                Object, UserMessage, com.integrallis.memory.api.security.Principal>
+            speaker) {
+      this.speaker = Objects.requireNonNull(speaker, "speaker");
+      return this;
+    }
+
+    /**
+     * Declares that every conversation this listener captures is its scope subject's alone (#460):
+     * each user turn is stamped as the subject's, so author-scoped erasure of that person selects
+     * it. Only for a scope that is one person's; a shared scope (a channel) stamped this way would
+     * attribute every speaker's words to the channel, so use {@link #speaker} there. Without
+     * either, user turns are not stamped and author erasure refuses their partition.
+     */
+    public Builder speakerIsScopeSubject() {
+      this.subjectSpeaks = true;
       return this;
     }
 

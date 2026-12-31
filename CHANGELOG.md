@@ -13,12 +13,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
   session store holds a key of a kind author erasure does not classify. A partition whose sessions
   hold only stamped turns, traced summaries and engine-owned staging no longer refuses; task
   state, attachments, opaque summaries/data and CANTOR receipts still refuse before mutation. The
-  Spring AI capture advisor and the LangChain4j capture listener stamp each user turn with the
-  scope's subject (asserted). A new turn reusing an erased turn's identity answers 409, not 500.
+  assistant turn that directly answers an erased user turn (the next assistant turn in that
+  session, before another user turn) is erased with it and frozen in the certificate's source
+  turns. The Spring AI capture advisor and the LangChain4j capture listener stamp a user turn only
+  when configured to: with a speaker hook (`speaker`), which names each turn's principal, or with
+  `speakerIsScopeSubject()`, which declares each conversation its scope subject's alone (asserted
+  identity). Without either, their user turns are not stamped and author erasure refuses the
+  partition. A new turn reusing an erased turn's identity answers 409, not 500.
   Library API: `MemoryStore.selectForErasure` and `MemoryStore.eraseRecords` (the
   coverage-validating form) take the authored turns; the three-argument `selectForErasure` and the
-  seven-argument `eraseRecords` are removed. `WorkingMemorySessions.recordExchange` takes the
-  asking turn's authorship, `authoredTurns` is added, `hasStoredState` is removed.
+  seven-argument `eraseRecords` are removed; both now also take the reply map that
+  `WorkingMemorySessions.replies` returns. `WorkingMemorySessions.recordExchange` takes the asking
+  turn's authorship, `authoredTurns` and `replies` are added, `hasStoredState` is removed.
 
 
 - Benchmark of recall's recency lookahead (#723), `benchmark-results/2026-12-30-723-recency-lookahead`:

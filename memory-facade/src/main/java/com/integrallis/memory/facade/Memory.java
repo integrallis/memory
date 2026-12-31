@@ -2363,7 +2363,8 @@ public final class Memory implements AutoCloseable {
     requireRecordErasureAuthority(who, scope, typeId);
     erasurePurge.requireRecordErasureSupport();
     var selection =
-        engine.selectForErasure(scope, author, typeId, sessions.authoredTurns(scope, author));
+        engine.selectForErasure(
+            scope, author, typeId, sessions.authoredTurns(scope, author), sessions.replies(scope));
     sessions.requireSelectedErasureSupport(scope, selection);
     return selection;
   }
@@ -2412,6 +2413,12 @@ public final class Memory implements AutoCloseable {
                           fresh
                               ? sessions.authoredTurns(scope, author)
                               : java.util.Set.<ErasureCertificate.SourceTurn>of();
+                      var replies =
+                          fresh
+                              ? sessions.replies(scope)
+                              : java.util.Map
+                                  .<ErasureCertificate.SourceTurn, ErasureCertificate.SourceTurn>
+                                      of();
                       java.util.function.Supplier<ErasureCertificate> erasure =
                           () -> {
                             var certificate =
@@ -2423,6 +2430,7 @@ public final class Memory implements AutoCloseable {
                                     clock.instant(),
                                     who.id(),
                                     authoredTurns,
+                                    replies,
                                     selection ->
                                         sessions.requireSelectedErasureSupport(scope, selection));
                             if (certificate.purgeStatus()

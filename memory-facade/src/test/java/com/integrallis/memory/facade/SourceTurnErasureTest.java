@@ -135,6 +135,55 @@ class SourceTurnErasureTest {
         .containsExactly("decision", "other");
   }
 
+  /**
+   * #460: only the assistant turn before the next user turn answers an erased turn. When another
+   * person asks before the assistant answers, that answer is theirs and stays.
+   */
+  @Test
+  void anAnswerAfterSomeoneElsesQuestionIsNotTheErasedTurnsReply() {
+    try (var memory = builder().build()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      append(memory, "tom-q", "Tom asks about the build", "tom");
+      memory
+          .sessions()
+          .append(
+              SESSION,
+              MemoryMessage.assistant("The build is green", AT).withId("answer"),
+              AT,
+              Trust.REPORTED);
+      memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard");
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().messages())
+          .extracting(MemoryMessage::id)
+          .containsExactly("tom-q", "answer");
+    }
+  }
+
+  /**
+   * #460: the reply to an erased turn goes with it, unless another author's retained record cites
+   * the reply, which refuses before mutation: deleting it would remove that record's evidence.
+   */
+  @Test
+  void aReplyAnotherAuthorsRecordCitesRefusesBeforeMutation() {
+    try (var memory = builder().build()) {
+      append(memory, "question", "Willowglass private question", "dana");
+      memory
+          .sessions()
+          .append(
+              SESSION,
+              MemoryMessage.assistant("Willowglass answer", AT).withId("answer"),
+              AT,
+              Trust.REPORTED);
+      remember(memory, "tom-record", "answer", MemoryType.EPISODIC, "tom", "Tom's note on it");
+      assertThatThrownBy(() -> erase(memory))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("reply");
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+      assertThat(memory.sessions().get(SESSION, AT).orElseThrow().messages())
+          .extracting(MemoryMessage::id)
+          .containsExactly("question", "answer");
+    }
+  }
+
   @Test
   void erasesSelectedSourceBytesAndRestoredCopiesWithoutErasingOtherAuthorsOrDecisions(
       @TempDir Path directory) throws Exception {
