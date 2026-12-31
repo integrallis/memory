@@ -59,3 +59,58 @@ class TrunkLatencyTest(unittest.TestCase):
         records[1]['metadata']['object'] = 'Wrong'
         with self.assertRaises(ValueError):
             driver.verify_content([claim], {'native': 'old'}, writes, records)
+
+class _PagedRecords:
+    """A real local HTTP server that serves GET /api/v1/records the way #840 pages it."""
+
+    def __init__(self, records, page_size_seen):
+        import http.server
+        import threading
+        outer = self
+        self.records, self.seen, self.paths = records, page_size_seen, []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                from urllib.parse import urlparse, parse_qs
+                outer.paths.append(self.path)
+                query = parse_qs(urlparse(self.path).query)
+                limit = int(query['limit'][0])
+                outer.seen.append(limit)
+                start = int(query.get('cursor', ['0'])[0])
+                page = outer.records[start:start + limit]
+                body = json.dumps({'data': page}).encode()
+                self.send_response(200)
+                if start + limit < len(outer.records):
+                    self.send_header('Memory-Next-Cursor', str(start + limit))
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class PagedInventoryTest(unittest.TestCase):
+    def test_inventory_follows_every_page_over_real_http(self):
+        records = [{'id': f'mem-{i}'} for i in range(2503)]
+        server = _PagedRecords(records, [])
+        try:
+            client = driver.Client(server.port, 'ephemeral', lambda: 20)
+            self.assertEqual(client.records(), records)
+        finally:
+            server.close()
+        self.assertEqual(server.seen, [driver.INVENTORY_PAGE] * 3)
+        self.assertNotIn('cursor=', server.paths[0])
+        self.assertTrue(all('userId=' in p and 'namespace=' in p for p in server.paths))
+
+
+if __name__ == '__main__':
+    unittest.main()

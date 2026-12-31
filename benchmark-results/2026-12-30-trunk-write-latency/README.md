@@ -107,3 +107,11 @@ figure from either fork is published. Under the frozen protocols, #656's latency
 still not done. Another attempt needs a protocol change frozen before data, such as an inventory
 that does not hold every trunk version in one response, or a different heap. Only the owner can
 make that decision, and none was made here.
+
+## Attempt 4: short plan with a paged state check (frozen before its data)
+
+After attempt 3, the owner had the server fixed first: #840 (PR #845) keeps unchanged trunks on
+rebuild and pages `GET /records`. [AMENDMENT-paged-inventory.md](AMENDMENT-paged-inventory.md)
+makes the state check read the inventory in pages and records that the server under test now
+includes #840. Everything else in PROTOCOL-short.md is unchanged. `run.py --plan short` records the
+amendment's hash in the receipt, and `report.py` requires it.
