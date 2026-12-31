@@ -118,6 +118,31 @@ public final class WorkingMemorySessions {
   /** Legacy attachments are raw caller text, never an internal epoch header. */
   private static final String LEGACY_ATTACHMENT_KIND = "wm-attachment";
 
+  /**
+   * How a selected-record (author) erasure treats each kind of document this class writes (#460).
+   * Every {@code *_KIND} and {@code *_MARKER} constant above must be listed:
+   * SelectedErasureCoverageTest fails for one that is not, so a new kind of session state cannot be
+   * added without deciding what author erasure does with it. {@link #requireSelectedErasureSupport}
+   * refuses, before anything is mutated, a partition holding any document of a {@code REFUSED}
+   * kind.
+   */
+  enum SelectedErasureCoverage {
+    /** Rewritten by the selection: the author's turns, their summaries and staged derivatives. */
+    SELECTED,
+    /** Holds no caller content. */
+    NO_CONTENT,
+    /** Holds caller content with no provenance naming its author: refused before mutation. */
+    REFUSED
+  }
+
+  static final Map<String, SelectedErasureCoverage> SELECTED_ERASURE_COVERAGE =
+      Map.of(
+          KEY_KIND, SelectedErasureCoverage.SELECTED,
+          MIGRATION_MARKER, SelectedErasureCoverage.NO_CONTENT,
+          SETTLED_KIND, SelectedErasureCoverage.REFUSED,
+          ATTACHMENT_KIND, SelectedErasureCoverage.REFUSED,
+          LEGACY_ATTACHMENT_KIND, SelectedErasureCoverage.REFUSED);
+
   /** How many locks the sessions share; two sessions on one stripe wait for each other. */
   private static final int STRIPES = 64;
 
@@ -2541,6 +2566,52 @@ public final class WorkingMemorySessions {
         });
   }
 
+  /**
+   * Every session turn of {@code scope}'s partition stamped as {@code author}'s, whether it is
+   * still in the transcript or folded into an engine-traced summary (#460). These are the author's
+   * own content even when no record was extracted from them. Sessions that have expired but are
+   * still stored are included: their bytes are still on disk. A turn without an author stamp is not
+   * attributed to anyone, as a record without one is not.
+   *
+   * @throws UnsupportedOperationException when a session holding such a turn has no incarnation, so
+   *     the turn cannot be named exactly
+   */
+  public java.util.Set<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>
+      authoredTurns(MemoryScope scope, String author) {
+    Objects.requireNonNull(author, "author");
+    var prefix = TURN_AUTHOR_PREFIX + com.integrallis.memory.api.provenance.Authorship.AUTHOR + ".";
+    return exclusive(
+        scope.segment(),
+        () -> {
+          var turns =
+              new java.util.HashSet<
+                  com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>();
+          for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
+            var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
+            var present = new java.util.HashSet<String>();
+            memory.messages().forEach(turn -> present.add(turn.turnId()));
+            if (memory.data().containsKey(SessionSummarySources.KEY)) {
+              present.addAll(SessionSummarySources.read(memory).orElse(java.util.Set.of()));
+            }
+            for (var entry : memory.data().entrySet()) {
+              if (!entry.getKey().startsWith(prefix) || !author.equals(entry.getValue())) continue;
+              var turnId = entry.getKey().substring(prefix.length());
+              // Orphaned stamps (their turn already forgotten) name no content.
+              if (turnId.isBlank() || !present.contains(turnId)) continue;
+              var incarnation = memory.data().get(INCARNATION_KEY);
+              if (incarnation == null || incarnation.isBlank()) {
+                throw new UnsupportedOperationException(
+                    "a session holding this author's turns has no exact incarnation");
+              }
+              turns.add(
+                  new com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn(
+                      memory.scope().sessionId().orElseThrow(), incarnation, turnId));
+            }
+          }
+          return java.util.Set.copyOf(turns);
+        });
+  }
+
   /** Validates complete plain-text session coverage before a selected erasure mutates any store. */
   public void requireSelectedErasureSupport(
       MemoryScope scope,
@@ -2548,13 +2619,12 @@ public final class WorkingMemorySessions {
     exclusive(
         scope.segment(),
         () -> {
-          if (selection.sourceTurns().isEmpty()) {
-            if (hasStoredState(scope))
-              throw new UnsupportedOperationException(
-                  "partition has session state without exact selected source provenance");
-            return null;
-          }
-          for (var kind : List.of(SETTLED_KIND, ATTACHMENT_KIND, LEGACY_ATTACHMENT_KIND)) {
+          // Every session is checked, whether or not the selection names turns in it: the author's
+          // own turns are selected by authorship (authoredTurns), and what a session holds beyond
+          // stamped turns and traced summaries has no provenance that would show it is not theirs.
+          for (var coverage : SELECTED_ERASURE_COVERAGE.entrySet()) {
+            if (coverage.getValue() != SelectedErasureCoverage.REFUSED) continue;
+            var kind = coverage.getKey();
             if (!documents.keysWithPrefix(kind + SEP + scope.segmentKey() + SEP).isEmpty())
               throw new UnsupportedOperationException(
                   "session attachments or task state require selective-erasure support");
@@ -3603,16 +3673,6 @@ public final class WorkingMemorySessions {
           List.of(), () -> longTerm.rememberErasedCopies(scope, storedStaged(scope)));
     }
     return documents.delete(key);
-  }
-
-  /** Whether a partition has session, task or attachment state not covered by record erasure. */
-  public boolean hasStoredState(MemoryScope scope) {
-    for (var kind : List.of(KEY_KIND, SETTLED_KIND, ATTACHMENT_KIND, LEGACY_ATTACHMENT_KIND)) {
-      if (!documents.keysWithPrefix(kind + SEP + scope.segmentKey() + SEP).isEmpty()) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /**

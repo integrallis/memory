@@ -11316,10 +11316,18 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * Freezes all historical and current records by this author and optional type, plus their
    * transitive derived copies. The requested records and copies remain separate in the ledger.
-   * Unknown review/journal provenance still refuses before the durable write-ahead step.
+   * Unknown review/journal provenance still refuses before the durable write-ahead step. Also
+   * selects {@code authoredTurns}: session turns stamped as the author's, which are the author's
+   * own content whether or not a record was extracted from them (#460). A typed selection leaves
+   * out an authored turn that is the source of a record it retains, since that turn is the retained
+   * record's evidence; an untyped selection retains no record of the author's to leave one for.
    */
   public ErasureCertificate.Selection selectForErasure(
-      MemoryScope scope, String author, Optional<String> typeId) {
+      MemoryScope scope,
+      String author,
+      Optional<String> typeId,
+      java.util.Set<ErasureCertificate.SourceTurn> authoredTurns) {
+    Objects.requireNonNull(authoredTurns, "authoredTurns");
     synchronized (writeLock) {
       var validated = new ErasureCertificate.Selection(author, typeId, java.util.Set.of());
       var records = records(scope.segment());
@@ -11348,6 +11356,15 @@ public final class MemoryStore implements AutoCloseable {
                   r -> !java.util.Collections.disjoint(sourceTurns, SelectedSourceTurns.of(r)))) {
         throw new UnsupportedOperationException(
             "selected source turn also supports a retained record");
+      }
+      if (!authoredTurns.isEmpty()) {
+        var retainedEvidence = new java.util.HashSet<ErasureCertificate.SourceTurn>();
+        records.stream()
+            .filter(r -> !allIds.contains(r.id()))
+            .forEach(r -> retainedEvidence.addAll(SelectedSourceTurns.of(r)));
+        authoredTurns.stream()
+            .filter(turn -> !retainedEvidence.contains(turn))
+            .forEach(sourceTurns::add);
       }
       if (!ids.isEmpty()) {
         for (var key :
@@ -11383,6 +11400,7 @@ public final class MemoryStore implements AutoCloseable {
         requestId,
         at,
         issuedBy,
+        java.util.Set.of(),
         selection -> {
           if (!selection.sourceTurns().isEmpty())
             throw new UnsupportedOperationException(
@@ -11391,7 +11409,8 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Freezes a selection only after its coordinated session coverage passes under the write lock.
+   * Freezes a selection, with {@code authoredTurns} (see {@link #selectForErasure}), only after its
+   * coordinated session coverage passes under the write lock; nothing is deleted before then.
    */
   public ErasureCertificate eraseRecords(
       MemoryScope scope,
@@ -11400,8 +11419,10 @@ public final class MemoryStore implements AutoCloseable {
       String requestId,
       Instant at,
       String issuedBy,
+      java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
       java.util.function.Consumer<ErasureCertificate.Selection> validateSources) {
     Objects.requireNonNull(validateSources, "validateSources");
+    Objects.requireNonNull(authoredTurns, "authoredTurns");
     synchronized (writeLock) {
       var segment = scope.segment();
       var previous = erasureLedger.find(segment.tenantId(), requestId);
@@ -11418,7 +11439,7 @@ public final class MemoryStore implements AutoCloseable {
         }
         return finishRecordErasure(entry);
       }
-      var selection = selectForErasure(segment, author, typeId);
+      var selection = selectForErasure(segment, author, typeId, authoredTurns);
       validateSources.accept(selection);
       var begun =
           new ErasureCertificate(

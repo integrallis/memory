@@ -344,11 +344,19 @@ arrive. Reusing the request ID for another segment or selector is 409.
 Supported cases include direct records with attributable journal/review provenance and records
 with exact source references into plain transcripts. The latter removes those raw turns, including
 failed turns, and their author/trust entries; unrelated turns and later session incarnations stay.
+The author's own session turns are selected as well: every turn stamped with the author, still in
+the transcript or folded into a traced summary, in every stored session of the partition, whether
+or not a record was extracted from it. A request with `type` keeps a turn that is the exact source
+of a record it retains (for example the author's decision), because that turn is the retained
+record's evidence. A turn without an author stamp is attributed to no one and is not selected, as
+a record without one is not. `wouldEraseSourceTurns` counts both kinds of turn.
 Consolidation tiers discard their cached state and rebuild from surviving records. A summary
 already in flight cannot write back erased content, and later summaries cannot reuse erased IDs.
 Compaction records the exact session incarnation and every source turn supplied to a rolling
 summary, including sources inherited from an earlier summary. A summary that includes a selected
-turn is removed as a whole; its other original records and unselected transcript turns remain.
+turn is removed as a whole, including what it folded from other authors' turns (interim behaviour:
+re-deriving or redacting such a summary is an open owner decision); its other original records and
+unselected transcript turns remain.
 The source proof is engine-owned and bound to the summary text. An arbitrary replacement summary
 cannot reuse it. Backup restoration hides a covered summary immediately and queues its bytes for
 purge, including repeated restores after a certificate previously reached `PURGED`.
@@ -364,8 +372,8 @@ An unrelated original sharing a selected source turn still prevents erasure: del
 turn would remove its evidence. A request also refuses before mutation when source identity or
 authorship is missing or ambiguous, the partition has summaries without complete source coverage, custom session
 data, unproven staging or task/upload state, or a deployment restore guard has not implemented
-selected-record coverage. A selection without exact source turns still refuses
-a partition with session state. Guarded or
+selected-record coverage. Sessions holding only stamped turns, traced summaries and engine-owned
+staging do not block a request. Guarded or
 structured deployments and CANTOR receipts currently fall in that last category. It also refuses
 journals that cannot redact, or relevant legacy journal/review entries with unknown provenance.
 These are coverage limits, not permission to erase the whole shared partition. After a selection
