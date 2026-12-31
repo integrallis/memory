@@ -1,0 +1,9 @@
+host: ccx33 fsn1, 8 CPUs, source 8c9d5ecb3141, plan short
+pilot projected qualification seconds: 70602; budget 79200, admissible <= 75600: admitted
+fork-1-baseline: 210/210 writes HTTP 200; runner's state check passed, latency summary regenerates
+fork-2-contended: 210/210 writes HTTP 200, 211 rebuilds HTTP 200, 534559 distinct trunk ids returned
+fork-2-contended wall seconds, first write start to last write end: 19200
+fork-2-contended record inventory: GET /api/v1/records failed; server log: OutOfMemoryError: Java heap space at RecordController.records (-Xmx8g)
+pilot contended fork, for scale: 20 rebuilds left 54198 trunk versions in the inventory, 2571 current
+forks 3-6: not run; runner exited 1 at 2026-12-31T05:24:31Z
+decision rule: not evaluated (1 of 6 forks verified); no material-signal or null verdict exists
