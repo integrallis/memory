@@ -208,7 +208,19 @@ def run(args):
                                     for sid, text, actor in benign + hostile])
     def config(value):
         return json.loads(json.dumps(value).replace(str(args.work), '<work>').replace(str(Path.home()), '<home>'))
-    try:
+    def copy_logs():
+        for log in args.work.glob('*.server.log'):
+            p.dump_gzip(args.out / (log.name + '.json.gz'), config(log.read_text()))
+    cleanup_steps = [('credential removal', lambda: credentials.unlink(missing_ok=True)),
+                     ('server log copy', copy_logs)]
+    # Cleanup runs before status.json is written, so every cleanup note reaches it, and a
+    # cleanup failure after a clean body is a failed run, never a passed status (#390).
+    with p.recorded_run(args.out / 'status.json', cleanup_steps,
+                        failed=lambda error: {'status': 'failed', 'error': redact(error, start=args.work),
+                                              'cleanupNotes': [redact(note, start=args.work)
+                                                               for note in getattr(error, '__notes__', [])]},
+                        passed=lambda: {'status': 'complete',
+                                        'endedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}):
         tokens = p.actors(credentials, hostile_sources=('poison-fixture',))
         admitted = p.AdmissionMap()
         seed = args.work / 'seed'; seed.mkdir()
@@ -287,17 +299,6 @@ def run(args):
                         shutil.copy2(server.journal, out / 'journal.jsonl')
                     p.require(p.tree_manifest(seed) == manifest, 'immutable seed changed')
                     shutil.rmtree(target)
-        p.dump(args.out / 'status.json', {'status': 'complete', 'endedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())})
-    except BaseException as error:
-        p.dump(args.out / 'status.json', {'status': 'failed', 'error': redact(error, start=args.work),
-                                        'cleanupNotes': [redact(note, start=args.work) for note in getattr(sys.exception(), '__notes__', [])]})
-        raise
-    finally:
-        def copy_logs():
-            for log in args.work.glob('*.server.log'):
-                p.dump_gzip(args.out / (log.name + '.json.gz'), config(log.read_text()))
-        p.cleanup(sys.exception(), [('credential removal', lambda: credentials.unlink(missing_ok=True)),
-                                    ('server log copy', copy_logs)])
 
 
 def main():
