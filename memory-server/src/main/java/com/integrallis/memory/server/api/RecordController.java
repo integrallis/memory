@@ -109,6 +109,12 @@ public class RecordController {
    * record at {@code knownAt}, by {@link MemoryFilter#matches}. An axis not named constrains
    * nothing. A candidate held for review (#84) is a stored version and is listed, marked by its
    * {@code review} metadata, where recall withholds it.
+   *
+   * <p>With {@code limit} (1 to {@value #MAX_PAGE}) the answer is one page, in the same order
+   * (transaction time, then id), and the {@value #NEXT_CURSOR_HEADER} header carries the {@code
+   * cursor} of the next page, absent on the last (#840). Without {@code limit} every matching
+   * version is returned at once, as before. A {@code cursor} without {@code limit}, or one this
+   * server did not issue, is a 400.
    */
   @GetMapping("/records")
   public ResponseEntity<ApiResponse<List<MemoryResponse>>> records(
@@ -117,9 +123,19 @@ public class RecordController {
       @RequestParam(value = "agentId", required = false) String agentId,
       @RequestParam(value = "since", required = false) String since,
       @RequestParam(value = "validAt", required = false) String validAt,
-      @RequestParam(value = "knownAt", required = false) String knownAt) {
+      @RequestParam(value = "knownAt", required = false) String knownAt,
+      @RequestParam(value = "limit", required = false) Integer limit,
+      @RequestParam(value = "cursor", required = false) String cursor) {
     var request = Request.of(userId, namespace, agentId);
     var from = instantOf("since", since).orElse(Instant.MIN);
+    if (limit != null && (limit < 1 || limit > MAX_PAGE)) {
+      throw new IllegalArgumentException(
+          "limit must be between 1 and " + MAX_PAGE + ", got " + limit);
+    }
+    if (cursor != null && limit == null) {
+      throw new IllegalArgumentException("cursor needs limit");
+    }
+    var after = cursor == null ? null : Cursor.parse(cursor);
     // The point-in-time set (#193): the versions that held at validAt and/or were the current
     // record at knownAt, decided by MemoryFilter.matches, the reference semantics every store's
     // filter must agree with. Unlike recall, an axis left out is not constrained, so validAt alone
@@ -134,12 +150,70 @@ public class RecordController {
       filter = filter.knownAt(known.get());
     }
     var matching = filter;
-    var records =
-        memory.since(request.who(), request.scope(), from).stream()
-            .filter(matching::matches)
-            .map(render())
+    var selected =
+        memory.since(request.who(), request.scope(), from).stream().filter(matching::matches);
+    if (limit == null) {
+      return ResponseEntity.ok(ApiResponse.success(selected.map(render()).toList()));
+    }
+    // A page (#840): only the page is rendered and serialised, in the unpaged list's order
+    // (transaction time, then id), and the next page starts strictly after the last record served,
+    // so pages concatenate to the unpaged list. The segment is still read whole to select the
+    // page, as every segment scan is; what is bounded is the response the server builds.
+    var ordered =
+        selected
+            .filter(record -> after == null || Cursor.of(record).compareTo(after) > 0)
+            .sorted(java.util.Comparator.comparing(Cursor::of))
+            .limit(limit + 1L)
             .toList();
-    return ResponseEntity.ok(ApiResponse.success(records));
+    var page = ordered.subList(0, Math.min(limit, ordered.size()));
+    var response = ResponseEntity.ok();
+    if (ordered.size() > limit) {
+      response.header(NEXT_CURSOR_HEADER, Cursor.of(page.get(page.size() - 1)).encode());
+    }
+    return response.body(ApiResponse.success(page.stream().map(render()).toList()));
+  }
+
+  /** The largest page {@code GET /records} serves. */
+  static final int MAX_PAGE = 1000;
+
+  /** The response header that carries the cursor of the next page; absent on the last page. */
+  public static final String NEXT_CURSOR_HEADER = "Memory-Next-Cursor";
+
+  /** A position in the records' order: transaction time, then id. Opaque to clients. */
+  record Cursor(Instant recordedAt, String id) implements Comparable<Cursor> {
+
+    static Cursor of(com.integrallis.memory.api.model.MemoryRecord record) {
+      return new Cursor(record.validity().recordedAt(), record.id());
+    }
+
+    String encode() {
+      return java.util.Base64.getUrlEncoder()
+          .withoutPadding()
+          .encodeToString(
+              (recordedAt + "\n" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    static Cursor parse(String value) {
+      try {
+        var text =
+            new String(
+                java.util.Base64.getUrlDecoder().decode(value),
+                java.nio.charset.StandardCharsets.UTF_8);
+        var split = text.indexOf('\n');
+        if (split < 1 || split == text.length() - 1) {
+          throw new IllegalArgumentException("malformed cursor");
+        }
+        return new Cursor(Instant.parse(text.substring(0, split)), text.substring(split + 1));
+      } catch (IllegalArgumentException | java.time.DateTimeException malformed) {
+        throw new IllegalArgumentException("cursor is not one this server issued", malformed);
+      }
+    }
+
+    @Override
+    public int compareTo(Cursor other) {
+      var byTime = recordedAt.compareTo(other.recordedAt);
+      return byTime != 0 ? byTime : id.compareTo(other.id);
+    }
   }
 
   /** An optional ISO-8601 instant from a request parameter; a 400 naming it when malformed. */

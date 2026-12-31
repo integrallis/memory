@@ -1,0 +1,13 @@
+{
+  "currentTrunks": 2571,
+  "dataDirBytes": 30412832,
+  "label": "fix",
+  "pagedEqualsUnpaged": true,
+  "pagedLargestResponseBytes": 1485426,
+  "pagedPages": 6,
+  "rebuilds": 21,
+  "records": 5851,
+  "trunkVersions": 3077,
+  "unpagedResponseBytes": 7074256,
+  "writes": 20
+}

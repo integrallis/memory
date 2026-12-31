@@ -1,0 +1,5 @@
+arm   records  trunk versions  current trunks  unpaged /records bytes  data-dir bytes  heap used after GC (MiB)
+base    57181           54407            2571                87634746       466438406                       784
+fix      5851            3077            2571                 7074256        30412832                       105
+fix paged traversal (limit=1000): 6 pages, largest 1485426 bytes, equals unpaged list: True
+base paged request: HTTP 400 (no paging before #840)
