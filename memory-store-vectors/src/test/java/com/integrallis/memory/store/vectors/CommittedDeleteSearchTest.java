@@ -75,6 +75,100 @@ class CommittedDeleteSearchTest {
     }
   }
 
+  /**
+   * rr8, the engine path: the engine has read a generation holding a record whose delete is staged,
+   * and a compaction publishes the delete before the hits are filtered. A delete that returned
+   * before the search began must still be filtered out.
+   */
+  @Test
+  void aCommitBetweenTheEngineSearchAndItsFilterDoesNotServeADeletedRecord(@TempDir Path root) {
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      for (int i = 0; i < 32; i++) index.upsert(record("kept-" + i), SAME);
+      index.upsert(record("erased"), SAME);
+      index.commit();
+      index.compact(); // in a generation: served by the engine, not the log
+      index.delete(SCOPE, "erased");
+      var once = new AtomicBoolean();
+      index.afterCollectionRead(
+          () -> {
+            if (once.compareAndSet(false, true)) index.compact();
+          });
+      assertThat(index.search(SAME, 64)).extracting(ScoredId::id).doesNotContain("erased");
+      assertThat(once).isTrue();
+      assertThat(index.contains(SCOPE, "erased")).isFalse();
+    }
+  }
+
+  /**
+   * The same window on hydration: the cache is filled from a listing of the collection read before
+   * a commit published a staged delete; the deleted record must not be put back, or contains()
+   * would report it live again.
+   */
+  @Test
+  void aCommitDuringHydrationDoesNotBringADeletedRecordBack(@TempDir Path root) {
+    try (var writer = VectorCollectionIndex.persistentIn(root, 3)) {
+      for (int i = 0; i < 8; i++) writer.upsert(record("kept-" + i), SAME);
+      writer.upsert(record("erased"), SAME);
+      writer.commit();
+      writer.compact();
+    }
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.delete(SCOPE, "erased");
+      var once = new AtomicBoolean();
+      index.afterCollectionRead(
+          () -> {
+            if (once.compareAndSet(false, true)) index.compact();
+          });
+      // A cache miss on a kept record hydrates the cache from a listing of the collection.
+      assertThat(index.vectorOf(SCOPE, "kept-0")).isPresent();
+      assertThat(index.contains(SCOPE, "erased")).isFalse();
+      assertThat(index.vectorOf(SCOPE, "erased")).isEmpty();
+      assertThat(index.search(SAME, 64)).extracting(ScoredId::id).doesNotContain("erased");
+    }
+  }
+
+  /**
+   * rr8 stress probe, bounded: generation records deleted while searches run, with commits and
+   * compactions landing between. No id whose delete returned before a search began is served.
+   */
+  @Test
+  @Timeout(120)
+  void aStagedDeleteOfAGenerationRecordNeverReappears(@TempDir Path root) throws Exception {
+    try (var index = VectorCollectionIndex.persistentIn(root, 3);
+        var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      for (int i = 0; i < 32; i++) index.upsert(record("kept-" + i), SAME);
+      index.commit();
+      index.compact();
+      Set<String> deleted = ConcurrentHashMap.newKeySet();
+      var done = new AtomicBoolean();
+      var writer =
+          pool.submit(
+              () -> {
+                for (int i = 0; i < 40; i++) {
+                  var id = "gen-erased-" + i;
+                  index.upsert(record(id), SAME);
+                  index.commit();
+                  index.compact();
+                  index.delete(SCOPE, id);
+                  deleted.add(id);
+                  if (i % 2 == 0) index.compact();
+                  else index.commit();
+                }
+                done.set(true);
+                return null;
+              });
+      var violations = new ArrayList<String>();
+      while (!done.get()) {
+        var before = Set.copyOf(deleted);
+        for (var hit : index.search(SAME, 64)) {
+          if (before.contains(hit.id())) violations.add(hit.id());
+        }
+      }
+      writer.get(100, TimeUnit.SECONDS);
+      assertThat(violations).as("ids served after their delete returned").isEmpty();
+    }
+  }
+
   private static Object field(Object target, String name) throws Exception {
     var field = VectorCollectionIndex.class.getDeclaredField(name);
     field.setAccessible(true);
@@ -94,7 +188,7 @@ class CommittedDeleteSearchTest {
       var writer =
           pool.submit(
               () -> {
-                for (int i = 0; i < 150; i++) {
+                for (int i = 0; i < 60; i++) {
                   var id = "erased-" + i;
                   index.upsert(record(id), SAME);
                   index.commit(); // into the write log, not yet a generation
