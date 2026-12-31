@@ -13,9 +13,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   session store holds a key of a kind author erasure does not classify. A partition whose sessions
   hold only stamped turns, traced summaries and engine-owned staging no longer refuses; task
   state, attachments, opaque summaries/data and CANTOR receipts still refuse before mutation. The
-  assistant turn that directly answers an erased user turn (the next assistant turn in that
-  session, before another user turn) is erased with it and frozen in the certificate's source
-  turns. The Spring AI capture advisor and the LangChain4j capture listener stamp a user turn only
+  answer to an erased user turn is erased with it and frozen in the certificate's source turns:
+  the assistant turn an adapter linked to that question when it recorded the answer
+  (`wm.replyTo.<turn>`; the Spring AI advisor and the LangChain4j listener record the link), or,
+  unlinked, the next assistant turn only when no other speaker's user turn, no tool turn and no
+  second assistant turn makes that doubtful; otherwise the request refuses. Stamps and reply links
+  are engine-owned: a save cannot set or change them, a stamp cannot name a turn not in the
+  session or re-attribute a stamped one, and a turn's stamp and link leave with the turn. The Spring AI capture advisor and the LangChain4j capture listener stamp a user turn only
   when configured to: with a speaker hook (`speaker`), which names each turn's principal, or with
   `speakerIsScopeSubject()`, which declares each conversation its scope subject's alone (asserted
   identity). Without either, their user turns are not stamped and author erasure refuses the
@@ -24,7 +28,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   coverage-validating form) take the authored turns; the three-argument `selectForErasure` and the
   seven-argument `eraseRecords` are removed; both now also take the reply map that
   `WorkingMemorySessions.replies` returns. `WorkingMemorySessions.recordExchange` takes the asking
-  turn's authorship, `authoredTurns` and `replies` are added, `hasStoredState` is removed.
+  turn's authorship, `append` gains a form taking the question an answer answers, `authoredTurns`
+  and `replies` (returning `WorkingMemorySessions.Replies`) are added, `hasStoredState` is removed.
 
 
 - Benchmark of recall's recency lookahead (#723), `benchmark-results/2026-12-30-723-recency-lookahead`:

@@ -168,6 +168,24 @@ class CaptureListenerAuthorshipTest {
         .contains("Tom booked Brackenford217.", "You said: Tom booked Brackenford217.");
   }
 
+  /**
+   * A hook naming a principal of another tenant is refused: the turn is not captured (counted as a
+   * capture failure) rather than stamped with a foreign tenant's principal.
+   */
+  @ParameterizedTest
+  @MethodSource("modes")
+  void aSpeakerOfAnotherTenantIsNotCaptured(Mode mode) {
+    var capture =
+        capture(mode).speaker((memoryId, message) -> Principal.user("dana", "globex")).build();
+    assistant(capture).chat("chat-1", "Dana's leave is Quillmarsh562.");
+    assertThat(capture.failures()).isPositive();
+    assertThat(
+            memory.sessions().get(THREAD, T0).map(session -> session.messages()).orElse(List.of()))
+        .extracting(MemoryMessage::content)
+        .doesNotContain("Dana's leave is Quillmarsh562.");
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "dana")).isEmpty();
+  }
+
   @Test
   void aHookAndTheSinglePersonDeclarationTogetherAreRefused() {
     assertThatThrownBy(

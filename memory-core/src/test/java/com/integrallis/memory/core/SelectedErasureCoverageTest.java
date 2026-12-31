@@ -238,6 +238,46 @@ class SelectedErasureCoverageTest {
     }
   }
 
+  /**
+   * The engine owns stamps and reply links: a caller's save can neither set nor change one, and a
+   * save that drops a turn drops its stamp and link with it, so nothing names words no longer held.
+   */
+  @Test
+  void stampsAndReplyLinksAreEngineOwnedAndLeaveWithTheirTurn() {
+    say("dana", "Dana asks about leave");
+    say("tom", "Tom asks about the room");
+    var held = sessions.get(SESSION, AT).orElseThrow();
+    var dana = held.messages().get(0).turnId();
+    var tom = held.messages().get(1).turnId();
+    sessions.append(
+        SESSION, MemoryMessage.assistant("Leave noted", AT), AT, Trust.REPORTED, Map.of(), dana);
+    var stored = sessions.get(SESSION, AT).orElseThrow();
+    var answer = stored.messages().get(2).turnId();
+    var authorKey = WorkingMemorySessions.TURN_AUTHOR_PREFIX + Authorship.AUTHOR + ".";
+    assertThat(stored.data())
+        .containsEntry(WorkingMemorySessions.REPLY_TO_PREFIX + answer, dana)
+        .containsEntry(authorKey + dana, "dana");
+
+    // A save cannot re-attribute Tom's turn, nor relink the answer to it.
+    sessions.save(
+        stored
+            .withData(authorKey + tom, "dana")
+            .withData(WorkingMemorySessions.REPLY_TO_PREFIX + answer, tom));
+    var after = sessions.get(SESSION, AT).orElseThrow();
+    assertThat(after.data())
+        .containsEntry(authorKey + tom, "tom")
+        .containsEntry(WorkingMemorySessions.REPLY_TO_PREFIX + answer, dana);
+
+    // Dropping Dana's question and its answer drops their stamp and link.
+    sessions.save(after.withMessages(java.util.List.of(after.messages().get(1))));
+    var dropped = sessions.get(SESSION, AT).orElseThrow().data();
+    assertThat(dropped)
+        .doesNotContainKey(authorKey + dana)
+        .doesNotContainKey(WorkingMemorySessions.REPLY_TO_PREFIX + answer)
+        .containsEntry(authorKey + tom, "tom");
+    assertThat(sessions.authoredTurns(SHARED, "dana")).isEmpty();
+  }
+
   @Test
   void authoredTurnsNameExactlyTheAuthorsStampedTurns() {
     say("dana", "Dana mentions her leave dates");

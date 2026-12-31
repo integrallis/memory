@@ -103,7 +103,13 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   private final boolean subjectSpeaks;
 
   /** A user turn this advisor recorded, and where, so a failed call can settle exactly it. */
-  private record Recorded(MemoryScope scope, MemoryMessage message) {}
+  private record Recorded(MemoryScope scope, MemoryMessage message, String turnId) {}
+
+  /**
+   * The request-context entry {@link #before} leaves the recorded user turn's id under, so {@link
+   * #after} links the answer to exactly that question (#460) when concurrent requests interleave.
+   */
+  static final String ASKED_TURN = ConversationCaptureAdvisor.class.getName() + ".askedTurn";
 
   /**
    * Another path that may capture a call's turns itself, so that one turn is never captured twice
@@ -222,15 +228,30 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
   @Override
   public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
-    recordUser(request);
-    return request;
+    return recordUser(request)
+        .map(recorded -> request.mutate().context(ASKED_TURN, recorded.turnId()).build())
+        .orElse(request);
   }
 
   @Override
   public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+    var asked = response.context().get(ASKED_TURN);
+    return answered(response, asked instanceof String id ? id : null);
+  }
+
+  /** Records the answer, linked to the question {@code asked} names (#460) when there is one. */
+  private ChatClientResponse answered(ChatClientResponse response, String asked) {
     var text = assistantText(response);
     if (!text.isBlank()) {
-      record(response.context(), MemoryMessage.Role.ASSISTANT, text);
+      var scope = scopes.apply(response.context());
+      var message = MemoryMessage.of(MemoryMessage.Role.ASSISTANT, text, clock.instant());
+      try {
+        sessions.append(scope, message, clock.instant(), writerTrust, Map.of(), asked);
+      } catch (IllegalArgumentException gone) {
+        // The question is no longer in the session (it expired, or was cleared): record the
+        // answer unlinked; author erasure then decides from the transcript, or refuses.
+        sessions.append(scope, message, clock.instant(), writerTrust, Map.of());
+      }
     }
     return response;
   }
@@ -254,7 +275,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       recorded.ifPresent(this::settleFailed);
       throw failure;
     }
-    return after(response, chain);
+    return answered(response, recorded.map(Recorded::turnId).orElse(null));
   }
 
   /**
@@ -279,7 +300,8 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       throw failure;
     }
     return new ChatClientMessageAggregator()
-        .aggregateChatClientResponse(responses, response -> after(response, chain))
+        .aggregateChatClientResponse(
+            responses, response -> answered(response, recorded.map(Recorded::turnId).orElse(null)))
         .doOnError(failure -> recorded.ifPresent(this::settleFailed))
         .doOnCancel(() -> recorded.ifPresent(this::settleFailed));
   }
@@ -334,10 +356,11 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       return;
     }
     var text = latestUserText(request);
+    String asked = null;
     if (!text.isBlank()) {
-      recordUser(request, text, began);
+      asked = recordUser(request, text, began).turnId();
     }
-    after(response, null);
+    answered(response, asked);
   }
 
   /**
@@ -348,7 +371,11 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     try {
       var captured = capturedElsewhere.captured(request.context(), began);
       if (captured.isPresent()) {
-        settleFailed(new Recorded(captured.get().scope(), captured.get().userTurn()));
+        settleFailed(
+            new Recorded(
+                captured.get().scope(),
+                captured.get().userTurn(),
+                captured.get().userTurn().turnId()));
         return;
       }
       var text = latestUserText(request);
@@ -376,17 +403,6 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   }
 
   /**
-   * Through {@link WorkingMemorySessions#append}, the one write path for conversational turns, so a
-   * curation pipeline listening at the working-memory boundary sees every captured turn.
-   */
-  private Recorded record(Map<String, Object> context, MemoryMessage.Role role, String text) {
-    var scope = scopes.apply(context);
-    var message = MemoryMessage.of(role, text, clock.instant());
-    sessions.append(scope, message, clock.instant(), writerTrust, Map.of());
-    return new Recorded(scope, message);
-  }
-
-  /**
    * Records the request's user turn, stamped as its speaker's (#460) so author-scoped erasure can
    * select it. The speaker is what the configured {@link Builder#speaker} answers for the request,
    * or the scope's subject when {@link Builder#speakerIsScopeSubject()} declared conversations are
@@ -398,8 +414,8 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     var scope = scopes.apply(request.context());
     var message = MemoryMessage.of(MemoryMessage.Role.USER, text, at);
     if (speaker == null && !subjectSpeaks) {
-      sessions.append(scope, message, clock.instant(), writerTrust, Map.of());
-      return new Recorded(scope, message);
+      var stored = sessions.append(scope, message, clock.instant(), writerTrust, Map.of());
+      return new Recorded(scope, message, stored.messages().getLast().turnId());
     }
     var principal =
         speaker == null
@@ -414,13 +430,16 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
               + scope.tenantId()
               + "'");
     }
-    sessions.append(
-        scope,
-        message,
-        clock.instant(),
-        writerTrust,
-        com.integrallis.memory.api.provenance.Authorship.of(principal));
-    return new Recorded(scope, message);
+    var stored =
+        sessions.append(
+            scope,
+            message,
+            clock.instant(),
+            writerTrust,
+            com.integrallis.memory.api.provenance.Authorship.of(principal));
+    // Every turn goes through WorkingMemorySessions#append, the one write path for conversational
+    // turns, so a curation pipeline listening at the working-memory boundary sees every one.
+    return new Recorded(scope, message, stored.messages().getLast().turnId());
   }
 
   /**

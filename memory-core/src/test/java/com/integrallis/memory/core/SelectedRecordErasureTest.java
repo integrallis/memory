@@ -216,7 +216,9 @@ class SelectedRecordErasureTest {
           record("derived", "tom").withMetadata("derivedFrom", "source"), new float[] {0, 1});
       store.remember(
           record("leaf", "tom").withMetadata("derivedFrom", "derived"), new float[] {0, 1});
-      var preview = store.selectForErasure(SHARED, "dana", Optional.empty(), Set.of(), Map.of());
+      var preview =
+          store.selectForErasure(
+              SHARED, "dana", Optional.empty(), Set.of(), WorkingMemorySessions.Replies.none());
       assertThat(preview.recordIds()).containsExactly("source");
       assertThat(preview.copyIds()).containsExactlyInAnyOrder("derived", "leaf");
       assertThat(store.records(SHARED)).hasSize(4);

@@ -180,6 +180,51 @@ class CaptureAuthorshipErasureTest {
         .containsExactly("author=dana. Room Brackenford217.", "Booked Brackenford217.");
   }
 
+  private static ChatClientRequest asked(String speaker, String said) {
+    return ChatClientRequest.builder()
+        .prompt(new Prompt(List.of(new UserMessage(said))))
+        .context(Map.<String, Object>of(SPEAKER, speaker))
+        .build();
+  }
+
+  private static ChatClientResponse answer(ChatClientRequest advised, String text) {
+    return ChatClientResponse.builder()
+        .chatResponse(new ChatResponse(List.of(new Generation(new AssistantMessage(text)))))
+        .context(advised.context())
+        .build();
+  }
+
+  /**
+   * #836 re-review probe: two requests in one channel interleave (Dana asks, Tom asks, Dana's
+   * answer, Tom's answer). Each answer is linked to its own question when it is recorded, so
+   * erasing either person takes their question and their answer and leaves the other's.
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"dana", "tom"})
+  void interleavedRequestsEachEraseTheirOwnAnswer(String erased) {
+    var advisor =
+        capture(THREAD)
+            .speaker(request -> Principal.user((String) request.context().get(SPEAKER), "acme"))
+            .build();
+    var dana = advisor.before(asked("dana", "Dana: my leave code is Quillmarsh562"), null);
+    var tom = advisor.before(asked("tom", "Tom: book room Brackenford217"), null);
+    advisor.after(answer(dana, "Dana, leave code Quillmarsh562 noted."), null);
+    advisor.after(answer(tom, "Tom, Brackenford217 booked."), null);
+
+    memory.eraseRecords(CHANNEL_OWNER, CHANNEL, erased, Optional.empty(), "offboard-" + erased);
+    var kept = String.join("\n", transcript(THREAD));
+    if (erased.equals("dana")) {
+      assertThat(kept).doesNotContain("Quillmarsh562").contains("Brackenford217");
+      assertThat(transcript(THREAD))
+          .containsExactly("Tom: book room Brackenford217", "Tom, Brackenford217 booked.");
+    } else {
+      assertThat(kept).doesNotContain("Brackenford217").contains("Quillmarsh562");
+      assertThat(transcript(THREAD))
+          .containsExactly(
+              "Dana: my leave code is Quillmarsh562", "Dana, leave code Quillmarsh562 noted.");
+    }
+  }
+
   @Test
   void aSpeakerOfAnotherTenantIsRefusedAndNothingIsRecorded() {
     var advisor = capture(THREAD).speaker(request -> Principal.user("dana", "globex")).build();
