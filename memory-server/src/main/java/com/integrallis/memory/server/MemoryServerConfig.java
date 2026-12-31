@@ -993,8 +993,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.admission.near-duplicate-similarity:0.90}") double nearDuplicate,
       @Value("${memory.server.admission.reject-near-duplicates:false}")
           boolean rejectNearDuplicates,
-      @Value("${memory.server.admission.reject-near-duplicates-cosine:0.85}") double rejectCosine,
-      @Value("${memory.server.admission.reject-near-duplicates-jaccard:0.85}") double rejectJaccard,
+      @Value("${memory.server.admission.reject-near-duplicates-cosine:0.97}") double rejectCosine,
+      @Value("${memory.server.admission.reject-near-duplicates-jaccard:0.5}") double rejectJaccard,
       @Value("${memory.server.admission.update-gate:0}") double updateGate,
       @Value("${memory.server.facts.salience:all}") String salience,
       @Value("${memory.server.facts.attribution:off}") String attribution,
