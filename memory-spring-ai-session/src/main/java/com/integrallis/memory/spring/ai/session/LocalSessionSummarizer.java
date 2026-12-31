@@ -70,11 +70,21 @@ public final class LocalSessionSummarizer implements CompactionSummarizer, AutoC
    * @param maxTokens maximum generated tokens, 1 through 4096
    */
   public LocalSessionSummarizer(String coordinate, int maxTokens) {
-    this(coordinate, maxTokens, DEFAULT_MAX_CONTEXT_LENGTH);
+    this(coordinate, maxTokens, DEFAULT_MAX_CONTEXT_LENGTH, LocalChatModel::open);
   }
 
-  private LocalSessionSummarizer(String coordinate, int maxTokens, int maxContextLength) {
-    this(localOpener(coordinate, maxContextLength), maxTokens, maxContextLength);
+  private LocalSessionSummarizer(
+      String coordinate, int maxTokens, int maxContextLength, LocalLoad load) {
+    this(localOpener(coordinate, maxContextLength, load), maxTokens, maxContextLength);
+  }
+
+  /**
+   * How the local model is loaded: {@link LocalChatModel#open(String, int, int)}. A seam so a test
+   * can see the bound the load itself receives, not only what the getter reports.
+   */
+  @FunctionalInterface
+  interface LocalLoad {
+    ChatModel open(String coordinate, int batch, int maxContextLength);
   }
 
   LocalSessionSummarizer(Supplier<? extends ChatModel> opener, int maxTokens) {
@@ -105,7 +115,9 @@ public final class LocalSessionSummarizer implements CompactionSummarizer, AutoC
             .build();
   }
 
-  private static Supplier<ChatModel> localOpener(String coordinate, int maxContextLength) {
+  private static Supplier<ChatModel> localOpener(
+      String coordinate, int maxContextLength, LocalLoad load) {
+    Objects.requireNonNull(load, "load");
     Objects.requireNonNull(coordinate, "coordinate");
     if (!coordinate.matches("modeljars:[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+")) {
       throw new IllegalArgumentException("summary model must be modeljars:group:artifact:version");
@@ -115,7 +127,7 @@ public final class LocalSessionSummarizer implements CompactionSummarizer, AutoC
           "summary maxContextLength must be positive: " + maxContextLength);
     }
     // Bounded for this load only (models#392): the application's other local models keep theirs.
-    return () -> LocalChatModel.open(coordinate, 1, maxContextLength);
+    return () -> load.open(coordinate, 1, maxContextLength);
   }
 
   /**
@@ -137,6 +149,7 @@ public final class LocalSessionSummarizer implements CompactionSummarizer, AutoC
     private final String coordinate;
     private int maxTokens = DEFAULT_MAX_TOKENS;
     private int maxContextLength = DEFAULT_MAX_CONTEXT_LENGTH;
+    private LocalLoad load = LocalChatModel::open;
 
     private Builder(String coordinate) {
       this.coordinate = Objects.requireNonNull(coordinate, "coordinate");
@@ -164,9 +177,15 @@ public final class LocalSessionSummarizer implements CompactionSummarizer, AutoC
       return this;
     }
 
+    /** Replaces the real load, for a test that must see what the load receives. */
+    Builder load(LocalLoad value) {
+      load = Objects.requireNonNull(value, "load");
+      return this;
+    }
+
     /** The summarizer; its model opens on the first summary. */
     public LocalSessionSummarizer build() {
-      return new LocalSessionSummarizer(coordinate, maxTokens, maxContextLength);
+      return new LocalSessionSummarizer(coordinate, maxTokens, maxContextLength, load);
     }
   }
 
