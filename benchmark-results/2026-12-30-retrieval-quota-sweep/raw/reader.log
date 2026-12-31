@@ -1,0 +1,15 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 30, 2026 5:59:32 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model qwen3_1_7b_q8_0 (1.71 GiB) at <modeljars-cache>/sha256/06/061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a/model.gguf
+Dec 30, 2026 5:59:56 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: qwen3_1_7b_q8_0
+Dec 30, 2026 5:59:56 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 30, 2026 5:59:56 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=2 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=2]
+[local-reader] serving org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2 (modeljars/rust-ffm template=chatml-no-think)
+[local-reader] for the harness:
+  export MEMORY_BENCH_LOCAL_BASE_URL=http://127.0.0.1:60299/v1
+  export MEMORY_BENCH_LOCAL_MODEL=local:org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2
+[local-reader] completion 1: 496 prompt + 2 completion tokens, stop, 280141 ms
+[local-reader] completion 2: 499 prompt + 4 completion tokens, stop, 285345 ms
