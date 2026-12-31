@@ -251,3 +251,22 @@ this record does not change `RetrievalSettings.defaults()`. Caveats, all from "W
 - on hybrid every arm also carries the lookahead's fused-score re-sort (#844);
 - one embedder;
 - BEAM is LLM-generated.
+- 2026-12-31, **corrections (review of #850)**; the numbers do not change:
+  - **`lme-b-k10`.** The entry above saying the killed `lme-b-k10` stopped "before it printed a
+    result" is wrong. `attempts/lme-b-k10-interrupted.log` printed 7 of the 12 configuration lines
+    before it was killed, and they are byte-identical to the first 7 of the re-run's (`raw/lme-b-k10.log`).
+    It wrote no per-query file.
+  - **Start time.** The second checkout's runs started at 2026-12-31T11:23:42Z (`raw/lme-a-k2.log`),
+    not 11:25Z.
+  - **BEAM cache line.** `summarize.py` said BEAM's vectors were embedded "into an empty cache". They
+    were not: `raw/beam-k2.log` shows `cache sha256 before: f362415c…` and 512 of 6,077 texts cached,
+    the laptop's partial cache reused after the box's identity check. The sentence is corrected and
+    `results.md` regenerated.
+  - **Tie band.** `summarize.py`'s tie band compared `w0.8` with itself, so it was 0, not the largest
+    of the three datasets' bars as the rule says. Fixed. It cannot change this outcome: one candidate
+    qualified.
+  - **Timestamp ties.** `beam_turns.py` caps the within-session index at 59 seconds, so 672 BEAM turns
+    (in 39 groups) share a timestamp with an earlier turn of their session. This is now documented in
+    the script. The derived file and its sha256 are unchanged.
+  - **Error message.** `TurnHaystackEvalSet`'s read-error message named LoCoMo for every dataset; it
+    now names the dataset.

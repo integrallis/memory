@@ -126,7 +126,7 @@ public final class TurnHaystackEvalSet implements EvalSet {
         }
       }
     } catch (IOException e) {
-      throw new UncheckedIOException("cannot read LoCoMo haystacks at " + file, e);
+      throw new UncheckedIOException("cannot read " + dataset + " haystacks at " + file, e);
     }
     if (queries.isEmpty()) {
       throw new IllegalStateException("no questions in " + file);

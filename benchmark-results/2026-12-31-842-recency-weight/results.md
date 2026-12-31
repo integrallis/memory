@@ -17,7 +17,7 @@
 | `locomo-k5` | 1535 | 1535 | 0 | ok | 9 (default) | 0 |
 | `locomo-k10` | 1535 | 1535 | 0 | ok | 9 (default) | 0 |
 
-BEAM vectors were embedded by `beam-k2` into an empty cache; sha256 `471121cd1e468d968fe049546746b51a78013078142f72ac8bb4fe23fd3f84ff`, checked before every later BEAM run.
+BEAM's remaining vectors were embedded by `beam-k2`, starting from the laptop's partial cache (512 of 6,077 texts, sha256 `f362415c…`, reused after the box's identity check; README log); the final cache's sha256 `471121cd1e468d968fe049546746b51a78013078142f72ac8bb4fe23fd3f84ff` was checked before every later BEAM run.
 
 - G3 one order per configuration (k=2 prefix of k=5 prefix of k=10), 28428 query-configurations: **pass**
 - G4 replicate byte-identical: **pass**

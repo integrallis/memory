@@ -184,7 +184,9 @@ p("|---|---:|---:|---:|---|---|---:|")
 for row in g1:
     p("| `%s` | %d | %d | %d | %s | %s | %s |" % row)
 p("")
-p("BEAM vectors were embedded by `%s` into an empty cache; sha256 `%s`, checked before every later BEAM run." % (first_beam, BEAM_SHA))
+p("BEAM's remaining vectors were embedded by `%s`, starting from the laptop's partial cache (512 of 6,077 "
+  "texts, sha256 `f362415c…`, reused after the box's identity check; README log); the final cache's sha256 "
+  "`%s` was checked before every later BEAM run." % (first_beam, BEAM_SHA))
 p("")
 p("- G3 one order per configuration (k=2 prefix of k=5 prefix of k=10), %d query-configurations: **%s**"
   % (g3, "pass" if not any(f.startswith("G3") for f in failures) else "FAIL"))
@@ -304,7 +306,9 @@ else:
     else:
         def gain(x):
             return mean([compare(s, 10, config("hybrid", x), "hybrid-w0.8", "rr")[1] for _, _, s in DATASETS])
-        bars = max(compare(s, 10, "hybrid-w0.8", "hybrid-w0.8", "rr")[2] for _, _, s in DATASETS)
+        # The tie band: the largest of the three datasets' noise bars on hybrid MRR@10 (README rule).
+        bars = max(compare(s, 10, config("hybrid", x), "hybrid-w0.8", "rr")[2]
+                   for _, _, s in DATASETS for x in qualified)
         best = max(gain(x) for x in qualified)
         near = [x for x in qualified if best - gain(x) <= bars]
         order = {"w0.6": 0, "off": 1, "w0.4": 2, "w0.2": 3, "w0.0": 4}

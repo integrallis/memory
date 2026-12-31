@@ -103,6 +103,9 @@ def convert(rows, counts):
                 if when is None:
                     counts["messages_without_time"] += 1
                     continue
+                # Index seconds keep the order within a session, capped at 59 so a turn never takes
+                # the next minute; turns past index 59 share the 59th second (672 turns in 39
+                # groups on the 100K split tie this way, noted in the #842 record).
                 turns.append({"id": "m%d" % m["id"], "text": "%s: %s" % (m["role"], m["content"]),
                               "time": iso(when + timedelta(seconds=min(59, i)))})
                 last = when if last is None or when > last else last
