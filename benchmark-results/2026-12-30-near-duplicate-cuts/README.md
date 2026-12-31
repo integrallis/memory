@@ -56,11 +56,12 @@ latency: the laptop was shared (load averages 50 to 450), which affects only ela
 
 ## Provenance and reproduction
 
-- Protocol, selector and `pairs.json` committed before inference in `77c589b37`. Gemma ran from
-  source `32efd626`, MiniLM from `fe79d5d7` (which differs only in `/config` reading the settings
-  once); the start lines record those heads. They were later rebased onto a newer main without
-  change (`git range-diff` reports each patch identical), as `e8f66cdd5`, `a22cc4f3b` and
-  `1a025e360` on this branch.
+- Protocol, selector and `pairs.json` were committed before inference, as "docs: freeze the
+  near-duplicate cut selection protocol and pairs before inference (#389)" (`77c589b37` when
+  made). Gemma ran from source `32efd626` ("feat: separate cosine and Jaccard cuts..."), MiniLM
+  from `fe79d5d7` ("fix: read the admission settings once in /config", which changes only that);
+  the start lines record those heads. The branch was later rebased onto newer main, which changes
+  the hashes but, per `git range-diff`, not those patches.
 - `admission-v2.json` SHA-256 `dd1392392e1dba6420c59fd738f8c24b27ba6e87b523d1d934ecd1b9a85e6dee`
   (its provenance header is retained beside the 12-27 record).
 - Gemma `org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1`, weights
