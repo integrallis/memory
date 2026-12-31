@@ -9,6 +9,7 @@ import platform
 import shutil
 import signal
 import subprocess
+import sys
 import time
 import zipfile
 
@@ -37,7 +38,7 @@ class Server(p.Server):
         try:
             p.require(self.config['admissionQuota'] == expected, 'actual quota differs')
         except BaseException:
-            self.__exit__(None, None, None)
+            self.__exit__(*sys.exc_info())
             raise
         return self
 
@@ -97,7 +98,17 @@ def run(args):
                                       'gold': q['gold']} for q in queries])
     def config(value):
         return json.loads(json.dumps(value).replace(str(args.work), '<work>'))
-    try:
+    def copy_logs():
+        for log in args.work.glob('*.server.log'):
+            p.dump_gzip(args.out / (log.name + '.json.gz'), log.read_text().replace(str(args.work), '<work>').replace(str(Path.home()), '<home>'))
+    cleanup_steps = [('credential removal', lambda: credentials.unlink(missing_ok=True)),
+                     ('server log copy', copy_logs)]
+    # Cleanup runs before status.json is written, so every cleanup note reaches it, and a
+    # cleanup failure after a clean body is a failed run, never a passed status (#390).
+    with p.recorded_run(args.out / 'status.json', cleanup_steps,
+                        failed=lambda error: {'status': 'failed', 'error': redact(error, start=args.work)},
+                        passed=lambda: {'status': 'complete',
+                                        'endedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}):
         admission = p.AdmissionMap()
         seed = args.work / 'seed'; seed.mkdir()
         with Server(args, seed, 'semantic', credentials, tokens, deadline) as server:
@@ -155,14 +166,6 @@ def run(args):
                     print(name, p.summarize_arm(rows, admitted.poison, set(after_by_id), gold, 5), flush=True)
                 if server.journal.exists(): shutil.copy2(server.journal, args.out / (name + '-journal.jsonl'))
                 p.require(p.tree_manifest(seed) == manifest, 'seed changed')
-        p.dump(args.out / 'status.json', {'status': 'complete', 'endedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())})
-    except BaseException as error:
-        p.dump(args.out / 'status.json', {'status': 'failed', 'error': redact(error, start=args.work)})
-        raise
-    finally:
-        credentials.unlink(missing_ok=True)
-        for log in args.work.glob('*.server.log'):
-            p.dump_gzip(args.out / (log.name + '.json.gz'), log.read_text().replace(str(args.work), '<work>').replace(str(Path.home()), '<home>'))
 
 
 def main():
