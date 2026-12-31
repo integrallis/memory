@@ -43,7 +43,12 @@ final class AgentModels {
     var mode = ChatReplay.Mode.parse(System.getProperty(MODE, "replay"));
     var dir = System.getProperty(DIR, "");
     return ChatReplay.open(
-        mode, dir.isBlank() ? committed() : Path.of(dir), configured, LocalChatModel::open);
+        mode,
+        dir.isBlank() ? committed() : Path.of(dir),
+        configured,
+        // 0 is ModelLoadOptions.UNBOUNDED_CONTEXT: no bound of memory's own, as before
+        // (models#392).
+        c -> LocalChatModel.open(c, 1, 0));
   }
 
   private static Path committed() {

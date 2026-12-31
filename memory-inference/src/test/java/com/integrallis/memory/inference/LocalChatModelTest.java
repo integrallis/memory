@@ -40,9 +40,9 @@ class LocalChatModelTest {
 
   @Test
   void aBlankCoordinateOrABatchBelowOneIsRefusedBeforeAnythingLoads() {
-    assertThatIllegalArgumentException().isThrownBy(() -> LocalChatModel.open("modeljars:"));
+    assertThatIllegalArgumentException().isThrownBy(() -> LocalChatModel.open("modeljars:", 1, 0));
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> LocalChatModel.open("modeljars:org.example:x:1", 0));
+        .isThrownBy(() -> LocalChatModel.open("modeljars:org.example:x:1", 0, 0));
     assertThatIllegalArgumentException()
         .isThrownBy(() -> LocalChatModel.open("modeljars:org.example:x:1", 1, -1));
   }
