@@ -27,13 +27,24 @@ PAWS pair that is an exact duplicate):
   rewrites refused (185/400), 97.5% of PAWS non-paraphrases refused. That is the MemClaw failure
   the issue cites: at that cut the gate swallows contradictions before adjudication.
 
-## The acceptance example, with real embeddings
+## #389's acceptance items, as measured (owner decision: close on this record)
 
-`Jordan prefers email` / `Jordan prefers phone` embeds at cosine **0.8477** with gemma and 0.7504
-with MiniLM. Both are below 0.85, so with either shipped embedder the pair is admitted at
-acceptance 2's t = 0.85 whatever the Jaccard cut is (their overlap is 0.5). The unit test that
-meets acceptance 2 uses controlled vectors at cosine 1.0. `Staging db restored Sunday` is admitted
-in every arm (acceptance 3). These are synthetic diagnostics and are in no rate.
+- **AC1, `NearDuplicateAdmissionDecision.fromThreshold(t)`:** not added. The three-argument
+  `AdmissionSettings.withSemanticNearDuplicateRejection(enabled, cosine, jaccard)` replaces it,
+  because one `t` cannot serve two measures on different scales.
+- **AC2, `Jordan prefers email` refuses `Jordan prefers phone` at t = 0.85: not met with real
+  embeddings.** The pair embeds at cosine **0.8477** with gemma and **0.7504** with MiniLM, both
+  below 0.85, so it is admitted at that cut whatever the Jaccard cut is (their overlap is 0.5). It
+  is met only with controlled vectors at cosine 1.0 (`theIssueExampleIsRefusedAtCosine085`).
+  Lowering the cosine cut to where the example would be refused is harmful: at cosine 0.85 the
+  gate already refuses 185/400 (46.25%) of MQuake's held-out counterfactual contradictions before
+  adjudication, the MemClaw failure the issue cites.
+- **AC3:** `Staging db restored Sunday` is admitted in every arm, with either embedder.
+- **AC4:** the held-out admission rates above, against exact-hash.
+- **AC5:** the gate runs in `MemoryStore` after exact deduplication and before contradiction
+  detection.
+
+The two examples are synthetic diagnostics and are in no rate.
 
 ## Limits
 

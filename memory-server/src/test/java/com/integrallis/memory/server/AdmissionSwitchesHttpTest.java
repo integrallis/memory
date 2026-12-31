@@ -60,9 +60,9 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     properties = {
       "memory.server.admission.near-duplicate-similarity=0.95",
-      "memory.server.admission.reject-near-duplicates=true",
-      "memory.server.admission.reject-near-duplicates-cosine=0.9",
-      "memory.server.admission.reject-near-duplicates-jaccard=0.5",
+      "memory.server.admission.near-duplicate-rejection.enabled=true",
+      "memory.server.admission.near-duplicate-rejection.cosine=0.9",
+      "memory.server.admission.near-duplicate-rejection.jaccard=0.5",
       "memory.server.admission.update-gate=0.85",
       "memory.server.facts.enabled=true",
       "memory.server.facts.salience=worth_remembering",

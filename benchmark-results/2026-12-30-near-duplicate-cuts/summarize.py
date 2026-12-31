@@ -140,9 +140,9 @@ def check_defaults(cuts):
         found = re.search(rf"DEFAULT_NEAR_DUPLICATE_REJECTION_{name} = ([0-9.]+);", java)
         require(found and float(found.group(1)) == value, f"AdmissionSettings {name} default")
         lower = name.lower()
-        found = re.search(rf"REJECT_NEAR_DUPLICATES_{name}:([0-9.]+)\}}", yml)
+        found = re.search(rf"NEAR_DUPLICATE_REJECTION_{name}:([0-9.]+)\}}", yml)
         require(found and float(found.group(1)) == value, f"application.yml {lower} default")
-        found = re.search(rf"reject-near-duplicates-{lower}:([0-9.]+)\}}", server)
+        found = re.search(rf"near-duplicate-rejection\.{lower}:([0-9.]+)\}}", server)
         require(found and float(found.group(1)) == value, f"MemoryServerConfig {lower} default")
 
 
