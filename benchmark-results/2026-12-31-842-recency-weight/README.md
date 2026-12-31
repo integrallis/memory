@@ -179,3 +179,26 @@ Primary cells: recall@10 and MRR@10. Decision cells: recall@k and MRR@k at k = 2
 - **BEAM not run.** An owner decision is pending (relayed to the coordinator): embed on a box,
   amend the BEAM unit before any BEAM data, or restate the rule for two datasets. Until then the
   record has no result and the decision rule is not applied.
+- 2026-12-31, **amendment before any BEAM data (owner decision)**: BEAM's three runs move to a bench
+  box under this same frozen protocol, with no change of unit. Nothing else changes: the arms, the
+  configurations, `run.sh`, the metrics, gates and rule stay as written, and `-w0.8` is the default.
+  - **Host:** one Hetzner ccx33 (8 dedicated vCPU, 32 GB), fsn1, ubuntu-24.04, Temurin/OpenJDK 25.
+    It costs USD 0.2612 per hour (`hcloud server-type describe ccx33`).
+  - **Budget:** stop and delete at 10 hours of box age (about USD 2.6). Runs not made by then are
+    reported as not run.
+  - **Code and inputs:** this branch's commit, rsynced without `.git`, `build` or `.gradle`, with
+    `beam-100k-turns.jsonl` (sha256 `2dedcb7e…`). The box runs `run.sh arms` with
+    `RUN_DATASETS=beam`.
+  - **Reusing the laptop's partial cache** (512 vectors, sha256 `f362415c…`) is decided by one check
+    on the box, before the first BEAM run:
+    - the box embeds, into an empty scratch cache, the texts of BEAM's first question
+      (`DatasetSweep`, `beam-turns`, limit 1, k = 2, group `recency-weight`; its per-query output is
+      discarded and is not a result);
+    - `EmbedJob compare` then checks its vectors against the laptop's partial cache on every common
+      digest;
+    - **byte-identical on all of them:** the BEAM runs start from the laptop's partial cache;
+    - **any difference:** they start from an empty cache, so every BEAM vector is the box's.
+
+    The check's output is committed under `attempts/`.
+  - **Evidence:** the box's logs and per-query files come back into `raw/`. The box is deleted in
+    the same command that pulls them.
