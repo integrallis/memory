@@ -47,6 +47,20 @@ final class Ablations {
         new Case("hybrid", base.hybrid()));
   }
 
+  /**
+   * The recency lookahead's arms (#723): the two decision modes with recency on as shipped, and
+   * each with recency off as the reference. The lookahead itself is set per run with {@code
+   * -Dmemory.bench.recencyLookahead}, not per configuration, since a store reads it when built.
+   */
+  private static List<Case> lookahead() {
+    var base = RetrievalSettings.defaults();
+    return List.of(
+        new Case("hybrid", base.hybrid()),
+        new Case("semantic-only", base.semanticOnly()),
+        new Case("hybrid-recency-off", base.hybrid().withoutRecency()),
+        new Case("semantic-only-recency-off", base.semanticOnly().withoutRecency()));
+  }
+
   /** The similarity a memory must clear to be a semantic candidate. */
   private static List<Case> floor() {
     return sweep(
@@ -106,6 +120,7 @@ final class Ablations {
     groups.put("recency", recency());
     groups.put("diversity", diversity());
     groups.put("overfetch", overFetch());
+    groups.put("lookahead", lookahead());
     return Collections.unmodifiableMap(groups);
   }
 

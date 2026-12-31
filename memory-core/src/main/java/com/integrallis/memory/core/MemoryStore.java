@@ -255,6 +255,40 @@ public final class MemoryStore implements AutoCloseable {
   public static final int RECENCY_LOOKAHEAD = 9;
 
   /**
+   * The system property that replaces {@link #RECENCY_LOOKAHEAD} for the stores built while it is
+   * set, so the benchmark of #723 runs lookahead arms without recompiling. A measurement seam, not
+   * a setting: no surface sets it, and unset the constant applies.
+   */
+  static final String RECENCY_LOOKAHEAD_PROPERTY = "memory.bench.recencyLookahead";
+
+  /**
+   * The lookahead this store places with and fetches for: {@link #RECENCY_LOOKAHEAD}, or {@link
+   * #RECENCY_LOOKAHEAD_PROPERTY} when it was set as this store was built. One value for every path
+   * that uses the lookahead, so an arm of the measurement changes placement and depth together.
+   */
+  private final int recencyLookahead =
+      recencyLookahead(System.getProperty(RECENCY_LOOKAHEAD_PROPERTY));
+
+  private static int recencyLookahead(String configured) {
+    if (configured == null) {
+      return RECENCY_LOOKAHEAD;
+    }
+    int value;
+    try {
+      value = Integer.parseInt(configured.strip());
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException(
+          RECENCY_LOOKAHEAD_PROPERTY + " must be a non-negative integer, was '" + configured + "'",
+          e);
+    }
+    if (value < 0) {
+      throw new IllegalArgumentException(
+          RECENCY_LOOKAHEAD_PROPERTY + " must be a non-negative integer, was " + value);
+    }
+    return value;
+  }
+
+  /**
    * Which relations may stand in for one another when looking for a claim to correct.
    *
    * <p>{@link PredicateEquivalence#none()} by default, so admission behaves exactly as it did
@@ -9176,8 +9210,8 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /** The hits a recall of {@code window} places ranks: those places and the lookahead (#699). */
-  private static int reach(int window) {
-    return (int) Math.min((long) window + RECENCY_LOOKAHEAD, Integer.MAX_VALUE);
+  private int reach(int window) {
+    return (int) Math.min((long) window + recencyLookahead, Integer.MAX_VALUE);
   }
 
   /**
@@ -9462,12 +9496,12 @@ public final class MemoryStore implements AutoCloseable {
    */
   private List<MemoryRecord> placeByLookahead(
       List<RankedHit> inPositionOrder, int window, Instant now) {
-    var waiting = new ArrayList<RankedHit>(RECENCY_LOOKAHEAD + 1);
+    var waiting = new ArrayList<RankedHit>(recencyLookahead + 1);
     var placed = new ArrayList<MemoryRecord>(Math.min(window, inPositionOrder.size()));
     var next = 0;
     double maxScore = 0.0;
     while (placed.size() < window && (next < inPositionOrder.size() || !waiting.isEmpty())) {
-      var bound = (long) placed.size() + 1 + RECENCY_LOOKAHEAD;
+      var bound = (long) placed.size() + 1 + recencyLookahead;
       while (next < inPositionOrder.size() && inPositionOrder.get(next).position() < bound) {
         var hit = inPositionOrder.get(next++);
         waiting.add(hit);

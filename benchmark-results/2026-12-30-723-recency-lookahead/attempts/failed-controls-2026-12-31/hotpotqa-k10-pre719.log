@@ -1,0 +1,10 @@
+=== 2026-12-31T04:50:45Z START: hotpotqa-k10-pre719 ===
+host=laptop cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz nproc=12 build=pre719 commit=0c9cf9cdb7 java=openjdk version "25.0.3" 2026-04-21 LTS
+cache sha256 before: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+
+dataset 'hotpotqa' is not on disk and has no download URL. Expected it at <scratch-parent>/memory-research/reference_repos/HippoRAG/reproduce/dataset/hotpotqa.json, or set -Dmemory.bench.dataset.hotpotqa=<path>.
+Datasets available without the network: 
+per-query outcomes not written: the sweep measured nothing
+cache sha256 after: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+=== 2026-12-31T04:50:49Z FAILED rc=97: hotpotqa-k10-pre719 ===
+!!! ARM FAILED — any partial result in this log is NOT a result !!!

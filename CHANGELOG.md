@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Benchmark of recall's recency lookahead (#723), `benchmark-results/2026-12-30-723-recency-lookahead`:
+  `MemoryStore` reads `memory.bench.recencyLookahead` when a store is built (placement and fetch
+  depth; unset, `RECENCY_LOOKAHEAD` = 9 applies, and no surface sets it). `DatasetSweep` gains
+  LoCoMo raw turns (`locomo-turns`, the C3/C5 haystack), a `lookahead` ablation group, and files
+  query vectors by query id, since LoCoMo's question ids contain a slash.
+
 - A trunk rebuild (`POST /api/v1/memories/trunks`) keeps a current trunk whose re-derivation is
   the same memory instead of retiring it and writing a copy, so stored trunk versions grow with
   changes to the claims, not with the number of rebuilds; changed trunks are still retired and
