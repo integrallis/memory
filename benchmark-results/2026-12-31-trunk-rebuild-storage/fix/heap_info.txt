@@ -1,0 +1,3 @@
+36192:
+garbage-first heap   total reserved 8388608K, committed 425984K, used 108103K [0x0000000600000000, 0x0000000800000000)
+ region size 4096K, 1 young (4096K), 0 survivors (0K)

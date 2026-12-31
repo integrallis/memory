@@ -1,0 +1,14 @@
+Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz
+12
+34359738368
+ProductName:		macOS
+ProductVersion:		26.6.2
+BuildVersion:		25G83
+openjdk version "25.0.3" 2026-04-21 LTS
+OpenJDK Runtime Environment Temurin-25.0.3+9 (build 25.0.3+9-LTS)
+OpenJDK 64-Bit Server VM Temurin-25.0.3+9 (build 25.0.3+9-LTS, mixed mode)
+base bootJar sha256: db17949921bc3fae942ddd20952ed8578ded958785de256fd1c24ded2cb18b78
+fix bootJar sha256: ec6b98d736e68c756388e64cf735dc15c4a7954b8cad72708cef1ff7a0b1fa54
+base source: eddfb8b2c (origin/main at measurement).
+fix source: commit 404693c07 (the review fix of #845), built clean from that commit.
+dataset: MQuAKE-CF-3k-v2.json sha256 f82091cbb668cef8f2537f79f1768af1840184450b347ff8c344336090ddc71e

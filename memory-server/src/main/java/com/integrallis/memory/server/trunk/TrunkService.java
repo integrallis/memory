@@ -95,8 +95,9 @@ public class TrunkService {
 
   /**
    * Rebuilds this segment's trunks with the configured strategy and answers with the ids written:
-   * {@link Memory#rebuildTrunks}, which retires the current trunks first and compacts only claims
-   * that were not removed (#267), so a rebuild never narrates a deleted or forgotten claim again.
+   * {@link Memory#rebuildTrunks}, which compacts only claims that were not removed (#267), so a
+   * rebuild never narrates a deleted or forgotten claim again, keeps a current trunk the rebuild
+   * would write unchanged and retires the rest (#840).
    */
   public List<String> rebuild(MemoryScope scope, Principal who, Instant now) {
     return memory.rebuildTrunks(who, scope, strategy, maxHops, maxClaims, now);

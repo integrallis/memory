@@ -1,0 +1,11 @@
+{
+  "currentTrunks": 2571,
+  "dataDirBytes": 466438406,
+  "label": "base",
+  "pagedStatus": 400,
+  "rebuilds": 21,
+  "records": 57181,
+  "trunkVersions": 54407,
+  "unpagedResponseBytes": 87634746,
+  "writes": 20
+}

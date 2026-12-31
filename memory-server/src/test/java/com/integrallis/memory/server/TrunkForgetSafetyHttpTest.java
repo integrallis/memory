@@ -419,9 +419,9 @@ class TrunkForgetSafetyHttpTest {
   }
 
   /**
-   * A rebuild over claims that did not change leaves its trunks current. The previous generation is
-   * retired at the instant the new one starts; retired any later, it is still valid at the new
-   * trunks' start, so each new trunk is its exact duplicate and nothing is admitted.
+   * A rebuild over claims that did not change leaves its trunks current: the same trunks, kept
+   * rather than retired and written again (#840), so an unchanged segment stores no new trunk
+   * version however often it is rebuilt.
    */
   @Test
   void aRebuildOverUnchangedClaimsLeavesTheTrunksCurrent() throws Exception {
@@ -437,7 +437,8 @@ class TrunkForgetSafetyHttpTest {
     assertThat(second).hasSameSizeAs(first);
     assertThat(second)
         .extracting(trunk -> trunk.path("id").asString())
-        .doesNotContainAnyElementsOf(first.stream().map(t -> t.path("id").asString()).toList());
+        .containsExactlyInAnyOrderElementsOf(
+            first.stream().map(t -> t.path("id").asString()).toList());
     var cited = new HashSet<String>();
     second.forEach(trunk -> cited.addAll(derivedFrom(trunk)));
     assertThat(cited).contains(ids[0], ids[1]);
