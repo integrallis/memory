@@ -37,3 +37,14 @@ Retrieval only. This README is written and committed before the runs.
 
 - 2026-12-31: protocol, runner (#723's, reduced to these arms) and summarizer committed before any
   run.
+- 2026-12-31T20:00Z-20:35Z: all 12 runs OK on the laptop (`runs failed: 0`), at this branch's
+  commit `68d89eb6`. `summarize.py > results.md`: E1, E2, E3 and G pass on every list (0 differing
+  queries). The re-rank's MRR gain is retained: hybrid recency-off MRR@10, `L9` minus `L0`, is
+  +0.0120 on LongMemEval-S (bar 0.0098) and +0.0059 on LoCoMo (bar 0.0039). Under the new code,
+  `L0` gives the `L9` lists for recency off, because the step no longer depends on the lookahead.
+
+## Outcome
+
+Equivalent at the shipped settings. Every #723 list is reproduced with recency on and with it off,
+the lookahead still bounds the recency blend, and the fused-score re-rank keeps its measured gain
+as a named step independent of the lookahead.
