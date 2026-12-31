@@ -28,39 +28,71 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
- * LoCoMo-10 as raw dialogue turns: every question is searched against every turn of its own
- * conversation, and the turns its evidence names are the relevant ones.
+ * A derived turn haystack: one JSON line per conversation with dated {@code turns} and {@code
+ * queries} carrying gold turn ids and an {@code askedAt}. Every question is searched against every
+ * turn of its own conversation, and the turns its gold names are the relevant ones.
  *
- * <p>Read from the derived haystack file {@code memory-bench/harness/derivative_keys.py prepare}
- * writes from {@code locomo10.json} (the C3/C5 record, {@code
- * benchmark-results/2026-11-08-c3-c5-derivative-keys}), not from {@code locomo10.json} itself, so
- * the unit, the dates and the gold are the ones that record froze: a turn is {@code Speaker said,
- * "text"} (plus {@code and shared <caption>}), dated by its session's date-time plus its index in
- * seconds; gold is the question's resolvable evidence ids; category 5 (adversarial) and questions
- * with no resolvable evidence are already left out; every question is asked one day after the
- * conversation's last session. The file's published derivatives (observations, summaries) are not
- * read.
+ * <p>Two published datasets are read this way:
  *
- * <p>Sessions span weeks to months, so turns differ in age and recency has something to act on.
+ * <ul>
+ *   <li><b>LoCoMo-10</b> ({@link #locomo}), from the haystack {@code
+ *       memory-bench/harness/derivative_keys.py prepare} writes from {@code locomo10.json} (the
+ *       C3/C5 record, {@code benchmark-results/2026-11-08-c3-c5-derivative-keys}): a turn is {@code
+ *       Speaker said, "text"} (plus {@code and shared <caption>}), dated by its session's date-time
+ *       plus its index in seconds; gold is the question's resolvable evidence ids; category 5 and
+ *       questions with no resolvable evidence are left out; every question is asked one day after
+ *       the last session. The file's published derivatives are not read. Source: LoCoMo (CC BY-NC
+ *       4.0), Maharana et al., ACL 2024; snap-research/locomo.
+ *   <li><b>BEAM 100K</b> ({@link #beam}), from the haystack {@code
+ *       memory-bench/harness/beam_turns.py} writes from {@code Mohammadta/BEAM} @ {@code 3205395e}:
+ *       a turn is one message, {@code role: content}, dated by its session's time anchor plus its
+ *       index in seconds; gold is every message id in {@code source_chat_ids}; abstention questions
+ *       are left out; every question is asked one day after the last anchor. Source: BEAM (CC BY-SA
+ *       4.0), Tavakoli et al., <i>Beyond a Million Tokens</i>, 2025.
+ * </ul>
  *
- * <p>Source: LoCoMo (CC BY-NC 4.0), Maharana et al., <i>Evaluating Very Long-Term Conversational
- * Memory of LLM Agents</i>, ACL 2024; snap-research/locomo.
+ * <p>Both span weeks to months, so turns differ in age and recency has something to act on.
  */
-public final class LocomoTurnsEvalSet implements EvalSet {
+public final class TurnHaystackEvalSet implements EvalSet {
 
   private final String name;
+  private final String provenance;
   private final List<Query> queries;
 
-  private LocomoTurnsEvalSet(String name, List<Query> queries) {
+  private TurnHaystackEvalSet(String name, String provenance, List<Query> queries) {
     this.name = name;
+    this.provenance = provenance;
     this.queries = queries;
+  }
+
+  /** LoCoMo-10's C3/C5 turn haystack, the first {@code limit} questions. */
+  public static TurnHaystackEvalSet locomo(Path file, int limit) {
+    return load(
+        file,
+        "locomo",
+        "locomo-turns",
+        "LoCoMo-10 (CC BY-NC 4.0), Maharana et al. ACL 2024, snap-research/locomo, as raw turns"
+            + " via memory-bench/harness/derivative_keys.py (the C3/C5 haystack)",
+        limit);
+  }
+
+  /** BEAM 100K's turn haystack (#842), the first {@code limit} questions. */
+  public static TurnHaystackEvalSet beam(Path file, int limit) {
+    return load(
+        file,
+        "beam",
+        "beam-turns",
+        "BEAM 100K (CC BY-SA 4.0), Tavakoli et al. 2025, Mohammadta/BEAM @ 3205395e, as raw"
+            + " messages via memory-bench/harness/beam_turns.py",
+        limit);
   }
 
   /**
    * Reads the first {@code limit} questions in file order (conversation by conversation, each
    * conversation's questions in order).
    */
-  public static LocomoTurnsEvalSet load(Path file, int limit) {
+  static TurnHaystackEvalSet load(
+      Path file, String dataset, String label, String provenance, int limit) {
     var mapper = new ObjectMapper();
     var queries = new ArrayList<Query>();
     try (var lines = Files.newBufferedReader(file)) {
@@ -70,9 +102,14 @@ public final class LocomoTurnsEvalSet implements EvalSet {
           continue;
         }
         var haystack = mapper.readTree(line);
-        if (!"locomo".equals(haystack.path("dataset").asText())) {
+        if (!dataset.equals(haystack.path("dataset").asText())) {
           throw new IllegalStateException(
-              "expected LoCoMo haystacks in " + file + ", found " + haystack.path("dataset"));
+              "expected "
+                  + dataset
+                  + " haystacks in "
+                  + file
+                  + ", found "
+                  + haystack.path("dataset"));
         }
         var documents = new LinkedHashMap<String, String>();
         var times = new LinkedHashMap<String, Instant>();
@@ -94,7 +131,8 @@ public final class LocomoTurnsEvalSet implements EvalSet {
     if (queries.isEmpty()) {
       throw new IllegalStateException("no questions in " + file);
     }
-    return new LocomoTurnsEvalSet("locomo-turns[" + queries.size() + "]", List.copyOf(queries));
+    return new TurnHaystackEvalSet(
+        label + "[" + queries.size() + "]", provenance, List.copyOf(queries));
   }
 
   private static Query query(
@@ -123,8 +161,7 @@ public final class LocomoTurnsEvalSet implements EvalSet {
 
   @Override
   public String provenance() {
-    return "LoCoMo-10 (CC BY-NC 4.0), Maharana et al. ACL 2024, snap-research/locomo, as raw turns"
-        + " via memory-bench/harness/derivative_keys.py (the C3/C5 haystack)";
+    return provenance;
   }
 
   @Override

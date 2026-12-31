@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** LoCoMo as raw turns, read from the C3/C5 haystack file's shape (#723). */
-class LocomoTurnsEvalSetTest {
+class TurnHaystackEvalSetTest {
 
   private static final String CONVERSATION_A =
       """
@@ -57,7 +57,7 @@ class LocomoTurnsEvalSetTest {
     var file = dir.resolve("locomo.jsonl");
     Files.write(file, List.of(CONVERSATION_A, CONVERSATION_B));
 
-    var set = LocomoTurnsEvalSet.load(file, 100);
+    var set = TurnHaystackEvalSet.locomo(file, 100);
 
     assertThat(set.name()).isEqualTo("locomo-turns[3]");
     var queries = set.queries();
@@ -81,9 +81,24 @@ class LocomoTurnsEvalSetTest {
     var file = dir.resolve("locomo.jsonl");
     Files.write(file, List.of(CONVERSATION_A, CONVERSATION_B));
 
-    assertThat(LocomoTurnsEvalSet.load(file, 1).queries())
+    assertThat(TurnHaystackEvalSet.locomo(file, 1).queries())
         .extracting(EvalSet.Query::id)
         .containsExactly("conv-a/qa0");
+  }
+
+  @Test
+  void beamHaystacksLoadUnderTheirOwnName(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("beam.jsonl");
+    Files.writeString(file, CONVERSATION_B.replace("\"locomo\"", "\"beam\""));
+
+    var set = TurnHaystackEvalSet.beam(file, 10);
+
+    assertThat(set.name()).isEqualTo("beam-turns[1]");
+    assertThat(set.provenance()).contains("BEAM");
+    assertThat(set.queries().get(0).isTimed()).isTrue();
+    assertThatThrownBy(() -> TurnHaystackEvalSet.locomo(file, 10))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("expected locomo haystacks");
   }
 
   @Test
@@ -91,8 +106,8 @@ class LocomoTurnsEvalSetTest {
     var file = dir.resolve("other.jsonl");
     Files.writeString(file, CONVERSATION_B.replace("\"locomo\"", "\"longmemeval-s\""));
 
-    assertThatThrownBy(() -> LocomoTurnsEvalSet.load(file, 10))
+    assertThatThrownBy(() -> TurnHaystackEvalSet.locomo(file, 10))
         .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("expected LoCoMo haystacks");
+        .hasMessageContaining("expected locomo haystacks");
   }
 }

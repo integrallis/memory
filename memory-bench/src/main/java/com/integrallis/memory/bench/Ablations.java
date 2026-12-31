@@ -61,6 +61,24 @@ final class Ablations {
         new Case("semantic-only-recency-off", base.semanticOnly().withoutRecency()));
   }
 
+  /**
+   * The recency weight's arms (#842): on hybrid and semantic-only, {@code semanticWeight}
+   * (relevance against recency in the blend) at 0, 0.2, 0.4, 0.6 and the default 0.8, and recency
+   * off.
+   */
+  private static List<Case> recencyWeight() {
+    var cases = new ArrayList<Case>();
+    var base = RetrievalSettings.defaults();
+    for (var route : List.of("hybrid", "semantic-only")) {
+      var routed = "hybrid".equals(route) ? base.hybrid() : base.semanticOnly();
+      for (var weight : List.of(0.0, 0.2, 0.4, 0.6, 0.8)) {
+        cases.add(new Case(route + "-w" + weight, routed.withRecency(weight)));
+      }
+      cases.add(new Case(route + "-off", routed.withoutRecency()));
+    }
+    return List.copyOf(cases);
+  }
+
   /** The similarity a memory must clear to be a semantic candidate. */
   private static List<Case> floor() {
     return sweep(
@@ -121,6 +139,7 @@ final class Ablations {
     groups.put("diversity", diversity());
     groups.put("overfetch", overFetch());
     groups.put("lookahead", lookahead());
+    groups.put("recency-weight", recencyWeight());
     return Collections.unmodifiableMap(groups);
   }
 

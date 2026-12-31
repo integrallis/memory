@@ -22,10 +22,10 @@ import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.bench.dataset.DatasetSource;
 import com.integrallis.memory.bench.dataset.EvalSet;
-import com.integrallis.memory.bench.dataset.LocomoTurnsEvalSet;
 import com.integrallis.memory.bench.dataset.LongMemEvalEvalSet;
 import com.integrallis.memory.bench.dataset.MusiqueEvalSet;
 import com.integrallis.memory.bench.dataset.SupportingFactsEvalSet;
+import com.integrallis.memory.bench.dataset.TurnHaystackEvalSet;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.inference.LocalReranker;
 import com.integrallis.memory.inference.ModelRef;
@@ -455,7 +455,8 @@ public final class DatasetSweep {
               "2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)",
               file,
               limit);
-      case "locomo-turns" -> LocomoTurnsEvalSet.load(file, limit);
+      case "locomo-turns" -> TurnHaystackEvalSet.locomo(file, limit);
+      case "beam-turns" -> TurnHaystackEvalSet.beam(file, limit);
       default -> throw new IllegalArgumentException("no loader for dataset '" + key + "' yet");
     };
   }
