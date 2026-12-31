@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The benchmark loads HotpotQA and 2WikiMultihopQA again: their document ids are article titles,
+  some with commas, which a record id may not hold since #696. `SupportingFactsEvalSet` maps each
+  title to a reversible, collision-free id (`%` to `%25`, `,` to `%2C`) for documents and gold
+  alike, and `EvalSet.Query` refuses a document id holding the separator at load (#723).
+
 - Local chat models take their context bound per load (ModelJars `ModelLoadOptions.maxContextLength`,
   ModelJars#277, in the pinned 0.1.86) instead of the JVM-global `models.purejava.maxContextLength`,
   so two local models in one JVM each keep their own (models#392). The server no longer sets the
