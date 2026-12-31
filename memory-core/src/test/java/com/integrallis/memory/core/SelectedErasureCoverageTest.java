@@ -278,6 +278,39 @@ class SelectedErasureCoverageTest {
     assertThat(sessions.authoredTurns(SHARED, "dana")).isEmpty();
   }
 
+  /**
+   * The write every stamping path goes through refuses a stamp for a turn the session does not
+   * hold, and a stamp that would re-attribute a stamped turn, whatever path supplied it.
+   */
+  @Test
+  void theStampingWriteRefusesAbsentTurnsAndReattribution() {
+    say("tom", "Tom booked the meeting room");
+    var tom = sessions.get(SESSION, AT).orElseThrow().messages().get(0).turnId();
+    var authorKey = WorkingMemorySessions.TURN_AUTHOR_PREFIX + Authorship.AUTHOR + ".";
+    assertThatThrownBy(
+            () ->
+                sessions.serialized(
+                    SESSION,
+                    () ->
+                        sessions.writeAuthored(
+                            sessions.get(SESSION, AT).orElseThrow(),
+                            Map.of(authorKey + "absent-turn", "dana"))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("not in the session");
+    assertThatThrownBy(
+            () ->
+                sessions.serialized(
+                    SESSION,
+                    () ->
+                        sessions.writeAuthored(
+                            sessions.get(SESSION, AT).orElseThrow(),
+                            Map.of(authorKey + tom, "dana"))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("already attributed");
+    assertThat(sessions.authoredTurns(SHARED, "tom")).hasSize(1);
+    assertThat(sessions.authoredTurns(SHARED, "dana")).isEmpty();
+  }
+
   @Test
   void authoredTurnsNameExactlyTheAuthorsStampedTurns() {
     say("dana", "Dana mentions her leave dates");

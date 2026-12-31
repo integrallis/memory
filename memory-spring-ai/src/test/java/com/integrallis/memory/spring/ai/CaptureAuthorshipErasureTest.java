@@ -225,6 +225,45 @@ class CaptureAuthorshipErasureTest {
     }
   }
 
+  /**
+   * Through a real ChatClient, by call and by stream (the advisor's adviseCall and adviseStream,
+   * not before and after directly): each answer is linked to the question it answers.
+   */
+  @Test
+  void aChatClientCallAndStreamLinkEachAnswerToItsQuestion() {
+    var model =
+        new org.springframework.ai.chat.model.ChatModel() {
+          @Override
+          public ChatResponse call(Prompt prompt) {
+            return new ChatResponse(List.of(new Generation(new AssistantMessage("Ack."))));
+          }
+
+          @Override
+          public reactor.core.publisher.Flux<ChatResponse> stream(Prompt prompt) {
+            return reactor.core.publisher.Flux.just(call(prompt));
+          }
+        };
+    var client =
+        org.springframework.ai.chat.client.ChatClient.builder(model)
+            .defaultAdvisors(capture(SESSION).speakerIsScopeSubject().build())
+            .build();
+    client.prompt().user("by call").call().content();
+    client.prompt().user("by stream").stream().content().blockLast();
+
+    var session = memory.sessions().get(SESSION, T0).orElseThrow();
+    var turns = session.messages();
+    assertThat(turns)
+        .extracting(MemoryMessage::content)
+        .containsExactly("by call", "Ack.", "by stream", "Ack.");
+    for (var pair : List.of(new int[] {0, 1}, new int[] {2, 3})) {
+      assertThat(session.data())
+          .containsEntry(
+              com.integrallis.memory.core.WorkingMemorySessions.REPLY_TO_PREFIX
+                  + turns.get(pair[1]).turnId(),
+              turns.get(pair[0]).turnId());
+    }
+  }
+
   @Test
   void aSpeakerOfAnotherTenantIsRefusedAndNothingIsRecorded() {
     var advisor = capture(THREAD).speaker(request -> Principal.user("dana", "globex")).build();
