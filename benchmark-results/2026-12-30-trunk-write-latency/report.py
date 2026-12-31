@@ -35,9 +35,14 @@ def report(out, dataset):
     require(receipt['protocolSha256'] == sha(HERE / 'PROTOCOL.md') and
             receipt['amendmentSha256'] == sha(HERE / 'AMENDMENT-put-contract.md'), 'protocol differs')
     require(receipt['capacityAmendmentSha256'] == sha(HERE / 'AMENDMENT-vps-capacity.md'), 'capacity amendment differs')
+    plan_name = receipt.get('plan', 'original')
+    chosen = trunk_capacity.plan(plan_name)
+    if plan_name == 'short':
+        require(receipt['shortProtocolSha256'] == sha(HERE / 'PROTOCOL-short.md'), 'short protocol differs')
     if receipt['capacity'] == 'vps-qualify':
         trunk_capacity.require_capacity(load(out / 'capacity-pilot.json'), source=receipt['sourceCommit'],
-                                        hardware=receipt['hostIdentity'], budget_seconds=receipt['budgetSeconds'])
+                                        hardware=receipt['hostIdentity'], budget_seconds=receipt['budgetSeconds'],
+                                        plan=plan_name)
     else:
         require(receipt['capacity'] == 'github', 'pilot is not qualification')
     require(receipt['runtime']['modelSha256'] ==
@@ -49,8 +54,9 @@ def report(out, dataset):
         require(path.is_relative_to(ROOT) and sha(path) == value, 'instrument differs')
     require(load(out / 'control/control.json')['status'] == 'pass', 'functional control absent')
     claims = trunk_workload.derive(load(dataset))
-    commands = trunk_workload.trace(claims)
-    require(len(claims) == 2764 and len(commands) == 1020, 'native population differs')
+    commands = trunk_workload.trace(claims, warmup=chosen['warmup'], measured=chosen['measured'])
+    require(len(claims) == 2764 and len(commands) == chosen['warmup'] + chosen['measured'],
+            'native population differs')
     require(load(out / 'workload.json') == {'sourceSha256': sha(dataset), 'claims': claims, 'trace': commands},
             'native workload differs')
     mapping = load(out / 'seed/mapping.json')
@@ -75,7 +81,8 @@ def report(out, dataset):
         rebuilds = [json.loads(line) for line in (fork / 'rebuilds.jsonl').read_text().splitlines()]
         for command, write in zip(commands, writes):
             require(write['storedId'] == mapping[command['id']], 'trace mapped to wrong stored claim')
-        summary = summarize(commands, writes, rebuilds, contended=arm == 'contended')
+        summary = summarize(commands, writes, rebuilds, contended=arm == 'contended',
+                            minimum_overlap=chosen['minimumOverlap'])
         records = load(fork / 'records.json')
         state = driver.verify_state(claims, mapping, writes, records)
         driver.verify_content(claims, mapping, writes, records)

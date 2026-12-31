@@ -15,6 +15,26 @@ Records what has changed in the codebase. Entries are factual and added as work 
   title to a reversible, collision-free id (`%` to `%25`, `,` to `%2C`) for documents and gold
   alike, and `EvalSet.Query` refuses a document id holding the separator at load (#723).
 
+- Trunk contention study (#656), attempt 3 (short plan, ccx33): the pilot was admitted
+  (70,602 s against a 75,600 s ceiling), but the first contended fork's record inventory failed:
+  the server ran out of its 8 GB heap listing every retained trunk version, after 211 rebuilds had
+  returned 534,559 trunk ids. One of six forks verified, so the decision rule was not evaluated.
+  The archive re-derives with `regenerate_short.py`.
+
+- Trunk contention study (#656): a capacity pilot on a dedicated ccx33 projected the unchanged
+  full qualification at 342,348 s against a 75,600 s admissible ceiling, and the runner refused
+  the full run. No p99 comparison exists; the archived pilot re-derives with
+  `regenerate_capacity.py`.
+
+- Poisoning and trunk-latency harness servers (`principal_poisoning`, `quota_poisoning`,
+  `occupancy_reader`, `trunk_latency`) no longer let a forced shutdown replace the error that
+  started it. Shutdown, log-close, credential-removal and server-log-copy failures are attached to
+  that error as redacted notes. The three poisoning drivers now run cleanup before writing
+  `status.json`, so the status carries every note, and a clean run whose cleanup fails records
+  `failed` rather than `passed`. `model_ids.redact` prints an exception with its notes, and now
+  matches every pattern against the original text, so a configured-key fragment inside an `sk-`
+  key no longer leaves that key's tail unredacted (#390).
+
 - Local chat models take their context bound per load (ModelJars `ModelLoadOptions.maxContextLength`,
   ModelJars#277, in the pinned 0.1.86) instead of the JVM-global `models.purejava.maxContextLength`,
   so two local models in one JVM each keep their own (models#392). The server no longer sets the

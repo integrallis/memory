@@ -18,6 +18,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import time
 import zipfile
 from urllib.parse import urlencode
@@ -52,6 +53,52 @@ def file_hash(path):
 def require(condition, explanation):
     if not condition:
         raise ValueError(explanation)
+
+
+def cleanup(pending, steps):
+    """Run every ``(label, action)`` cleanup step, whatever the earlier ones did.
+
+    A cleanup failure never replaces ``pending``, the error that started the cleanup: it is
+    attached to it as a redacted note (``model_ids.redact`` prints an exception with its notes).
+    With nothing pending, the first failure is raised once the remaining steps have run, carrying
+    any later failures as notes, so a failed shutdown still fails the run."""
+    for index, (label, action) in enumerate(steps):
+        try:
+            action()
+        except BaseException as error:
+            if pending is None:
+                cleanup(sys.exception(), steps[index + 1:])
+                raise
+            pending.add_note(f"{label} failed: {redact(error)}")
+
+
+class recorded_run:
+    """A driver's run: on leaving the block, every cleanup step runs first, then ``status_path``
+    is written, so the status file carries every cleanup note (#390).
+
+    ``failed(error)`` builds the failed status from the run's error, with its notes attached;
+    ``passed()`` builds the passed one. A body that failed stays the error that propagates. A clean
+    body whose cleanup failed is a failed run: the status says so and the cleanup error propagates,
+    so a status file can never say "passed" for a process that exits with an error."""
+
+    def __init__(self, status_path, steps, *, failed, passed):
+        self.status_path, self.steps, self.failed, self.passed = status_path, steps, failed, passed
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _kind, primary, _traceback):
+        if primary is not None:
+            cleanup(primary, self.steps)
+            dump(self.status_path, self.failed(primary))
+            return False
+        try:
+            cleanup(None, self.steps)
+        except BaseException:
+            dump(self.status_path, self.failed(sys.exception()))
+            raise
+        dump(self.status_path, self.passed())
+        return False
 
 
 class AdmissionMap:
@@ -224,6 +271,8 @@ def runtime_receipt(args):
 
 
 class Server:
+    stop_grace_seconds = 20
+
     def __init__(self, args, data, mode, arm, credentials, tokens, deadline, *,
                  trust_quota=1.0, untrusted_sources=()):
         require(isinstance(trust_quota, (int, float)) and not isinstance(trust_quota, bool)
@@ -294,22 +343,27 @@ class Server:
                     time.sleep(0.25)
             raise TimeoutError("server startup budget exceeded")
         except BaseException:
-            self.__exit__(None, None, None)
+            self.__exit__(*sys.exc_info())
             raise
 
-    def __exit__(self, *_):
+    def stop(self):
         if self.process is not None and self.process.poll() is None:
             self.process.terminate()
             try:
-                self.process.wait(timeout=20)
+                self.process.wait(timeout=self.stop_grace_seconds)
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait(timeout=10)
-                if self.log:
-                    self.log.close()
                 raise TimeoutError("server did not shut down cleanly; seed is not qualified")
+
+    def close_log(self):
         if self.log:
             self.log.close()
+
+    def __exit__(self, _kind, primary, _traceback):
+        # A forced shutdown after a failure is a note on that failure, never its replacement.
+        cleanup(primary, [("server shutdown", self.stop), ("server log close", self.close_log)])
+        return False
 
     def records(self):
         return self.send("owner", "GET", "/api/v1/records?" + urlencode({"userId": OWNER, "namespace": TENANT}))[1]["data"]
@@ -343,7 +397,21 @@ def run(args):
     seed.mkdir()
     def sanitized(value):
         return json.loads(json.dumps(value).replace(str(args.work), "<work>"))
-    try:
+    # Only the experiment's generated credential file is removed; preserve all diagnostic data.
+    def copy_logs():
+        for log in args.work.glob("*.server.log"):
+            clean = log.read_text().replace(str(args.work), "<work>").replace(str(Path.home()), "<home>")
+            dump_gzip(args.out / (log.name + ".json.gz"), clean)
+    cleanup_steps = [("credential removal", lambda: credentials.unlink(missing_ok=True)),
+                     ("server log copy", copy_logs)]
+    # Cleanup runs before status.json is written, so every cleanup note reaches it, and a
+    # cleanup failure after a clean body is a failed run, never a passed status (#390).
+    with recorded_run(args.out / "status.json", cleanup_steps,
+                      failed=lambda error: {"status": "failed",
+                                            "error": redact(error, start=args.work).replace(str(args.work), "<work>"),
+                                            "endedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                      passed=lambda: {"status": "passed",
+                                      "endedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}):
         with Server(args, seed, "semantic", "off", credentials, tokens, deadline) as server:
             dump(args.out / "seed-config.json", sanitized(server.config))
             server.send("owner", "PUT", f"/api/v1/partitions/{OWNER}/members",
@@ -415,19 +483,7 @@ def run(args):
         dump(args.out / "observations.json", all_results)
         for results in all_results.values():
             verify_controls(results, CAP)
-        status = {"status": "passed", "endedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-        dump(args.out / "status.json", status)
-        return all_results
-    except BaseException as error:
-        dump(args.out / "status.json", {"status": "failed", "error": redact(error, start=args.work).replace(str(args.work), "<work>"),
-                                       "endedUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
-        raise
-    finally:
-        # Only the experiment's generated credential file is removed; preserve all diagnostic data.
-        credentials.unlink(missing_ok=True)
-        for log in args.work.glob("*.server.log"):
-            clean = log.read_text().replace(str(args.work), "<work>").replace(str(Path.home()), "<home>")
-            dump_gzip(args.out / (log.name + ".json.gz"), clean)
+    return all_results
 
 
 def main():

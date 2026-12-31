@@ -1,0 +1,10 @@
+trials per cell: 1000; seed 656; pool 500 PUT + 500 DELETE (attempt-1 baseline fork)
+k (contended multiplier) | original n=500/method | short n=100/method
+1.00 | 0.127 | 0.193
+1.10 | 0.311 | 0.293
+1.20 | 0.446 | 0.352
+1.50 | 0.582 | 0.395
+2.00 | 0.733 | 0.489
+3.00 | 0.820 | 0.598
+5.00 | 0.900 | 0.743
+10.00 | 1.000 | 0.926
