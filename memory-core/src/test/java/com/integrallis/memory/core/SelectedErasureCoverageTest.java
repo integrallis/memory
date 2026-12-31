@@ -329,8 +329,9 @@ class SelectedErasureCoverageTest {
   }
 
   /**
-   * #843 re-review: an update cannot attribute a held turn's words by re-adding them under a new
-   * id, nor stamp a turn the change does not hold; either refuses before anything is written.
+   * #843 re-review: an update that renames a held turn (removes it and re-adds its words under a
+   * new id) leaves the new turn unstamped rather than attributing those words, and an update cannot
+   * stamp a turn the change does not hold, which refuses before anything is written.
    */
   @Test
   void anUpdateCannotRenameAHeldTurnOrStampAnAbsentOne() {
@@ -340,21 +341,18 @@ class SelectedErasureCoverageTest {
         new MemoryMessage(
             before.messages().get(0).role(),
             before.messages().get(0).content(),
-            before.messages().get(0).createdAt(),
+            before.messages().get(0).createdAt().plusSeconds(1),
             before.messages().get(0).persistedAt(),
             false,
             "renamed-1");
-    assertThatThrownBy(
-            () ->
-                sessions.update(
-                    SESSION,
-                    AT,
-                    memory -> memory.withMessages(java.util.List.of(renamed)),
-                    changed ->
-                        Map.of(
-                            changed.messages().get(0).turnId(), Map.of(Authorship.AUTHOR, "dana"))))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("already held");
+    sessions.update(
+        SESSION,
+        AT,
+        memory -> memory.withMessages(java.util.List.of(renamed)),
+        changed -> Map.of(changed.messages().get(0).turnId(), Map.of(Authorship.AUTHOR, "dana")));
+    assertThat(sessions.authoredTurns(SHARED, "dana")).isEmpty();
+    assertThat(sessions.authoredTurns(SHARED, "tom")).isEmpty();
+    var renamedSession = sessions.get(SESSION, AT).orElseThrow();
     assertThatThrownBy(
             () ->
                 sessions.update(
@@ -364,10 +362,44 @@ class SelectedErasureCoverageTest {
                     changed -> Map.of("nonexistent-turn", Map.of(Authorship.AUTHOR, "dana"))))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("not in the session");
-    var after = sessions.get(SESSION, AT).orElseThrow();
-    assertThat(after.messages()).isEqualTo(before.messages());
-    assertThat(sessions.authoredTurns(SHARED, "dana")).isEmpty();
-    assertThat(sessions.authoredTurns(SHARED, "tom")).hasSize(1);
+    assertThat(sessions.get(SESSION, AT).orElseThrow().messages())
+        .isEqualTo(renamedSession.messages());
+  }
+
+  /**
+   * #843 rr4: a window that does not continue what is stored, re-sending a turn compaction folded
+   * (it no longer shows in the transcript), is left unstamped rather than attributed to the speaker
+   * now configured; and the turns it re-sends from the transcript are left unstamped too.
+   */
+  @Test
+  void aWindowReSendingFoldedOrStoredTurnsIsNotStampedWithTheCurrentSpeaker() {
+    say("dana", "Dana's private words");
+    say("dana", "Dana's second words");
+    say("tom", "Tom's words");
+    // Over budget and consumed, as compaction requires: it folds the older turns into a summary.
+    sessions.update(
+        SESSION, AT.plusSeconds(1), memory -> memory.withMaxTokens(10).withMessagesPersisted(AT));
+    sessions.compact(
+        SESSION, (texts, instruction) -> String.join(" ", texts), 1, AT.plusSeconds(2));
+    assertThat(sessions.get(SESSION, AT.plusSeconds(2)).orElseThrow().summary()).isPresent();
+    var asTom = Map.of(Authorship.AUTHOR, "tom");
+    sessions.extendWindow(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.user("Dana's private words", AT.plusSeconds(3)),
+            MemoryMessage.user("Tom's new words", AT.plusSeconds(3))),
+        AT.plusSeconds(3),
+        fresh -> {},
+        Trust.REPORTED,
+        message -> asTom);
+    var memory = sessions.get(SESSION, AT.plusSeconds(3)).orElseThrow();
+    var stamp = WorkingMemorySessions.TURN_AUTHOR_PREFIX + Authorship.AUTHOR + ".";
+    for (var turn : memory.messages()) {
+      if (turn.content().equals("Dana's private words")
+          || turn.content().equals("Tom's new words")) {
+        assertThat(memory.data()).as(turn.content()).doesNotContainKey(stamp + turn.turnId());
+      }
+    }
   }
 
   @Test

@@ -300,6 +300,44 @@ class SpeakerHookErasureTest {
     assertThat(transcript().stream().filter(DANA::equals)).hasSize(2);
   }
 
+  /**
+   * #843 rr4: a person who says the same thing twice ("yes") has both turns stamped, through the
+   * store's window and the provider store's window alike, and erasing them succeeds.
+   */
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void repeatedWordsAreStampedEachTime(boolean providerStore) {
+    var chat =
+        MessageWindowChatMemory.builder()
+            .id("chat-1")
+            .maxMessages(20)
+            .chatMemoryStore(providerStore ? provider().chatMemoryStore() : store())
+            .build();
+    speaking.set("dana");
+    chat.add(UserMessage.from("yes"));
+    chat.add(AiMessage.from("Booked."));
+    chat.add(UserMessage.from("yes"));
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "dana")).hasSize(2);
+    memory.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "offboard");
+    assertThat(transcript()).doesNotContain("yes");
+  }
+
+  /** #843 rr4: a set repeating a shown message's words never throws to the application. */
+  @Test
+  void aSetRepeatingShownWordsDoesNotThrow() {
+    var chat = (MemoryChatMemory) provider().get("chat-1");
+    speaking.set("dana");
+    chat.add(UserMessage.from("yes"));
+    chat.add(AiMessage.from("Hi."));
+    var shown = chat.messages();
+    chat.set(List.of(UserMessage.from("yes"), shown.get(1)));
+    chat.set(List.of(UserMessage.from("Hi."), shown.get(1)));
+    chat.add(UserMessage.from("yes"));
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "dana")).isNotEmpty();
+    memory.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "offboard");
+    assertThat(transcript()).doesNotContain("yes");
+  }
+
   /** A turn whose secret is redacted on write keeps the speaker its original message named. */
   @Test
   void aRedactedTurnIsStillStamped() {

@@ -101,7 +101,7 @@ class TranscriptReadersTest {
           Map.entry(
               "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
               new Reviewed(
-                  52,
+                  53,
                   Kind.SESSION_LIFECYCLE,
                   "append (and the turn it appended, keyed for its writer's trust, #651),"
                       + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
@@ -125,7 +125,8 @@ class TranscriptReadersTest {
                       + " holds (#460);"
                       + " update's stamping form reads the stored turns only to refuse re-attributing"
                       + " one, by id or by its words, and a window save reads them to leave re-stored"
-                      + " words unstamped (#460);"
+                      + " words unstamped; an extend that does not continue the stored turns re-reads them"
+                      + " to leave re-sent turns unstamped (#460);"
                       + " these erasure reads never offer conversation to a model",
                   "unpersistedMessages()")),
           Map.entry(
