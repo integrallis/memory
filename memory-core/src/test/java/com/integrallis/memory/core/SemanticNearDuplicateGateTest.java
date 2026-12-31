@@ -34,17 +34,20 @@ import org.junit.jupiter.api.Test;
 
 /**
  * #389: Semantic near-duplicate admission gate — MemClaw insight. When a candidate is both
- * semantically similar (embedding cosine >= threshold) and textually overlapping (Jaccard >=
- * threshold) to an existing record of the same type, it is rejected BEFORE contradiction detection.
+ * semantically similar (embedding cosine >= its cut) and textually overlapping (word-set Jaccard >=
+ * its own cut) to an existing record of the same type, it is rejected BEFORE contradiction
+ * detection.
  *
- * <p>The rejection test uses a longer sentence at 0.70 and controlled identical embeddings. The
- * short "Jordan prefers email" / "Jordan prefers phone" example has Jaccard 0.5, so it does not
- * satisfy the issue's 0.85 acceptance; the labelled comparison records that gap separately.
+ * <p>The two measures have separate cuts because they sit on different scales: one shared cut
+ * either admitted the issue's "Jordan prefers email" / "Jordan prefers phone" (overlap 0.5) at
+ * cosine 0.85, or, lowered to 0.5, refused a pair at cosine 0.6. Embeddings here are controlled
+ * vectors, so each test sets the cosine exactly.
  */
 class SemanticNearDuplicateGateTest {
 
   private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
   private static final Instant T0 = Instant.parse("2026-01-01T00:00:00Z");
+  private static final AdmissionSettings OFF = AdmissionSettings.defaults();
 
   private MemoryStore store;
 
@@ -55,7 +58,7 @@ class SemanticNearDuplicateGateTest {
     }
   }
 
-  private MemoryStore storeWithRejection(double threshold) {
+  private static MemoryStore newStore() {
     return new MemoryStore(
         new InMemoryDocumentStore(),
         new BruteForceVectorIndex(16),
@@ -63,17 +66,20 @@ class SemanticNearDuplicateGateTest {
         RetrievalSettings.defaults());
   }
 
-  private AdmissionDecision admit(
-      MemoryStore store, String id, String content, float[] embedding, double threshold) {
-    return admit(store, id, content, embedding, threshold, "Jordan", "prefers");
+  private static AdmissionSettings rejecting(double cosine, double jaccard) {
+    return AdmissionSettings.defaults().withSemanticNearDuplicateRejection(true, cosine, jaccard);
   }
 
   private AdmissionDecision admit(
-      MemoryStore store,
+      String id, String content, float[] embedding, AdmissionSettings settings) {
+    return admit(id, content, embedding, settings, "Jordan", "prefers");
+  }
+
+  private AdmissionDecision admit(
       String id,
       String content,
       float[] embedding,
-      double threshold,
+      AdmissionSettings settings,
       String subject,
       String predicate) {
     var meta = new LinkedHashMap<String, String>();
@@ -83,7 +89,7 @@ class SemanticNearDuplicateGateTest {
     return store.admit(
         record,
         embedding,
-        AdmissionSettings.defaults().withSemanticNearDuplicateRejection(threshold),
+        settings,
         MemoryGovernor.none(),
         T0,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
@@ -91,30 +97,81 @@ class SemanticNearDuplicateGateTest {
   }
 
   @Test
+  void theGateIsOffByDefault() {
+    assertThat(OFF.semanticNearDuplicateRejection()).isFalse();
+    store = newStore();
+
+    assertThat(admit("m1", "Jordan prefers email", vec(0), OFF))
+        .isInstanceOf(AdmissionDecision.Admitted.class);
+    // Same words, same embedding: off, the gate refuses nothing and semantic dedup reports it.
+    assertThat(admit("m2", "Jordan prefers email!", vec(0), OFF, "Jordan", "contact"))
+        .isInstanceOf(AdmissionDecision.NearDuplicate.class);
+  }
+
+  @Test
   void theGateDisabled_allowsContradictionToReachAdjudication() {
-    // threshold = 0 disables the gate; the second claim reaches contradiction detection.
-    store = storeWithRejection(0.0);
+    store = newStore();
 
-    var first = admit(store, "m1", "Jordan prefers email for contact.", vec(0), 0.0);
-    assertThat(first).isInstanceOf(AdmissionDecision.Admitted.class);
+    assertThat(admit("m1", "Jordan prefers email for contact.", vec(0), OFF))
+        .isInstanceOf(AdmissionDecision.Admitted.class);
 
-    var second = admit(store, "m2", "Jordan prefers phone for contact.", vec(1), 0.0);
-    assertThat(second).isInstanceOf(AdmissionDecision.Contradicts.class);
+    assertThat(admit("m2", "Jordan prefers phone for contact.", vec(1), OFF))
+        .isInstanceOf(AdmissionDecision.Contradicts.class);
+  }
+
+  @Test
+  void theIssueExampleIsRefusedAtCosine085() {
+    // AC2: "Jordan prefers email" then "Jordan prefers phone" at t=0.85. The embeddings are
+    // identical (cosine 1.0); the word sets overlap by 2/4 = 0.5, which the overlap cut admits
+    // when it is at or below 0.5. Under one shared cut this pair was admitted at 0.85.
+    store = newStore();
+    var settings = rejecting(0.85, 0.5);
+
+    assertThat(admit("m1", "Jordan prefers email", vec(0), settings))
+        .isInstanceOf(AdmissionDecision.Admitted.class);
+
+    assertThat(admit("m2", "Jordan prefers phone", vec(0), settings, "Jordan", "contact"))
+        .isInstanceOfSatisfying(
+            AdmissionDecision.Refused.class,
+            refused -> assertThat(refused.reason()).startsWith("semantic near-duplicate of m1"));
+  }
+
+  @Test
+  void aDistantEmbeddingIsAdmittedWhenOnlyTheOverlapCutIsLow() {
+    // The converse: the overlap cut that refuses the pair above does not lower the cosine cut. A
+    // pair at cosine 0.6 overlapping by the same 0.5 is admitted. One shared cut of 0.5 refused it.
+    store = newStore();
+    var settings = rejecting(0.85, 0.5);
+
+    assertThat(admit("m1", "Jordan prefers email", vec(0), settings))
+        .isInstanceOf(AdmissionDecision.Admitted.class);
+
+    assertThat(admit("m2", "Jordan ignores email", at(0.6), settings, "Jordan", "contact"))
+        .isInstanceOf(AdmissionDecision.Admitted.class);
+  }
+
+  @Test
+  void theOverlapCutIsItsOwn() {
+    // Cosine 1.0 passes the 0.85 cosine cut; overlap 0.5 is below a 0.6 overlap cut.
+    store = newStore();
+    var settings = rejecting(0.85, 0.6);
+
+    admit("m1", "Jordan prefers email", vec(0), settings);
+
+    assertThat(admit("m2", "Jordan prefers phone", vec(0), settings, "Jordan", "contact"))
+        .isNotInstanceOf(AdmissionDecision.Refused.class);
   }
 
   @Test
   void highJaccardAndSimilarEmbedding_rejectsBeforeContradiction() {
-    // "Jordan prefers email for all contact" vs "Jordan prefers phone for all contact"
-    // Jaccard = 5/7 = 0.714 (intersection: jordan, prefers, for, all, contact; union + email,
-    // phone).
-    // Same embedding → cosine 1.0, well above the 0.70 threshold.
-    // Both checks pass → rejected before contradiction detection.
-    store = storeWithRejection(0.70);
+    // Jaccard 5/7 = 0.714, cosine 1.0, both above 0.70: refused before contradiction detection.
+    store = newStore();
+    var settings = rejecting(0.70, 0.70);
 
-    var first = admit(store, "m1", "Jordan prefers email for all contact", vec(0), 0.70);
-    assertThat(first).isInstanceOf(AdmissionDecision.Admitted.class);
+    assertThat(admit("m1", "Jordan prefers email for all contact", vec(0), settings))
+        .isInstanceOf(AdmissionDecision.Admitted.class);
 
-    var second = admit(store, "m2", "Jordan prefers phone for all contact", vec(0), 0.70);
+    var second = admit("m2", "Jordan prefers phone for all contact", vec(0), settings);
     assertThat(second).isInstanceOf(AdmissionDecision.Refused.class);
     var refused = (AdmissionDecision.Refused) second;
     assertThat(refused.reason()).contains("semantic near-duplicate");
@@ -122,73 +179,88 @@ class SemanticNearDuplicateGateTest {
   }
 
   @Test
-  void lowJaccard_ignoresEmbeddingAndAllowsAdmit() {
-    // Same embedding (cosine 1.0), but completely different text → Jaccard ~0.0.
-    // Jaccard gate does not fire despite perfect embedding similarity.
-    // Different subject so contradiction detection is skipped.
-    store = storeWithRejection(0.70);
+  void theIssueExampleWithUnrelatedContentIsAdmitted() {
+    // AC3: the same gate permits "Jordan prefers email" followed by "Staging db restored Sunday".
+    // Same embedding (cosine 1.0); no word in common, so the overlap cut does not fire.
+    store = newStore();
+    var settings = rejecting(0.85, 0.5);
 
-    var first = admit(store, "m1", "Jordan prefers email for all contact", vec(0), 0.70);
-    assertThat(first).isInstanceOf(AdmissionDecision.Admitted.class);
+    admit("m1", "Jordan prefers email", vec(0), settings);
 
-    var second =
-        admit(
-            store,
-            "m2",
-            "Staging database restored from backup nightly.",
-            vec(0),
-            0.70,
-            "db",
-            "backup");
-    // Same embedding triggers the existing semanticDedup reporting gate (NearDuplicate),
-    // but NOT the new rejection gate because Jaccard is near zero.
-    assertThat(second)
-        .isInstanceOfAny(AdmissionDecision.Admitted.class, AdmissionDecision.NearDuplicate.class);
+    assertThat(admit("m2", "Staging db restored Sunday", vec(0), settings, "db", "backup"))
+        .isNotInstanceOf(AdmissionDecision.Refused.class);
   }
 
   @Test
   void lowEmbedding_differentText_jaccardIrrelevant() {
-    // Different embeddings (cosine ~0.0), high Jaccard is irrelevant because embedding fails.
-    store = storeWithRejection(0.70);
+    store = newStore();
+    var settings = rejecting(0.70, 0.70);
 
-    var first = admit(store, "m1", "Jordan prefers email for all contact", vec(0), 0.70);
-    assertThat(first).isInstanceOf(AdmissionDecision.Admitted.class);
+    admit("m1", "Jordan prefers email for all contact", vec(0), settings);
 
-    var second = admit(store, "m2", "Jordan prefers phone for all contact", farVec(), 0.70);
-    // Embedding too far → gate does not fire → reaches contradiction detection.
-    assertThat(second).isInstanceOf(AdmissionDecision.Contradicts.class);
+    // Embedding too far: the gate does not fire and the claim reaches contradiction detection.
+    assertThat(admit("m2", "Jordan prefers phone for all contact", farVec(), settings))
+        .isInstanceOf(AdmissionDecision.Contradicts.class);
   }
 
   @Test
   void differentType_sameTextAndEmbedding_notRejected() {
-    // Same embedding, same text, but different type → gate scoped to type.
-    store = storeWithRejection(0.70);
-
+    store = newStore();
+    var settings = rejecting(0.70, 0.70);
     var meta = new LinkedHashMap<String, String>();
     meta.put("subject", "Jordan");
     meta.put("predicate", "prefers");
+    var access =
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly");
 
     var first =
         store.admit(
             MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "identical text", meta, T0),
             vec(0),
-            AdmissionSettings.defaults().withSemanticNearDuplicateRejection(0.70),
+            settings,
             MemoryGovernor.none(),
             T0,
-            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                "test: writes the engine directly"));
+            access);
     assertThat(first).isInstanceOf(AdmissionDecision.Admitted.class);
 
     var second =
         store.admit(
             MemoryRecord.create("m2", SCOPE, MemoryType.EPISODIC, "identical text", meta, T0),
             vec(0),
-            AdmissionSettings.defaults().withSemanticNearDuplicateRejection(0.70),
+            settings,
             MemoryGovernor.none(),
             T0,
-            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                "test: writes the engine directly"));
+            access);
     assertThat(second).isInstanceOf(AdmissionDecision.Admitted.class);
+  }
+
+  @Test
+  void eachCutIsValidatedOnItsOwnScale() {
+    var defaults = AdmissionSettings.defaults();
+    org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+        .isThrownBy(() -> defaults.withSemanticNearDuplicateRejection(true, 0.0, 0.5))
+        .withMessageContaining("nearDuplicateRejectionCosine");
+    org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+        .isThrownBy(() -> defaults.withSemanticNearDuplicateRejection(true, 0.85, 1.5))
+        .withMessageContaining("nearDuplicateRejectionJaccard");
+    assertThat(defaults.withSemanticNearDuplicateRejection(true, 0.85, 0.5).describe())
+        .contains("rejectND=cosine@0.85,jaccard@0.5");
+    assertThat(defaults.describe()).doesNotContain("rejectND");
+    assertThat(defaults.describeNearDuplicateRejection())
+        .isEqualTo(
+            "off cosine@"
+                + AdmissionSettings.DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE
+                + ",jaccard@"
+                + AdmissionSettings.DEFAULT_NEAR_DUPLICATE_REJECTION_JACCARD);
+  }
+
+  /** A unit vector at cosine {@code cosine} from {@code vec(0)}. */
+  private static float[] at(double cosine) {
+    var v = new float[16];
+    v[0] = (float) cosine;
+    v[1] = (float) Math.sqrt(1 - cosine * cosine);
+    return v;
   }
 
   private static float[] vec(int dim) {

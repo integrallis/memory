@@ -59,7 +59,12 @@ def check(root, policy):
     docs = root / "docs"
     if not docs.is_dir() or docs.is_symlink():
         raise ValueError("missing or redirected public docs directory")
-    paths = required + sorted(p for p in docs.rglob("*") if p.is_file())
+    # Changelog fragments become CHANGELOG.md text at release, so they are public documents now.
+    fragments = root / "changelog.d"
+    if fragments.is_symlink():
+        raise ValueError("public changelog fragments directory is redirected")
+    extra = sorted(p for p in fragments.rglob("*") if p.is_file()) if fragments.is_dir() else []
+    paths = required + sorted(p for p in docs.rglob("*") if p.is_file()) + extra
     failures = 0
     for path in paths:
         relative = path.relative_to(root).as_posix()

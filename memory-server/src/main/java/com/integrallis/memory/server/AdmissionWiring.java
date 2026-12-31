@@ -43,9 +43,12 @@ public final class AdmissionWiring {
    * @param sourceLayer {@code memory.server.admission.source-layer} (#266)
    * @param nearDuplicateSimilarity {@code memory.server.admission.near-duplicate-similarity}: the
    *     cosine at which semantic dedup reports a near duplicate; the library default is 0.90
-   * @param rejectNearDuplicates {@code memory.server.admission.reject-near-duplicates} (#389): the
-   *     cosine at or above which a same-type candidate that also overlaps by Jaccard is refused; 0
-   *     is off
+   * @param rejectNearDuplicates {@code memory.server.admission.near-duplicate-rejection.enabled}
+   *     (#389): whether a same-type candidate near an incumbent on both cuts below is refused
+   * @param rejectCosine {@code memory.server.admission.near-duplicate-rejection.cosine}: the
+   *     embedding cosine cut
+   * @param rejectJaccard {@code memory.server.admission.near-duplicate-rejection.jaccard}: the
+   *     word-set Jaccard cut, separate because the two measures sit on different scales
    * @param updateGate {@code memory.server.admission.update-gate} (#70): the cosine a signalled
    *     update must reach to supersede its incumbent; 0 is off
    * @param salience {@code memory.server.facts.salience} (#269): {@code all} or {@code
@@ -56,14 +59,16 @@ public final class AdmissionWiring {
   public static AdmissionSettings settings(
       boolean sourceLayer,
       double nearDuplicateSimilarity,
-      double rejectNearDuplicates,
+      boolean rejectNearDuplicates,
+      double rejectCosine,
+      double rejectJaccard,
       double updateGate,
       String salience,
       String attribution) {
     var admission =
         AdmissionSettings.defaults()
             .withNearDuplicateSimilarity(nearDuplicateSimilarity)
-            .withSemanticNearDuplicateRejection(rejectNearDuplicates)
+            .withSemanticNearDuplicateRejection(rejectNearDuplicates, rejectCosine, rejectJaccard)
             .withExtractionPolicy(
                 ExtractionPolicy.defaults()
                     .withSalience(salience(salience))
@@ -72,6 +77,34 @@ public final class AdmissionWiring {
       admission = admission.withUpdateGate(true, updateGate);
     }
     return sourceLayer ? admission.withSourceLayer(true) : admission;
+  }
+
+  /** The single near-duplicate threshold #389 replaced with two cuts, under each name it had. */
+  static final java.util.List<String> RETIRED_NEAR_DUPLICATE_KEYS =
+      java.util.List.of(
+          "memory.server.admission.reject-near-duplicates",
+          "MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES");
+
+  /**
+   * Stops the server when the retired single threshold is set (#389). Ignoring it would leave the
+   * gate off while the operator believed it on; reading it as one of the cuts would apply one
+   * number to two scales, the defect the split removed.
+   *
+   * @throws IllegalStateException naming the key that was set and the keys that replace it
+   */
+  public static void refuseRetiredNearDuplicateThreshold(
+      org.springframework.core.env.Environment environment) {
+    for (var key : RETIRED_NEAR_DUPLICATE_KEYS) {
+      if (environment.containsProperty(key)) {
+        throw new IllegalStateException(
+            key
+                + " is retired (#389): one threshold served two scales. Set"
+                + " memory.server.admission.near-duplicate-rejection.enabled (default false),"
+                + " memory.server.admission.near-duplicate-rejection.cosine (default 0.97) and"
+                + " memory.server.admission.near-duplicate-rejection.jaccard (default 0.5)"
+                + " instead (MEMORY_ADMISSION_NEAR_DUPLICATE_REJECTION_ENABLED, _COSINE, _JACCARD).");
+      }
+    }
   }
 
   /**

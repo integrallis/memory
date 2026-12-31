@@ -231,6 +231,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      # A release tag attaches assets to a GitHub release, so it needs the same changelog gate as
+      # Central: the version's CHANGELOG.md section exists and no fragment is pending.
+      - uses: actions/checkout@v4
+      - name: Require the version's changelog section and no pending fragment
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 tools/release/release_version.py --container)
+          python3 tools/changelog/changelog.py verify-release --version "$VERSION"
       - name: download the build artifacts
         uses: actions/download-artifact@v4
         with:

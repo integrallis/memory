@@ -991,7 +991,11 @@ public class MemoryServerConfig {
           dreams,
       // Admission switches (#69, #56, #70, #269, #389), composed by AdmissionWiring; all off.
       @Value("${memory.server.admission.near-duplicate-similarity:0.90}") double nearDuplicate,
-      @Value("${memory.server.admission.reject-near-duplicates:0}") double rejectNearDuplicates,
+      @Value("${memory.server.admission.near-duplicate-rejection.enabled:false}")
+          boolean rejectNearDuplicates,
+      @Value("${memory.server.admission.near-duplicate-rejection.cosine:0.97}") double rejectCosine,
+      @Value("${memory.server.admission.near-duplicate-rejection.jaccard:0.5}")
+          double rejectJaccard,
       @Value("${memory.server.admission.update-gate:0}") double updateGate,
       @Value("${memory.server.facts.salience:all}") String salience,
       @Value("${memory.server.facts.attribution:off}") String attribution,
@@ -1104,11 +1108,20 @@ public class MemoryServerConfig {
     // memory already extracts claims, so if extraction alone carries the effect the contribution
     // belongs to that line and not to this one. A toggle nobody can set is an experiment nobody
     // can run.
+    // #389: the retired single threshold stops the server rather than being silently ignored.
+    AdmissionWiring.refuseRetiredNearDuplicateThreshold(environment);
     com.integrallis.memory.server.profile.ProfileApplier.beforeBuild(
         builder,
         profile,
         AdmissionWiring.settings(
-            sourceLayer, nearDuplicate, rejectNearDuplicates, updateGate, salience, attribution));
+            sourceLayer,
+            nearDuplicate,
+            rejectNearDuplicates,
+            rejectCosine,
+            rejectJaccard,
+            updateGate,
+            salience,
+            attribution));
     // The audit trail. Off unless a path is given, because every row in EVIDENCE.md was measured
     // without one and a stage that starts writing to disk because it was merged is a stage that
     // changed a measurement nobody asked it to change. Opening is fatal on purpose: a journal that

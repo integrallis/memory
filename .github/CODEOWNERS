@@ -1,0 +1,6 @@
+# Code owners. With branch protection requiring code-owner review, a change to a workflow, a
+# release or changelog gate, or the changelog fragment rules needs the owner's review: a pull
+# request cannot weaken the checks it is checked by without that review.
+/.github/** @bsbodden
+/tools/** @bsbodden
+/changelog.d/README.md @bsbodden

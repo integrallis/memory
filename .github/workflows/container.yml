@@ -49,6 +49,13 @@ jobs:
         id: artifact
         run: python3 tools/release/release_version.py --container
 
+      - name: Require the version's changelog section and no pending fragment
+        # A release tag pushes a versioned image, so it needs the same changelog gate as Central.
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.artifact.outputs.version }}
+        run: python3 tools/changelog/changelog.py verify-release --version "$VERSION"
+
       - name: Build the release image with the shared builder
         run: memory-server/docker/build-image.sh memory-server:publish
 

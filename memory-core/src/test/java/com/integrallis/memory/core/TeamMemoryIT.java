@@ -47,7 +47,18 @@ class TeamMemoryIT {
   private static final float[] EMBEDDING_TEAM = new float[] {0.8f, 0.2f, 0.0f, 0.0f};
   private static final AdmissionSettings ADMIT =
       new AdmissionSettings(
-          false, false, false, 0.90, "test", 0.0, ExtractionPolicy.defaults(), false, false, 0.0);
+          false,
+          false,
+          false,
+          0.90,
+          "test",
+          false,
+          AdmissionSettings.DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE,
+          AdmissionSettings.DEFAULT_NEAR_DUPLICATE_REJECTION_JACCARD,
+          ExtractionPolicy.defaults(),
+          false,
+          false,
+          0.0);
 
   @Test
   void personalRecallReturnsOnlyPersonalScope() {

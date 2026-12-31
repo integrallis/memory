@@ -72,6 +72,12 @@ class PublicDocsTest(unittest.TestCase):
         result = self.check({"docs/guide.md": "ＨｉｄｄｅｎＰｒｏｄｕｃｔ"})
         self.assertEqual(result.returncode, 1, result.stderr)
 
+    def test_changelog_fragments_are_checked(self):
+        result = self.check({"changelog.d/723-ids.md": "- Adds HiddenProduct support.\n"})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("changelog.d/723-ids.md:1", result.stdout)
+        self.assertEqual(self.check({"changelog.d/723-ids.md": "- Adds support.\n"}).returncode, 0)
+
     def test_unreadable_text_or_external_symlink_fails_closed(self):
         for kind in ["invalid-utf8", "symlink", "missing-docs"]:
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:

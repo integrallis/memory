@@ -711,12 +711,16 @@ public class ConfigController {
     // accumulating is the one a reader of these results most needs to know, and it is exactly the
     // kind of switch this project has previously reported from a property while the artifact did
     // something else.
-    config.put("admission", memory.admissionSettings().describe());
+    var admissionSettings = memory.admissionSettings();
+    config.put("admission", admissionSettings.describe());
+    // #389: the near-duplicate rejection gate and both of its cuts, reported whether or not it is
+    // on, beside the describe string, which names the gate only when it is on.
+    config.put("nearDuplicateRejection", admissionSettings.describeNearDuplicateRejection());
     // A bare boolean beside the describe string, because an arm asserts with an exact match
     // (`--require supersede=false`) and matching against a whole settings description would break
     // the moment an unrelated field is added to it. The assertion has to be robust or arms stop
     // using it.
-    config.put("supersede", String.valueOf(memory.admissionSettings().contradictionDetection()));
+    config.put("supersede", String.valueOf(admissionSettings.contradictionDetection()));
     // #39: the memory types supersession applies to; "all" when unscoped, the default.
     config.put("supersedeTypes", profile.describeSupersedeTypes());
     // The supersession path and decision gate (#69) and the admission quota (#56).
