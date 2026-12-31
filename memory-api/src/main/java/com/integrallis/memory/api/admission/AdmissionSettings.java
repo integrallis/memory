@@ -29,8 +29,14 @@ import com.integrallis.memory.api.extraction.ExtractionPolicy;
  * @param semanticDedup whether near-duplicate embeddings are skipped
  * @param nearDuplicateSimilarity cosine threshold for semantic dedup
  * @param writerId recorded on invalidation claims this pipeline mints
- * @param semanticNearDuplicateRejection cosine similarity at or above which a candidate is rejected
- *     when its text also overlaps the incumbent by Jaccard; {@code 0} disables the gate
+ * @param semanticNearDuplicateRejection whether a same-type candidate is refused, before
+ *     contradiction detection, when it is near an incumbent on both measures below (#389)
+ * @param nearDuplicateRejectionCosine the embedding cosine at or above which the gate considers an
+ *     incumbent; reported when the gate is off too
+ * @param nearDuplicateRejectionJaccard the word-set Jaccard overlap at or above which the gate
+ *     refuses once the cosine holds. A separate cut from the cosine because the two measures sit on
+ *     different scales: "Jordan prefers email" / "Jordan prefers phone" overlap by 0.5 however
+ *     close their embeddings are
  * @param extractionPolicy salience and attribution rules for claim extraction (#269)
  * @param sourceLayer whether extracted facts store a sourceId pointing to the raw text (#266)
  */
@@ -40,20 +46,35 @@ public record AdmissionSettings(
     boolean semanticDedup,
     double nearDuplicateSimilarity,
     String writerId,
-    double semanticNearDuplicateRejection,
+    boolean semanticNearDuplicateRejection,
+    double nearDuplicateRejectionCosine,
+    double nearDuplicateRejectionJaccard,
     ExtractionPolicy extractionPolicy,
     boolean sourceLayer,
     boolean updateGate,
     double updateGateThreshold) {
+
+  /**
+   * The cosine cut of the near-duplicate rejection gate when none is configured. PLACEHOLDER until
+   * measured.
+   */
+  public static final double DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE = 0.85;
+
+  /** The Jaccard cut of the near-duplicate rejection gate when none is configured. PLACEHOLDER. */
+  public static final double DEFAULT_NEAR_DUPLICATE_REJECTION_JACCARD = 0.85;
 
   public AdmissionSettings {
     if (!(nearDuplicateSimilarity > 0.0 && nearDuplicateSimilarity <= 1.0)) {
       throw new IllegalArgumentException(
           "nearDuplicateSimilarity must be in (0, 1]: " + nearDuplicateSimilarity);
     }
-    if (!(semanticNearDuplicateRejection >= 0.0 && semanticNearDuplicateRejection <= 1.0)) {
+    if (!(nearDuplicateRejectionCosine > 0.0 && nearDuplicateRejectionCosine <= 1.0)) {
       throw new IllegalArgumentException(
-          "semanticNearDuplicateRejection must be in [0, 1]: " + semanticNearDuplicateRejection);
+          "nearDuplicateRejectionCosine must be in (0, 1]: " + nearDuplicateRejectionCosine);
+    }
+    if (!(nearDuplicateRejectionJaccard >= 0.0 && nearDuplicateRejectionJaccard <= 1.0)) {
+      throw new IllegalArgumentException(
+          "nearDuplicateRejectionJaccard must be in [0, 1]: " + nearDuplicateRejectionJaccard);
     }
     if (updateGate && !(updateGateThreshold > 0.0 && updateGateThreshold <= 1.0)) {
       throw new IllegalArgumentException(
@@ -80,16 +101,39 @@ public record AdmissionSettings(
         + " semanticDedup="
         + semanticDedup
         + (semanticDedup ? "@" + nearDuplicateSimilarity : "")
-        + (semanticNearDuplicateRejection > 0 ? " rejectND=" + semanticNearDuplicateRejection : "")
+        + (semanticNearDuplicateRejection ? " rejectND=" + nearDuplicateRejectionCuts() : "")
         + (updateGate ? " updateGate@" + updateGateThreshold : "")
         + " extraction="
         + extractionPolicy.describe()
         + (sourceLayer ? " sourceLayer" : "");
   }
 
+  /**
+   * The near-duplicate rejection gate (#389) and both of its cuts, whether or not it is on, for
+   * {@code /config}: {@code off cosine@0.85,jaccard@0.5} or {@code on cosine@...}.
+   */
+  public String describeNearDuplicateRejection() {
+    return (semanticNearDuplicateRejection ? "on " : "off ") + nearDuplicateRejectionCuts();
+  }
+
+  private String nearDuplicateRejectionCuts() {
+    return "cosine@" + nearDuplicateRejectionCosine + ",jaccard@" + nearDuplicateRejectionJaccard;
+  }
+
   public static AdmissionSettings defaults() {
     return new AdmissionSettings(
-        true, true, true, 0.90, "admission", 0.0, ExtractionPolicy.defaults(), false, false, 0.0);
+        true,
+        true,
+        true,
+        0.90,
+        "admission",
+        false,
+        DEFAULT_NEAR_DUPLICATE_REJECTION_COSINE,
+        DEFAULT_NEAR_DUPLICATE_REJECTION_JACCARD,
+        ExtractionPolicy.defaults(),
+        false,
+        false,
+        0.0);
   }
 
   public AdmissionSettings withNearDuplicateSimilarity(double similarity) {
@@ -100,20 +144,30 @@ public record AdmissionSettings(
         similarity,
         writerId,
         semanticNearDuplicateRejection,
+        nearDuplicateRejectionCosine,
+        nearDuplicateRejectionJaccard,
         extractionPolicy,
         sourceLayer,
         updateGate,
         updateGateThreshold);
   }
 
-  public AdmissionSettings withSemanticNearDuplicateRejection(double threshold) {
+  /**
+   * The near-duplicate rejection gate (#389): on or off, and its two cuts. A candidate is refused
+   * when an incumbent of its type is at or above {@code cosine} and their word sets overlap at or
+   * above {@code jaccard}.
+   */
+  public AdmissionSettings withSemanticNearDuplicateRejection(
+      boolean enabled, double cosine, double jaccard) {
     return new AdmissionSettings(
         exactDedup,
         contradictionDetection,
         semanticDedup,
         nearDuplicateSimilarity,
         writerId,
-        threshold,
+        enabled,
+        cosine,
+        jaccard,
         extractionPolicy,
         sourceLayer,
         updateGate,
@@ -128,6 +182,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
+        nearDuplicateRejectionCosine,
+        nearDuplicateRejectionJaccard,
         extractionPolicy,
         sourceLayer,
         updateGate,
@@ -142,6 +198,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
+        nearDuplicateRejectionCosine,
+        nearDuplicateRejectionJaccard,
         extractionPolicy,
         sourceLayer,
         updateGate,
@@ -156,6 +214,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
+        nearDuplicateRejectionCosine,
+        nearDuplicateRejectionJaccard,
         extractionPolicy,
         sourceLayer,
         updateGate,
@@ -170,6 +230,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
+        nearDuplicateRejectionCosine,
+        nearDuplicateRejectionJaccard,
         policy,
         sourceLayer,
         updateGate,
@@ -184,6 +246,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
+        nearDuplicateRejectionCosine,
+        nearDuplicateRejectionJaccard,
         extractionPolicy,
         sourceLayer,
         enabled,
@@ -198,6 +262,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
+        nearDuplicateRejectionCosine,
+        nearDuplicateRejectionJaccard,
         extractionPolicy,
         enabled,
         updateGate,

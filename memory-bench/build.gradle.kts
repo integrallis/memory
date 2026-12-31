@@ -73,6 +73,25 @@ tasks.register<JavaExec>("nearDuplicateAdmissionSweep") {
     }
 }
 
+// Frozen selection of the gate's two cuts (#389); cached local models only, gemma stage first.
+tasks.register<JavaExec>("nearDuplicateCutsSweep") {
+    group = "application"
+    description = "Selects the near-duplicate gate's cosine and Jaccard cuts on the frozen pairs."
+    mainClass.set("com.integrallis.memory.bench.NearDuplicateCutsSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs("--add-modules", "jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
+    maxHeapSize = "3g"
+    systemProperty("admission.commit", providers.gradleProperty("admissionCommit").getOrElse(""))
+    doFirst {
+        args(listOfNotNull(
+            providers.gradleProperty("admissionCorpus").get(),
+            rootProject.file("benchmark-results/2026-12-30-near-duplicate-cuts/pairs.json").path,
+            providers.gradleProperty("admissionTier").get(),
+            providers.gradleProperty("admissionOutput").get(),
+            providers.gradleProperty("admissionPrimary").orNull))
+    }
+}
+
 val runtimeCompositionClasspath by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true

@@ -5141,11 +5141,12 @@ public final class MemoryStore implements AutoCloseable {
     // When a candidate is both semantically similar AND textually overlapping (Jaccard) to an
     // existing record of the same type, reject it BEFORE contradiction detection — because
     // a contradiction can share enough words to be swallowed before the adjudicator sees it.
-    // Both thresholds must hold: the short "Jordan prefers email" / "Jordan prefers phone"
-    // example has Jaccard 0.5 and is not rejected at 0.85. The gate runs after exact dedup and
-    // before (s,p) lookup; the frozen #389 labelled comparison measures the actual refusal rate.
-    if (settings.semanticNearDuplicateRejection() > 0.0) {
-      var threshold = (float) settings.semanticNearDuplicateRejection();
+    // Each measure has its own cut: cosine and word-set Jaccard sit on different scales, and one
+    // shared cut refused "Jordan prefers phone" after "Jordan prefers email" (overlap 0.5) at no
+    // cosine cut that still admitted pairs whose embeddings disagree. The gate runs after exact
+    // dedup and before (s,p) lookup.
+    if (settings.semanticNearDuplicateRejection()) {
+      var threshold = (float) settings.nearDuplicateRejectionCosine();
       var neighbours = visibleNeighbours(embedding, candidate.scope(), 5, access);
       for (var neighbour : neighbours) {
         if (neighbour.score() < threshold) {
@@ -5160,7 +5161,7 @@ public final class MemoryStore implements AutoCloseable {
           continue;
         }
         if (jaccard(record.content(), candidate.content())
-            >= settings.semanticNearDuplicateRejection()) {
+            >= settings.nearDuplicateRejectionJaccard()) {
           // The original is the line's other id, so the journal's visibility rules act on it
           // (review of #669): a reader who may not read it is not shown the refusal.
           return new AdmissionDecision.Refused(
