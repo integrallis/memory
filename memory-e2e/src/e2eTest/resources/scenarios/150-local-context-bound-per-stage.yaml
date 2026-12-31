@@ -1,0 +1,25 @@
+name: local-context-bound-per-stage
+source: "models#392 (owner decision 2026-12-30): each local chat stage takes its own context bound, passed with that stage's load; MemoryServerConfig.localContextBounds, ConfigController.java config()"
+story: >-
+  When I give the fact extractor and the summarizer different context bounds, the server keeps
+  both, reports each with the bound I chose and says that I chose it, so two local models in one
+  server are not forced to share one bound.
+server:
+  env:
+    MEMORY_SERVER_LOCAL_MODELS_FACTS_MAX_CONTEXT_LENGTH: "4096"
+    MEMORY_SERVER_LOCAL_MODELS_SUMMARIZER_MAX_CONTEXT_LENGTH: "16384"
+  config:
+    factsMaxContextLength: "4096"
+    factsMaxContextLengthSource: operator
+    summarizerMaxContextLength: "16384"
+    summarizerMaxContextLengthSource: operator
+    hostedClientsConstructed: "0"
+steps:
+  - note: a write leaves both bounds as configured; the stages are off, so no model opened
+    remember: {userId: dana, authority: HUMAN, text: "The release train leaves every second Tuesday."}
+  - config: {}
+    expect:
+      fields:
+        data.factsMaxContextLength: "4096"
+        data.summarizerMaxContextLength: "16384"
+        data.hostedClientsConstructed: "0"

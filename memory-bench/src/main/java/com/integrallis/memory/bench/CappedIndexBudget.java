@@ -72,7 +72,8 @@ public final class CappedIndexBudget {
     }
     var corpusHash = HexFormat.of().formatHex(corpus.digest());
     var scope = MemoryScope.of("bench", "longmemeval-s");
-    try (var tokenizer = LocalChatModel.open(args[2]);
+    try (var tokenizer =
+            LocalChatModel.open(args[2], 1, org.modeljars.ModelLoadOptions.UNBOUNDED_CONTEXT);
         var store =
             new MemoryStore(
                 new InMemoryDocumentStore(),

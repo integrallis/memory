@@ -93,9 +93,11 @@ public final class FactExtractionProbe {
     var workers = Integer.parseInt(System.getenv().getOrDefault("PROBE_WORKERS", "1"));
     var batchSize = Integer.parseInt(System.getenv().getOrDefault("PROBE_BATCH_SIZE", "8"));
     var batchMode = Boolean.parseBoolean(System.getenv().getOrDefault("PROBE_BATCH_MODE", "false"));
+    // The model's per-load context bound (models#357, #392); 0, the default, sets none of its own.
+    var maxContext = Integer.parseInt(System.getenv().getOrDefault("PROBE_MAX_CONTEXT", "0"));
     // Local only, through the bench's one resolver (#255): a bare hosted id or openai: is refused.
     var local = BenchModels.localOnly(BenchModels.resolve("model argument", modelId, Map.of()));
-    try (var model = LocalChatModel.open(local.configured(), batch);
+    try (var model = LocalChatModel.open(local.configured(), batch, maxContext);
         var extractor = new LocalFactExtractor(model, resolver, maxTokens);
         var writer = Files.newBufferedWriter(raw, StandardCharsets.UTF_8)) {
       var loadMs = (System.nanoTime() - loadStart) / 1_000_000;
@@ -239,6 +241,8 @@ public final class FactExtractionProbe {
       summary.put("model", modelId);
       summary.put("chunks", chunks.size());
       summary.put("maxOutputTokens", maxTokens);
+      summary.put("maxContextLength", model.maxContextLength());
+      summary.put("contextCapacity", model.contextCapacity());
       summary.put("scoreableSentences", scoreable);
       summary.put("covered", covered);
       summary.put("recall", scoreable == 0 ? 0.0 : (double) covered / scoreable);

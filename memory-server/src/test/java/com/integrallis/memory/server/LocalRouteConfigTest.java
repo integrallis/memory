@@ -81,7 +81,7 @@ class LocalRouteConfigTest {
     LocalModels stubLocalModels() {
       return new LocalModels() {
         @Override
-        public ChatModel chat(String configured) {
+        public ChatModel chat(String configured, int maxContextLength) {
           OPENED.add(configured);
           return new ChatModel() {
             @Override

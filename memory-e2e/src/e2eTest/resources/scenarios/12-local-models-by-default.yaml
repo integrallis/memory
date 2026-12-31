@@ -18,8 +18,10 @@ server:
     factsEvidence: "measured benchmark-results/2026-11-03-local-extraction-s1"
     rerankEvidence: "measured benchmark-results/2026-11-04-local-rerank-s3"
     summarizerEvidence: unmeasured
-    localMaxContextLength: "8192"
-    localMaxContextLengthSource: "server-default (models#357)"
+    factsMaxContextLength: "8192"
+    factsMaxContextLengthSource: default
+    summarizerMaxContextLength: "8192"
+    summarizerMaxContextLengthSource: default
     hostedClientsConstructed: "0"
 steps:
   - note: after a write, still no hosted client; the stages are off, so nothing called a model

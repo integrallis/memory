@@ -45,7 +45,6 @@ dependencies {
 tasks.named<Test>("test") {
     systemProperty("memory.sessionSummary.live", providers.gradleProperty("sessionSummary.live").getOrElse("false"))
     if (providers.gradleProperty("sessionSummary.live").getOrElse("false").toBoolean()) {
-        systemProperty("models.purejava.maxContextLength", "4096")
         jvmArgs("--enable-native-access=ALL-UNNAMED")
     }
 }

@@ -10,6 +10,30 @@ Records what has changed in the codebase. Entries are factual and added as work 
   LoCoMo raw turns (`locomo-turns`, the C3/C5 haystack), a `lookahead` ablation group, and files
   query vectors by query id, since LoCoMo's question ids contain a slash.
 
+- The benchmark loads HotpotQA and 2WikiMultihopQA again: their document ids are article titles,
+  some with commas, which a record id may not hold since #696. `SupportingFactsEvalSet` maps each
+  title to a reversible, collision-free id (`%` to `%25`, `,` to `%2C`) for documents and gold
+  alike, and `EvalSet.Query` refuses a document id holding the separator at load (#723).
+
+- Local chat models take their context bound per load (ModelJars `ModelLoadOptions.maxContextLength`,
+  ModelJars#277, in the pinned 0.1.86) instead of the JVM-global `models.purejava.maxContextLength`,
+  so two local models in one JVM each keep their own (models#392). The server no longer sets the
+  property at startup. Each local chat stage has its own setting,
+  `memory.server.local-models.facts.max-context-length` and
+  `memory.server.local-models.summarizer.max-context-length`, both defaulting to 8192; an operator's
+  `-D` value no longer changes them. `/config` replaces `localMaxContextLength` and
+  `localMaxContextLengthSource` with `factsMaxContextLength`, `summarizerMaxContextLength` and
+  their `...Source` keys (`default` or `operator`). `LocalSessionSummarizer` gains
+  `builder(model).maxContextLength(n)`, default 8192, so its public constructor now opens bounded
+  to 8192 instead of at the runtime's default. Bench tools pass `-PreaderMaxContext`/
+  `-PprobeMaxContext` per load. A test fails if any source or build script names the property. CI's
+  build-job weight cache is now keyed on memory-inference's markers too, so SmolLM2 360M is cached.
+- Breaking, `memory-inference` (models#392): `LocalChatModel.open(String)`,
+  `LocalChatModel.open(String, int)` and `LocalChatModel.MAX_CONTEXT_PROPERTY` are removed. Use
+  `LocalChatModel.open(configured, batch, maxContextLength)`; `maxContextLength` 0
+  (`ModelLoadOptions.UNBOUNDED_CONTEXT`) sets no bound of memory's own, which is what the removed
+  overloads did. In memory-server, `LocalModels.chat(String)` becomes
+  `chat(String configured, int maxContextLength)`.
 - The CLI parity test finds equal-score ties itself (the same fused score, or the same score on
   every signal) and compares only a tied run as a multiset, reporting each one; it no longer fails
   on whichever order each store's record IDs gave a tie (#74).

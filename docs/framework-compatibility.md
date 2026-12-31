@@ -562,9 +562,12 @@ automatically yet: dialogue-faithfulness qualification
 is still tracked by #447. Catalog RAG qualification alone is not dialogue-summary qualification.
 
 The optional `integrallis.memory.session.summarizer.max-tokens` is 512 by default, accepts 1–4096,
-and limits generated tokens. It is not an input-context or heap bound. LocalChatModel's context
-configuration applies; long-context models may require an explicit
-`-Dmodels.purejava.maxContextLength` setting. Weights resolve on the first summary, never merely
+and limits generated tokens. It is not an input-context or heap bound. The model's context is
+bounded separately, to 8192 tokens (`LocalSessionSummarizer.DEFAULT_MAX_CONTEXT_LENGTH`), and that
+bound goes with the summarizer's own load (models#392), so the application's other local models
+keep theirs. For a different bound, define the bean yourself with
+`LocalSessionSummarizer.builder(model).maxContextLength(n).build()`; the auto-configuration
+then backs off. Weights resolve on the first summary, never merely
 because the bean was created. Closing the application closes the owned runtime; there is no
 hosted fallback. A failed or blank completion leaves the active session view unchanged.
 

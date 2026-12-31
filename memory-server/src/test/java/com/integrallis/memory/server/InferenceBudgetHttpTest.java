@@ -106,7 +106,7 @@ class InferenceBudgetHttpTest {
     @Primary
     LocalModels budgetTestModels(BlockingModel model) {
       return new LocalModels() {
-        public ChatModel chat(String configured) {
+        public ChatModel chat(String configured, int maxContextLength) {
           return model;
         }
 
