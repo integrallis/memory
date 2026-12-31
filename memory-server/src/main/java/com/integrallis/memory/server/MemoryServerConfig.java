@@ -119,6 +119,22 @@ public class MemoryServerConfig {
   }
 
   /**
+   * Each local chat stage's context bound (models#392): {@code
+   * memory.server.local-models.facts.max-context-length} and {@code
+   * memory.server.local-models.summarizer.max-context-length}, each passed with its own stage's
+   * load. Unset, a stage gets {@link LocalModels#CHAT_MAX_CONTEXT_LENGTH}; a value that is not a
+   * positive integer stops the server at startup.
+   */
+  @Bean
+  public LocalContextBounds localContextBounds(
+      @Value("${memory.server.local-models.facts.max-context-length:}") String facts,
+      @Value("${memory.server.local-models.summarizer.max-context-length:}") String summarizer) {
+    var bounds = LocalContextBounds.parse(facts, summarizer);
+    System.out.println("[memory-server] local context bounds: " + bounds.describe());
+    return bounds;
+  }
+
+  /**
    * Builds the hosted client a stage names with {@code openai:<id>} (#201). Never reached by a
    * default: a hosted model is an explicit opt-in.
    */
@@ -154,11 +170,12 @@ public class MemoryServerConfig {
    */
   public static com.integrallis.memory.api.inference.Summarizer summarizerFor(
       com.integrallis.memory.inference.ModelRef model,
+      LocalContextBounds bounds,
       LocalModels localModels,
       HostedModels hostedModels) {
     return model.local()
         ? new com.integrallis.memory.server.consolidation.LocalSummarizer(
-            localModels.chat(model.configured()))
+            localModels.chat(model.configured(), bounds.summarizer().tokens()))
         : hostedModels.summarizer(model.id());
   }
 
@@ -184,9 +201,12 @@ public class MemoryServerConfig {
       name = "memory.server.summarizer.enabled",
       havingValue = "true")
   public com.integrallis.memory.api.inference.Summarizer summarizer(
-      StageModels models, LocalModels localModels, HostedModels hostedModels) {
+      StageModels models,
+      LocalContextBounds bounds,
+      LocalModels localModels,
+      HostedModels hostedModels) {
     System.out.println("[memory-server] summarizer: " + models.summarizer().configured());
-    return summarizerFor(models.summarizer(), localModels, hostedModels);
+    return summarizerFor(models.summarizer(), bounds, localModels, hostedModels);
   }
 
   /**
@@ -290,6 +310,7 @@ public class MemoryServerConfig {
       @Value("${memory.facts.fail-on-error:false}") boolean failOnError,
       @Value("${memory.server.facts.salience:all}") String salience,
       com.integrallis.memory.api.inference.PredicateResolver resolver,
+      LocalContextBounds bounds,
       LocalModels localModels,
       HostedModels hostedModels) {
     if (!enabled) {
@@ -306,7 +327,7 @@ public class MemoryServerConfig {
                 : " vocabulary=" + vocabularyFile));
     if (model.local()) {
       return new com.integrallis.memory.server.extraction.LocalFactExtractor(
-          localModels.chat(model.configured()),
+          localModels.chat(model.configured(), bounds.facts().tokens()),
           resolver,
           maxOutputTokens,
           failOnError,

@@ -101,7 +101,7 @@ class ChatReplayServerTest {
     LocalModels liveStandIn() {
       return new LocalModels() {
         @Override
-        public ChatModel chat(String configured) {
+        public ChatModel chat(String configured, int maxContextLength) {
           synchronized (OPENED) {
             OPENED.add(configured);
           }

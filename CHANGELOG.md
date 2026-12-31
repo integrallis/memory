@@ -6,14 +6,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 - Local chat models take their context bound per load (ModelJars `ModelLoadOptions.maxContextLength`,
   ModelJars#277, in the pinned 0.1.86) instead of the JVM-global `models.purejava.maxContextLength`,
-  so two local models in one JVM each keep their own (models#392). The server opens its local chat
-  models bounded to 8192 as before and no longer sets the property at startup; an operator's `-D`
-  value no longer changes that bound. `/config` reports the same keys and values. Bench tools pass
-  `-PreaderMaxContext`/`-PprobeMaxContext` per load. A test fails if any source or build script names
-  the property.
+  so two local models in one JVM each keep their own (models#392). The server no longer sets the
+  property at startup. Each local chat stage has its own setting,
+  `memory.server.local-models.facts.max-context-length` and
+  `memory.server.local-models.summarizer.max-context-length`, both defaulting to 8192; an operator's
+  `-D` value no longer changes them. `/config` replaces `localMaxContextLength` and
+  `localMaxContextLengthSource` with `factsMaxContextLength`, `summarizerMaxContextLength` and
+  their `...Source` keys (`default` or `operator`). `LocalSessionSummarizer` gains
+  `builder(model).maxContextLength(n)`, default 8192, so its public constructor now opens bounded
+  to 8192 instead of at the runtime's default. Bench tools pass `-PreaderMaxContext`/
+  `-PprobeMaxContext` per load. A test fails if any source or build script names the property. CI's
+  build-job weight cache is now keyed on memory-inference's markers too, so SmolLM2 360M is cached.
 - The CLI parity test finds equal-score ties itself (the same fused score, or the same score on
   every signal) and compares only a tied run as a multiset, reporting each one; it no longer fails
   on whichever order each store's record IDs gave a tie (#74).
+
 - `hook capture` submits credential-redacted selected facts with HOOK authority, and `hook context`
   returns bounded labelled context in embedded and remote CLI modes (#74, #448). Admission and
   identity checks apply; capture receipts omit content. No coding-task accuracy claim is made.

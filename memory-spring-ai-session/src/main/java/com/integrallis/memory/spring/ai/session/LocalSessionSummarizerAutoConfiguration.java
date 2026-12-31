@@ -41,7 +41,9 @@ public class LocalSessionSummarizerAutoConfiguration {
   public LocalSessionSummarizer localSessionSummarizer(Environment environment) {
     var prefix = "integrallis.memory.session.summarizer.";
     var model = environment.getRequiredProperty(prefix + "model");
-    var maxTokens = environment.getProperty(prefix + "max-tokens", Integer.class, 512);
-    return new LocalSessionSummarizer(model, maxTokens);
+    var maxTokens =
+        environment.getProperty(
+            prefix + "max-tokens", Integer.class, LocalSessionSummarizer.DEFAULT_MAX_TOKENS);
+    return LocalSessionSummarizer.builder(model).maxTokens(maxTokens).build();
   }
 }

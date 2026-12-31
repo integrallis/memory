@@ -84,7 +84,7 @@ class LocalByDefaultTest {
   static LocalModels stubLocalModels() {
     return new LocalModels() {
       @Override
-      public ChatModel chat(String configured) {
+      public ChatModel chat(String configured, int maxContextLength) {
         OPENED.add(configured);
         failToOpen(configured);
         return new ChatModel() {
@@ -309,9 +309,11 @@ class LocalByDefaultTest {
     var failures =
         java.util.Map.<String, org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
             "summarizerFor",
-            () -> MemoryServerConfig.summarizerFor(defaults.summarizer(), local, hosted),
+            () ->
+                MemoryServerConfig.summarizerFor(
+                    defaults.summarizer(), LocalContextBounds.defaults(), local, hosted),
             "summarizer bean",
-            () -> wiring.summarizer(defaults, local, hosted),
+            () -> wiring.summarizer(defaults, LocalContextBounds.defaults(), local, hosted),
             "reranker bean",
             () -> wiring.reranker(defaults, local, hosted),
             "consolidation fallback",
@@ -325,6 +327,7 @@ class LocalByDefaultTest {
                     "arrival",
                     "",
                     defaults,
+                    LocalContextBounds.defaults(),
                     local,
                     hosted));
     failures.forEach(
@@ -354,7 +357,8 @@ class LocalByDefaultTest {
     var wiring = new MemoryServerConfig();
     var local = stubLocalModels();
     var hosted = failingHosted();
-    assertThat(wiring.summarizer(defaults, local, hosted)).isInstanceOf(LocalSummarizer.class);
+    assertThat(wiring.summarizer(defaults, LocalContextBounds.defaults(), local, hosted))
+        .isInstanceOf(LocalSummarizer.class);
     wiring.reranker(defaults, local, hosted);
     var none = new StaticListableBeanFactory();
     var consolidation =
@@ -367,6 +371,7 @@ class LocalByDefaultTest {
             "arrival",
             "",
             defaults,
+            LocalContextBounds.defaults(),
             local,
             hosted);
     assertThat(consolidation.enabled()).isTrue();

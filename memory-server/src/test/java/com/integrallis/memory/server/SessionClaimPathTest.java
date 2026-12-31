@@ -93,7 +93,7 @@ class SessionClaimPathTest {
     LocalModels scriptedLocalModels() {
       return new LocalModels() {
         @Override
-        public ChatModel chat(String configured) {
+        public ChatModel chat(String configured, int maxContextLength) {
           return new ChatModel() {
             @Override
             public String id() {
