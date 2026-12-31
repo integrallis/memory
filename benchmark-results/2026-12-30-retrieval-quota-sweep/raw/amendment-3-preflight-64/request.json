@@ -1,0 +1,38 @@
+{
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "length",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "<think>\nOkay, the question is asking for the three-letter airport code that serves Phoenix Sky Harbor. Let me check the reference passages.\n\nIn passage [1], it says Phoenix Sky Harbor International Airport has the IATA code PHX. The IATA code is typically the three-letter code. Passage [2] mentions Tucson",
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1798708893,
+    "id": "chatcmpl-local-1",
+    "model": "org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3",
+    "modeljars": {
+      "json_mode": "off",
+      "max_tokens": 64,
+      "max_tokens_defaulted": false,
+      "runtime": "modeljars/rust-ffm template=chatml",
+      "seed": 390,
+      "stop_reason": "MAX_TOKENS",
+      "stripped_thinking": false,
+      "temperature": 0.0,
+      "top_p": 1.0
+    },
+    "object": "chat.completion",
+    "system_fingerprint": "modeljars/rust-ffm template=chatml",
+    "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 112,
+      "total_tokens": 176
+    }
+  },
+  "seconds": 5.305,
+  "status": 200
+}

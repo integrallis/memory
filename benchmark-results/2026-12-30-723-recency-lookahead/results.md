@@ -87,7 +87,7 @@
 
 - G3 one order under every lookahead (k=2 prefix of k=5 prefix of k=10), 48336 query-configurations: **pass**
 - G4 `L0` equals recency off, 12884 query-configurations: **pass**
-- G5 as frozen, recency-off rows identical across the six `L` arms: **FAIL, 11 arm-runs** (not gating after the amendment in the README log)
+- G5 as frozen, recency-off rows identical across the six `L` arms: **FAIL, 11 arm-runs** (a gate failure; the README log explains the wrong premise)
   - hybrid-recency-off, lme-a k=2 L0: 12 of 119 queries differ from L9
   - hybrid-recency-off, lme-a k=5 L0: 18 of 119 queries differ from L9
   - hybrid-recency-off, lme-a k=10 L0: 29 of 119 queries differ from L9
@@ -102,12 +102,23 @@
 - G5a (amendment) `semantic-only-recency-off` identical across the six `L` arms: **pass**
 - G6 untimed controls identical across `L0`, `L9`, `L27` and to recency off: **FAIL**
 
-Every frozen gate is evaluated over all 81 runs, the controls included. The frozen G5 fails: its premise was wrong for hybrid (README log, 2026-12-30T22:25Z), and it is reported as failed. The decision below is read with every other frozen gate applied as written.
+Every frozen gate is evaluated over all 81 runs, the controls included, and counted below. The frozen G5 fails: its premise was wrong for hybrid (README log, 2026-12-30T22:25Z and the correction of 2026-12-31).
 
 - G7 replicate byte-identical: **pass**
 
 ## GATE FAILURES: nothing below is interpreted
 
+- G5 (frozen) hybrid-recency-off lme-a k=2 L0: 12 of 119 queries differ from L9
+- G5 (frozen) hybrid-recency-off lme-a k=5 L0: 18 of 119 queries differ from L9
+- G5 (frozen) hybrid-recency-off lme-a k=10 L0: 29 of 119 queries differ from L9
+- G5 (frozen) hybrid-recency-off lme-b k=2 L0: 32 of 360 queries differ from L9
+- G5 (frozen) hybrid-recency-off lme-b k=5 L0: 55 of 360 queries differ from L9
+- G5 (frozen) hybrid-recency-off lme-b k=10 L0: 104 of 360 queries differ from L9
+- G5 (frozen) hybrid-recency-off locomo k=2 L0: 126 of 1535 queries differ from L9
+- G5 (frozen) hybrid-recency-off locomo k=5 L0: 227 of 1535 queries differ from L9
+- G5 (frozen) hybrid-recency-off locomo k=5 L3: 1 of 1535 queries differ from L9
+- G5 (frozen) hybrid-recency-off locomo k=10 L0: 382 of 1535 queries differ from L9
+- G5 (frozen) hybrid-recency-off locomo k=10 L3: 3 of 1535 queries differ from L9
 - G6 2wiki hybrid: L0 differs from L9
 - G6 2wiki hybrid-recency-off: L0 differs from L9
 - G6 hotpotqa hybrid: L0 differs from L9
@@ -276,7 +287,7 @@ Hybrid fetches `(k + L) x 4` candidates per retriever; a single channel `max(4k,
 
 ## Decision (README "Decision rule", applied mechanically)
 
-**Not applied as frozen: 4 gate failure(s) above.** What the rule would give is computed below for reference only; it is not a decision of this record (owner decision of 2026-12-31, README log: keep 9 meanwhile).
+**Not applied as frozen: 15 gate failure(s) above.** What the rule would give is computed below for reference only; it is not a decision of this record (owner decision of 2026-12-31, README log: keep 9 meanwhile).
 
 - `L0`: LongMemEval-S (0-499) beats in [none], loses in [none]; LoCoMo-10 turns beats in [recall@10], loses in [none] -> does not qualify
 - `L3`: LongMemEval-S (0-499) beats in [none], loses in [none]; LoCoMo-10 turns beats in [recall@10, MRR@10], loses in [none] -> does not qualify

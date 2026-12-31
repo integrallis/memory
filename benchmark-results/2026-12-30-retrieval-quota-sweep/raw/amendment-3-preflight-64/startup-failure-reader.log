@@ -1,0 +1,4 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Exception in thread "main" java.lang.IllegalArgumentException: unknown option --max-context
+	at com.integrallis.memory.bench.reader.LocalReader.parse(LocalReader.java:100)
+	at com.integrallis.memory.bench.reader.LocalReader.main(LocalReader.java:46)

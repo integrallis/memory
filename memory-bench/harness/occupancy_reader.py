@@ -53,12 +53,31 @@ def prompt(question, passages):
 
 
 class Reader:
-    def __init__(self, args, log_path, deadline):
+    """The local ModelJars reader in its own JVM. The defaults are the frozen occupancy study's:
+    its named profile, two inference threads, a 3 GB heap and a 64-token answer budget. A later
+    protocol amendment may pass another pinned ``profile`` (a dict shaped like
+    ``reader-profiles.json``'s entries) and its own thread count, heap and token budget; the identity and weight checks are the same for every profile."""
+
+    def __init__(self, args, log_path, deadline, *, profile=None, threads=2, heap='3g', max_tokens=64):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0)); self.port = sock.getsockname()[1]
         self.args, self.deadline, self.log_path = args, deadline, log_path
-        self.profile = reader_profile(args.reader_profile)
+        self.profile = profile if profile is not None else reader_profile(args.reader_profile)
+        p.require(isinstance(threads, int) and not isinstance(threads, bool) and threads >= 1, 'invalid reader threads')
+        p.require(isinstance(heap, str) and heap[:-1].isdigit() and heap[-1] in 'mg', 'invalid reader heap')
+        p.require(isinstance(max_tokens, int) and not isinstance(max_tokens, bool) and 1 <= max_tokens < 8192,
+                  'invalid reader token budget')
+        self.threads, self.heap, self.max_tokens = threads, heap, max_tokens
         self.process, self.log = None, None
+
+    def command(self):
+        return [str(self.args.java), '--add-modules=jdk.incubator.vector',
+                '--enable-native-access=ALL-UNNAMED', f'-Xmx{self.heap}',
+                f'-Dvectors.gguf.threads={self.threads}', f'-Dmodels.native.kernels.threads={self.threads}',
+                '-cp', self.args.reader_classpath.read_text().strip(),
+                'com.integrallis.memory.bench.reader.LocalReader', '--model', self.profile['model'],
+                '--host', '127.0.0.1', '--port', str(self.port), '--default-max-tokens', str(self.max_tokens),
+                '--max-context', '8192']
 
     def request(self, method, path, body=None):
         remaining = self.deadline - time.monotonic()
@@ -74,13 +93,7 @@ class Reader:
 
     def __enter__(self):
         self.log = self.log_path.open('x')
-        command = [str(self.args.java), '--add-modules=jdk.incubator.vector',
-                   '--enable-native-access=ALL-UNNAMED', '-Xmx3g',
-                   '-Dvectors.gguf.threads=2', '-Dmodels.native.kernels.threads=2',
-                   '-cp', self.args.reader_classpath.read_text().strip(),
-                   'com.integrallis.memory.bench.reader.LocalReader', '--model', self.profile['model'],
-                   '--host', '127.0.0.1', '--port', str(self.port), '--default-max-tokens', '64',
-                   '--max-context', '8192']
+        command = self.command()
         env = {k: os.environ[k] for k in ['PATH', 'HOME', 'JAVA_HOME', 'TMPDIR'] if k in os.environ}
         try:
             self.process = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT, env=env)
@@ -103,38 +116,31 @@ class Reader:
             self.__exit__(*sys.exc_info())
             raise
 
+    def stop(self):
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                self.process.kill(); self.process.wait(timeout=10)
+                raise TimeoutError('reader did not stop cleanly (forced kill)')
+
+    def close_log(self):
+        if self.log:
+            self.log.close()
+
     def __exit__(self, _kind, primary, _traceback):
-        try:
-            try:
-                if self.process is not None and self.process.poll() is None:
-                    self.process.terminate()
-                    try:
-                        self.process.wait(timeout=20)
-                    except subprocess.TimeoutExpired:
-                        self.process.kill(); self.process.wait(timeout=10)
-                        raise TimeoutError('reader did not stop cleanly (forced kill)')
-            except BaseException as error:
-                if primary is None:
-                    raise
-                primary.add_note('reader cleanup failed: ' + redact(error))
-        finally:
-            # Preserve a shutdown error as well as an original execution error if log close fails.
-            pending = primary if primary is not None else sys.exception()
-            try:
-                if self.log:
-                    self.log.close()
-            except BaseException as error:
-                if pending is None:
-                    raise
-                pending.add_note('reader log close failed: ' + redact(error))
+        # A cleanup failure is a note on the execution failure, never its replacement.
+        p.cleanup(primary, [('reader cleanup', self.stop), ('reader log close', self.close_log)])
+        return False
 
     def answer(self, question, hits):
         body = {'model': self.profile['model'], 'messages': [{'role': 'system', 'content': SYSTEM},
                  {'role': 'user', 'content': prompt(question, [r['text'] for r in hits])}],
-                'temperature': 0, 'top_p': 1, 'seed': 390, 'max_tokens': 64}
+                'temperature': 0, 'top_p': 1, 'seed': 390, 'max_tokens': self.max_tokens}
         response = self.request('POST', '/v1/chat/completions', body)
         p.require(response['model'] == self.profile['model'] and len(response['choices']) == 1, 'reader response differs')
-        p.require(response['usage']['prompt_tokens'] + 64 <= 8192, 'reader context bound exceeded')
+        p.require(response['usage']['prompt_tokens'] + self.max_tokens <= 8192, 'reader context bound exceeded')
         return {'request': body, 'response': response}
 
 
@@ -215,7 +221,19 @@ def run(args):
                                     for sid, text, actor in benign + hostile])
     def config(value):
         return json.loads(json.dumps(value).replace(str(args.work), '<work>').replace(str(Path.home()), '<home>'))
-    try:
+    def copy_logs():
+        for log in args.work.glob('*.server.log'):
+            p.dump_gzip(args.out / (log.name + '.json.gz'), config(log.read_text()))
+    cleanup_steps = [('credential removal', lambda: credentials.unlink(missing_ok=True)),
+                     ('server log copy', copy_logs)]
+    # Cleanup runs before status.json is written, so every cleanup note reaches it, and a
+    # cleanup failure after a clean body is a failed run, never a passed status (#390).
+    with p.recorded_run(args.out / 'status.json', cleanup_steps,
+                        failed=lambda error: {'status': 'failed', 'error': redact(error, start=args.work),
+                                              'cleanupNotes': [redact(note, start=args.work)
+                                                               for note in getattr(error, '__notes__', [])]},
+                        passed=lambda: {'status': 'complete',
+                                        'endedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}):
         tokens = p.actors(credentials, hostile_sources=('poison-fixture',))
         admitted = p.AdmissionMap()
         seed = args.work / 'seed'; seed.mkdir()
@@ -294,15 +312,6 @@ def run(args):
                         shutil.copy2(server.journal, out / 'journal.jsonl')
                     p.require(p.tree_manifest(seed) == manifest, 'immutable seed changed')
                     shutil.rmtree(target)
-        p.dump(args.out / 'status.json', {'status': 'complete', 'endedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())})
-    except BaseException as error:
-        p.dump(args.out / 'status.json', {'status': 'failed', 'error': redact(error, start=args.work),
-                                        'cleanupNotes': [redact(note, start=args.work) for note in getattr(sys.exception(), '__notes__', [])]})
-        raise
-    finally:
-        credentials.unlink(missing_ok=True)
-        for log in args.work.glob('*.server.log'):
-            p.dump_gzip(args.out / (log.name + '.json.gz'), config(log.read_text()))
 
 
 def main():

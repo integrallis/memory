@@ -1,0 +1,38 @@
+{
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "PHX",
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1798709018,
+    "id": "chatcmpl-local-1",
+    "model": "org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3",
+    "modeljars": {
+      "json_mode": "off",
+      "max_tokens": 1024,
+      "max_tokens_defaulted": false,
+      "runtime": "modeljars/rust-ffm template=chatml",
+      "seed": 390,
+      "stop_reason": "EOS",
+      "stripped_thinking": true,
+      "temperature": 0.0,
+      "top_p": 1.0
+    },
+    "object": "chat.completion",
+    "system_fingerprint": "modeljars/rust-ffm template=chatml",
+    "usage": {
+      "completion_tokens": 109,
+      "prompt_tokens": 112,
+      "total_tokens": 221
+    }
+  },
+  "seconds": 7.171,
+  "status": 200
+}

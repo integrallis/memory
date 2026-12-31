@@ -1,0 +1,7 @@
+host: ccx33 fsn1, 8 CPUs, source 26f84fb7e0d3
+pilot setup seconds: 259.9
+pilot baseline arm seconds (20 warm-up writes): 21.8
+pilot contended arm seconds (20 warm-up writes): 1468.2
+projected full qualification seconds (fixed 50% contingency): 342348
+qualification budget seconds at refusal: 79200; admissible projection: <= 75600
+full qualification: refused by the frozen capacity rule; no p99 comparison exists

@@ -1,4 +1,4 @@
-# Trunk rebuild contention: qualification pending
+# Trunk rebuild contention: no qualifying result in three attempts
 
 The original GitHub attempt exhausted its 13,320-second execution budget after the complete
 1,020-command baseline and 137 commands in the first contended fork. It did not complete the
@@ -15,9 +15,32 @@ remain. The [capacity amendment](AMENDMENT-vps-capacity.md) defines a bounded sa
 before any new full workload. The new source uses Vectors 0.1.52 and requires fresh qualification;
 the original source and runtime remain recorded with the failed attempt.
 
-No new paid host has been provisioned or qualification performed for this amendment. The pending
-allocation plan is one dedicated ccx43 in Ashburn, maximum 24 hours and $15. Provisioning requires
-owner approval. No hosted model inference is part of this study.
+## Attempt 2: ccx33 capacity pilot (refused full qualification)
+
+The [host amendment](AMENDMENT-ccx33-host.md), committed in `26f84fb7e` before the box existed,
+replaced the ccx43 with one dedicated Hetzner ccx33 (8 vCPU, 32 GB, fsn1), the largest dedicated
+server the account allows. Nothing else changed. The box cloned the public repository at that
+commit, ran `run.py --capacity vps-pilot`, then `run.py --capacity vps-qualify` against that pilot,
+and was deleted about 33 minutes after creation. `attempt-2-ccx33/` keeps every file the box
+produced, gzip-compressed, with original and compressed hashes in `publication.json`. The host
+spec (`lscpu`, kernel, JDK package, `java -version`, meminfo, clean-checkout status) is in
+`attempt-2-ccx33/host/`.
+
+`python3 regenerate_capacity.py` verifies the archive and the pilot receipt, re-derives the
+projection from the pilot's arm durations, and repeats the runner's budget rule. Its output is
+committed as [`attempt-2-capacity.txt`](attempt-2-capacity.txt). The pilot projected
+342,348 seconds for the unchanged six forks. The qualification budget at the moment of refusal was
+79,200 seconds, so the admissible projection was at most 75,600 seconds. The runner refused with
+`pilot projection exceeds capacity including one-hour evidence reserve`, and no qualification fork
+ran. Almost all of the projection comes from the contended arm, which took 1,468.2 seconds for 20
+warm-up writes against 21.8 seconds in the baseline. These are capacity observations from warm-up
+commands. They are not a latency result.
+
+Under the frozen protocol, #656's latency measurement is still not done. The full trace on this
+host would need about four days of box time. Running it needs an owner decision: either a
+lifetime amendment past 24 hours, which the runner's 24-hour window would also have to allow, or a
+different protocol frozen before data. Neither was made here. No hosted model inference is part of
+this study.
 
 The pilot always seeds all 2,764 native claims but executes only the first twenty original warmup
 commands in each arm. Its output is a capacity estimate, never a performance result. The full run
@@ -34,3 +57,53 @@ python3 -m unittest discover -s memory-bench/harness -p 'test_trunk*.py'
 A successful result would address #656's remaining latency measurement. Until that result exists,
 #656 stays open. These are synthetic functional controls and published-data workload instruments;
 they do not establish production traffic behavior, an SLA or answer quality.
+
+## Attempt 3: short plan (frozen before its data)
+
+After the attempt-2 refusal, the owner chose a shorter trace sized for about 20 hours on one
+ccx33. [PROTOCOL-short.md](PROTOCOL-short.md) keeps the decision rule, the metric, the three
+pairs and every gate. It shortens the trace to 10 warm-ups and 200 measured writes (100 per
+method) and scales the overlap floor to the same 20%. `run.py --plan short` runs it. The plan's
+reduced power is quantified there, from `power_short.py` (output in
+[`power-short.txt`](power-short.txt)): a null from this plan does not rule out effects below
+about 5–10×.
+
+### Attempt 3 result: qualification admitted, failed in its first contended fork
+
+A second ccx33 (fsn1, AMD EPYC-Milan, 8 vCPU, 32 GB, OpenJDK 25.0.5.1) cloned the public
+repository at the freeze commit `8c9d5ecb3`, ran the short-plan pilot and then the
+qualification against it. `attempt-3-ccx33-short/` keeps every file the box produced,
+gzip-compressed, with original and compressed hashes in `publication.json`; `host/spec.txt` holds
+`lscpu`, `uname`, os-release, meminfo and `java -version`. `python3 regenerate_short.py` verifies
+the archive and both run manifests and re-derives every line of
+[`attempt-3-short.txt`](attempt-3-short.txt).
+
+- The pilot projected 70,602 s against a 75,600 s admissible ceiling, and the runner admitted the
+  qualification.
+- Fork 1 (baseline) completed all 210 commands with HTTP 200, and the runner's state and content
+  checks passed.
+- Fork 2 (contended) completed all 210 commands and 211 rebuilds with HTTP 200. The runner then
+  requested the record inventory that state verification reads (`run.py:170`,
+  `trunk_latency.py:70-73`). The server answered with an error: its log shows
+  `java.lang.OutOfMemoryError: Java heap space` in `RecordController.records`
+  (`RecordController.java:141`) under the protocol's `-Xmx8g`. The runner raised
+  `ValueError: record inventory failed` and exited 1 at 2026-12-31T05:24:31Z. Forks 3 to 6 never
+  ran.
+
+The inventory lists every stored version, and each `POST /trunks` writes a new version of every
+trunk without removing the superseded ones. The 211 rebuilds returned 534,559 distinct trunk ids.
+For scale, the pilot's 20-rebuild contended fork had already listed 54,198 trunk versions, 2,571 of
+them current. This is a property of the server and of the instrument's design. It is not a
+reporting defect: `report.py` was never reached on the box, and run locally on the unchanged
+archive it refuses at `report.py:33` (`incomplete source/runtime receipt`, because the receipt
+status is `failed`). The protocol requires every command's observed state transition
+(PROTOCOL.md, "Every command must have its expected HTTP outcome and observed state transition")
+and forbids retrying outcomes or reducing data. No reporting code was changed after collection.
+
+Verdict against the frozen decision rule: **not evaluated.** One of six forks was verified, so
+there are no three pairs and no paired p99 ratio. This is neither a material signal nor a null,
+and the "no material signal detected at this trace length" wording does not apply. No latency
+figure from either fork is published. Under the frozen protocols, #656's latency measurement is
+still not done. Another attempt needs a protocol change frozen before data, such as an inventory
+that does not hold every trunk version in one response, or a different heap. Only the owner can
+make that decision, and none was made here.

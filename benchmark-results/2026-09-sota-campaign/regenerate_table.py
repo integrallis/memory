@@ -316,11 +316,13 @@ def campaign_cells(runs):
 
 # Records with no cell on the page, and why. Text only: no number belongs here.
 UNCOVERED_REASON = {
-    "2026-12-30-trunk-write-latency": "incomplete native HTTP contention attempt retained with lossless artifact hashes; capacity pilot protocol only, no qualifying latency comparison",
+    "2026-12-30-723-recency-lookahead": "recency-lookahead arms on LongMemEval-S and LoCoMo with untimed controls; as frozen not interpreted (gates G5 and G6 fail, one cause, #844), 9 kept by owner decision; retrieval only, no reader-quality or timing claim",
+    "2026-12-30-trunk-write-latency": "incomplete native HTTP contention attempt retained with lossless artifact hashes; ccx33 capacity pilot refused the original plan; the short plan was admitted but its first contended fork failed record inventory (server out of heap), no qualifying latency comparison",
     "2026-12-30-context-slices": "native evidence-delivery and exact combined-text budget conformance for diagnostic slice policies; no recommended allocation, reader-quality or latency claim",
     "2026-12-30-index-selector-parity": "published native evidence-turn availability under exact index budgets; neither static selector passes the frozen parity gate, no reader accuracy or latency claim",
     "2026-12-30-current-version-coverage": "complete native correction delivery and bounded-context warning conformance on two edit datasets; small-budget refusals retained, no reader quality or default qualification",
     "2026-12-30-occupancy-reader": "incomplete native reader attempt; partial progress retained, no accuracy or quota-effectiveness qualification",
+    "2026-12-30-retrieval-quota-sweep": "in-process retrieval trust-quota sweep on PoisonedRAG/NQ; q=0.3 keeps clean-evidence recall within the frozen bound in hybrid mode and misses it in semantic mode; local-reader arm: with Qwen3 1.7B the clean control scored 48/100, below the frozen 50 floor; with Qwen3 8B (AMENDMENT-3) the control passed at 50/100 and q=0.3 scored 26/100, missing the frozen 5% bound, a negative result",
     "2026-12-30-judge-agreement": "retrospective complete paired-verdict agreement on E112 answers; GPT-5 changes model and prompt, no vendor-score correction or LoCoMo qualification",
     "2026-12-30-tiered-context": "native-session representation and scoped-expansion conformance; actual-token overruns and additional expansion costs retained, no reader-quality or hard-token-budget qualification",
     "2026-12-30-dream-stage-applicability": "per-stage native-dialogue proposal counts and citation conformance; no accepted generation or reader-quality qualification",

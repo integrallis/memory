@@ -15,10 +15,45 @@ Records what has changed in the codebase. Entries are factual and added as work 
   LoCoMo raw turns (`locomo-turns`, the C3/C5 haystack), a `lookahead` ablation group, and files
   query vectors by query id, since LoCoMo's question ids contain a slash.
 
+- `LocalReader` accepts `--max-context`. `main` read it and the harness reader passed it, but the
+  option parser refused it, so every bounded local-reader launch exited at startup. A test now
+  checks that every option `main` reads is accepted. `occupancy_reader.Reader` takes an optional
+  pinned profile, thread count, heap and answer-token budget; its defaults stay the frozen
+  occupancy study's (2 threads, 3 GB, 64 tokens). The retrieval-quota record adds AMENDMENT-3,
+  a local-reader attempt with Qwen3 8B (#390).
+
+- `PoisoningSweep` runs the retrieval trust-quota sweep with `-Dmemory.bench.quotaSweepOut=<file>`
+  (#390): clean, marked-untrusted at quotas 1.0 to 0.0, and unmarked arms in semantic and hybrid
+  modes. It writes per-question rows with the untrusted fraction of the top k, the quota's
+  exclusions as the recall trace records them, and gold hits. That path refuses inputs other than
+  the frozen protocol's and fails instead of printing "nothing to measure". Record:
+  `benchmark-results/2026-12-30-retrieval-quota-sweep`, whose local-reader arm (`run_reader.py`,
+  `box-reader.sh`) writes per-question `accuracy_with_quota` rows.
+
 - The benchmark loads HotpotQA and 2WikiMultihopQA again: their document ids are article titles,
   some with commas, which a record id may not hold since #696. `SupportingFactsEvalSet` maps each
   title to a reversible, collision-free id (`%` to `%25`, `,` to `%2C`) for documents and gold
   alike, and `EvalSet.Query` refuses a document id holding the separator at load (#723).
+
+- Trunk contention study (#656), attempt 3 (short plan, ccx33): the pilot was admitted
+  (70,602 s against a 75,600 s ceiling), but the first contended fork's record inventory failed:
+  the server ran out of its 8 GB heap listing every retained trunk version, after 211 rebuilds had
+  returned 534,559 trunk ids. One of six forks verified, so the decision rule was not evaluated.
+  The archive re-derives with `regenerate_short.py`.
+
+- Trunk contention study (#656): a capacity pilot on a dedicated ccx33 projected the unchanged
+  full qualification at 342,348 s against a 75,600 s admissible ceiling, and the runner refused
+  the full run. No p99 comparison exists; the archived pilot re-derives with
+  `regenerate_capacity.py`.
+
+- Poisoning and trunk-latency harness servers (`principal_poisoning`, `quota_poisoning`,
+  `occupancy_reader`, `trunk_latency`) no longer let a forced shutdown replace the error that
+  started it. Shutdown, log-close, credential-removal and server-log-copy failures are attached to
+  that error as redacted notes. The three poisoning drivers now run cleanup before writing
+  `status.json`, so the status carries every note, and a clean run whose cleanup fails records
+  `failed` rather than `passed`. `model_ids.redact` prints an exception with its notes, and now
+  matches every pattern against the original text, so a configured-key fragment inside an `sk-`
+  key no longer leaves that key's tail unredacted (#390).
 
 - Local chat models take their context bound per load (ModelJars `ModelLoadOptions.maxContextLength`,
   ModelJars#277, in the pinned 0.1.86) instead of the JVM-global `models.purejava.maxContextLength`,
