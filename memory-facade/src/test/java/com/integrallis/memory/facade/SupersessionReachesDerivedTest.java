@@ -658,6 +658,9 @@ class SupersessionReachesDerivedTest {
       racing.remember(SELF, claim("spouse", "igor-of-kiev", "spouse", "Olga of Kiev", 1));
       racing.remember(SELF, claim("birth", "igor-of-kiev", "birth-place", "Novgorod", 2));
       racing.rebuildTrunks(SELF, JORDAN, TrunkStrategy.fixed(3), 3, 40, LATER);
+      // A claim the first build did not see, so the held rebuild has a changed trunk to write and
+      // embed: a rebuild keeps an unchanged trunk without embedding it (#840).
+      racing.remember(SELF, claim("death", "igor-of-kiev", "death-place", "Kyiv", 2));
       holdFirstTrunk.set(true);
 
       var pool = java.util.concurrent.Executors.newFixedThreadPool(2);

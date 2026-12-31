@@ -1873,13 +1873,15 @@ public final class Memory implements AutoCloseable {
    * Rebuilds the segment's trunks as the caller and answers with the ids written ({@code POST
    * /trunks}).
    *
-   * <p>Every current trunk is retired first, by supersession, so a stale rendering does not compete
-   * with the fresh one and an earlier compaction stays answerable as of when it was believed. The
-   * segment is then compacted under {@link ClaimTrunk#notRemoved}, the filter a removal re-derives
-   * under, so a rebuild never narrates a deleted, forgotten or erased claim again (#267). While
-   * agent memories are private, only claims no agent owns are compacted (#233): a trunk is written
-   * under the user's scope, which every agent acting for the user may read. A segment-wide
-   * operation, so the user's to run while agent memories are private, as curation is.
+   * <p>A current trunk whose re-derivation is the same memory is kept (#840); every other current
+   * trunk is retired, by supersession, so a stale rendering does not compete with the fresh one and
+   * an earlier compaction stays answerable as of when it was believed. Stored trunk versions so
+   * grow with changes to the claims, not with the number of rebuilds. The segment is then compacted
+   * under {@link ClaimTrunk#notRemoved}, the filter a removal re-derives under, so a rebuild never
+   * narrates a deleted, forgotten or erased claim again (#267). While agent memories are private,
+   * only claims no agent owns are compacted (#233): a trunk is written under the user's scope,
+   * which every agent acting for the user may read. A segment-wide operation, so the user's to run
+   * while agent memories are private, as curation is.
    *
    * @param now when the rebuild happens: the retirement's time and the narration's "now"
    */
@@ -1905,29 +1907,18 @@ public final class Memory implements AutoCloseable {
       int maxHops,
       int maxClaims,
       Instant now) {
-    // Retired at `now`, the instant the new trunks start at, not at the clock's later reading: a
-    // trunk still valid at its successor's start is that successor's exact duplicate, so a rebuild
-    // over unchanged claims would admit nothing and leave no trunk current.
-    var retired = new java.util.ArrayList<String>();
+    // The current trunks a rebuild may replace. A trunk the curator may not write is not among
+    // them (review 2 of #630): retiring it threw part way, and a rebuild writes no replacement the
+    // curator may not write either, so it stays current rather than leaving its claims with no
+    // trunk.
+    var replaceable = new java.util.ArrayList<MemoryRecord>();
     for (var existing : engine.records(scope)) {
       if (ClaimTrunk.TRUNK_TYPE.equals(existing.typeId())
           && existing.validity().isValidAt(now)
-          // A trunk the curator may not write is not retired (review 2 of #630): retiring it
-          // threw part way, and a rebuild writes no replacement the curator may not write either,
-          // so it stays current rather than leaving its claims with no trunk.
           && secured.permits(who, existing, com.integrallis.memory.api.security.Permission.WRITE)) {
-        var claim =
-            com.integrallis.memory.api.temporal.InvalidationClaim.of(
-                now,
-                com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
-                who.id(),
-                now);
-        if (secured.invalidate(who, scope, existing.id(), claim)) {
-          retired.add(existing.id());
-        }
+        replaceable.add(existing);
       }
     }
-    sourcesRemoved(who, scope, retired);
     var agentPrivate = secured.isolation().agentPrivate();
     java.util.function.Predicate<MemoryRecord> shared =
         record -> !agentPrivate || record.scope().agentId().isEmpty();
@@ -1958,6 +1949,17 @@ public final class Memory implements AutoCloseable {
               now,
               eligible.and(record -> accessGroupOf(record, scope).equals(group))));
     }
+    // A current trunk whose re-derivation is the same memory (#840), by sameTrunkKey, is kept
+    // rather than retired and written again:
+    // it already says what the rebuild would write, so the stored version that holds is the one
+    // that held, and an unchanged segment stores no new version however often it is rebuilt.
+    // Without this every rebuild wrote a copy of every trunk and kept the old ones as history, so
+    // stored versions grew with rebuilds, not with changes.
+    var candidates = new java.util.ArrayList<MemoryRecord>();
+    // Each candidate as admission would store it now (authorship, restated agents, the PII
+    // policy's redaction, annotation and sensitivity raise): a stored trunk is kept only when it
+    // equals that, so a policy or detector change re-admits it rather than keeping it unchanged.
+    var asAdmitted = new java.util.IdentityHashMap<MemoryRecord, MemoryRecord>();
     for (var trunk : trunks) {
       var access =
           com.integrallis.memory.api.security.AccessPolicy.narrowest(
@@ -1978,6 +1980,46 @@ public final class Memory implements AutoCloseable {
         // them with no replacement.
         continue;
       }
+      candidates.add(record);
+      asAdmitted.put(record, secured.admissibleDerived(engineToken, who, record));
+    }
+    var unchanged = new java.util.HashMap<String, java.util.ArrayDeque<MemoryRecord>>();
+    for (var existing : replaceable) {
+      unchanged
+          .computeIfAbsent(sameTrunkKey(existing), k -> new java.util.ArrayDeque<>())
+          .add(existing);
+    }
+    var keptFor = new java.util.IdentityHashMap<MemoryRecord, String>();
+    for (var record : candidates) {
+      var same = unchanged.get(sameTrunkKey(asAdmitted.get(record)));
+      if (same != null && !same.isEmpty()) {
+        keptFor.put(record, same.poll().id());
+      }
+    }
+    // Retired at `now`, the instant the new trunks start at, not at the clock's later reading: a
+    // trunk still valid at its successor's start is that successor's exact duplicate, so a rebuild
+    // would admit nothing and leave no trunk current.
+    var retired = new java.util.ArrayList<String>();
+    for (var stale : unchanged.values()) {
+      for (var existing : stale) {
+        var claim =
+            com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                now,
+                com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
+                who.id(),
+                now);
+        if (secured.invalidate(who, scope, existing.id(), claim)) {
+          retired.add(existing.id());
+        }
+      }
+    }
+    sourcesRemoved(who, scope, retired);
+    for (var record : candidates) {
+      var kept = keptFor.get(record);
+      if (kept != null) {
+        written.add(kept);
+        continue;
+      }
       var decision =
           secured.admitDerived(
               engineToken,
@@ -1994,6 +2036,26 @@ public final class Memory implements AutoCloseable {
               : record.id());
     }
     return List.copyOf(written);
+  }
+
+  /**
+   * What makes a stored trunk the same memory a rebuild would store now (#840), comparing the
+   * stored record with the candidate as admission would store it ({@code admissibleDerived}): the
+   * same segment, type, narration, access and every metadata key, {@code derivedFrom}, authorship,
+   * restated agents and PII notes included. Only what differs between two writes of one memory is
+   * left out: the writer (who ran the rebuild) and the record's id, validity and vector, none of
+   * which this key reads.
+   */
+  static String sameTrunkKey(MemoryRecord trunk) {
+    var metadata = new java.util.TreeMap<>(trunk.metadata());
+    metadata.remove(com.integrallis.memory.api.provenance.Authorship.WRITER);
+    return String.join(
+        "\u001f",
+        trunk.scope().segmentKey(),
+        trunk.typeId(),
+        trunk.content(),
+        metadata.toString(),
+        trunk.access().toString());
   }
 
   /**
