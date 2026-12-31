@@ -380,11 +380,12 @@ class SpeakerHookErasureTest {
   }
 
   /**
-   * #843 rr5: a window appended whole re-sends one stored "yes" and adds a new one. Only as many
-   * copies as were stored count as re-sent: the extra one is Tom's and is stamped so.
+   * #843 rr6: a window appended whole stamps only its tail after the last turn it shares with what
+   * is stored. Here it re-sends one stored "yes" and repeats it: the repeat is not after the last
+   * shared turn (it is one), so neither copy is stamped as Tom's, and Dana keeps hers.
    */
   @Test
-  void aFallbackWindowStampsOnlyTheCopiesBeyondTheReSentOnes() {
+  void aFallbackWindowStampsOnlyItsTailAfterTheLastSharedTurn() {
     var store = provider().chatMemoryStore();
     speaking.set("dana");
     store.updateMessages("chat-1", List.of(UserMessage.from("yes")));
@@ -396,9 +397,112 @@ class SpeakerHookErasureTest {
             T0,
             Trust.REPORTED);
     speaking.set("tom");
+    store.updateMessages(
+        "chat-1", List.of(UserMessage.from("yes"), UserMessage.from("yes"), UserMessage.from(TOM)));
+    assertThat(stampedBy("dana", "yes")).isEqualTo(1);
+    assertThat(stampedBy("tom", "yes")).isZero();
+    assertThat(stampedBy("tom", TOM)).isEqualTo(1);
+  }
+
+  /**
+   * #843 rr6: a window that neither continues what is stored nor shares any turn with it cannot be
+   * told apart from a re-send of erased words, so none of it is stamped.
+   */
+  @Test
+  void aFallbackWindowSharingNoTurnStampsNothing() {
+    memory
+        .sessions()
+        .append(
+            SESSION,
+            MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "out-of-band note", T0),
+            T0,
+            Trust.REPORTED);
+    speaking.set("tom");
+    provider().chatMemoryStore().updateMessages("chat-1", List.of(UserMessage.from(TOM)));
+    assertThat(transcript()).contains(TOM);
+    assertThat(stampedBy("tom", TOM)).isZero();
+  }
+
+  /**
+   * #843 rr5, continuing window: a stored failed "yes" is matched as a multiset, so a window that
+   * re-sends it once and says it once more stamps only the second as Tom's.
+   */
+  @Test
+  void aContinuingWindowCountsReSentFailedCopies() {
+    var store = provider().chatMemoryStore();
+    speaking.set("dana");
+    store.updateMessages("chat-1", List.of(UserMessage.from("yes")));
+    var turn = memory.sessions().get(SESSION, T0).orElseThrow().messages().getFirst();
+    memory.sessions().markTurnFailed(SESSION, turn, T0);
+    speaking.set("tom");
     store.updateMessages("chat-1", List.of(UserMessage.from("yes"), UserMessage.from("yes")));
     assertThat(stampedBy("dana", "yes")).isEqualTo(1);
     assertThat(stampedBy("tom", "yes")).isEqualTo(1);
+  }
+
+  /** A clock that moves on a second each time it is read, as a live system's would. */
+  private static final class Ticking extends Clock {
+    private final java.util.concurrent.atomic.AtomicLong seconds =
+        new java.util.concurrent.atomic.AtomicLong();
+
+    @Override
+    public ZoneOffset getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(java.time.ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return T0.plusSeconds(seconds.incrementAndGet());
+    }
+  }
+
+  /**
+   * #843 rr6 probe: after Dana is erased, the application's held window re-sends her words with
+   * Tom's. Her words are no longer stored anywhere, so only the window's tail after the last turn
+   * it shares with the transcript is stamped as Tom's; her re-sent words stay unstamped and a
+   * second erasure of Dana refuses rather than certify them gone, nor can erasing Tom take them.
+   */
+  @Test
+  void anErasedTurnReSentByAHeldWindowIsNotStampedAsTheCurrentSpeaker() {
+    var clock = new Ticking();
+    try (var live =
+        Memory.builder().embedder(EMBEDDER).clock(clock).purgeScheduling(false).build()) {
+      var store =
+          MemoryChatMemoryProvider.builder()
+              .sessions(live.sessions())
+              .scopes(scopes)
+              .clock(clock)
+              .executor(Runnable::run)
+              .speaker(hook)
+              .build()
+              .chatMemoryStore();
+      speaking.set("dana");
+      store.updateMessages("chat-1", List.of(UserMessage.from(DANA)));
+      speaking.set("tom");
+      store.updateMessages("chat-1", List.of(UserMessage.from(DANA), UserMessage.from("Tom T1")));
+      live.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "first");
+      store.updateMessages(
+          "chat-1",
+          List.of(UserMessage.from(DANA), UserMessage.from("Tom T1"), UserMessage.from("Tom T2")));
+
+      var session = live.sessions().get(SESSION, clock.instant()).orElseThrow();
+      var stamp = com.integrallis.memory.core.WorkingMemorySessions.TURN_AUTHOR_PREFIX + "author.";
+      var resent = session.messages().stream().filter(turn -> turn.content().equals(DANA)).toList();
+      assertThat(resent).hasSize(1);
+      assertThat(session.data()).doesNotContainKey(stamp + resent.getFirst().turnId());
+      assertThatThrownBy(
+              () -> live.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "second"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("no author stamp");
+      assertThatThrownBy(() -> live.eraseRecords(OWNER, CHANNEL, "tom", Optional.empty(), "tom"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("no author stamp");
+    }
   }
 
   /** A turn whose secret is redacted on write keeps the speaker its original message named. */

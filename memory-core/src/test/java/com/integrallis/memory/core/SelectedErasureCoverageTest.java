@@ -383,9 +383,14 @@ class SelectedErasureCoverageTest {
         SESSION, (texts, instruction) -> String.join(" ", texts), 1, AT.plusSeconds(2));
     assertThat(sessions.get(SESSION, AT.plusSeconds(2)).orElseThrow().summary()).isPresent();
     var asTom = Map.of(Authorship.AUTHOR, "tom");
+    // The window does not continue what is stored (it starts with a turn that is not there), and
+    // its tail after the turn it shares re-sends a folded turn: compaction having folded turns,
+    // none of the window is stamped.
     sessions.extendWindow(
         SESSION,
         java.util.List.of(
+            MemoryMessage.user("Unseen opening turn", AT.plusSeconds(3)),
+            MemoryMessage.user("Tom's words", AT.plusSeconds(3)),
             MemoryMessage.user("Dana's private words", AT.plusSeconds(3)),
             MemoryMessage.user("Tom's new words", AT.plusSeconds(3))),
         AT.plusSeconds(3),
@@ -396,7 +401,8 @@ class SelectedErasureCoverageTest {
     var stamp = WorkingMemorySessions.TURN_AUTHOR_PREFIX + Authorship.AUTHOR + ".";
     for (var turn : memory.messages()) {
       if (turn.content().equals("Dana's private words")
-          || turn.content().equals("Tom's new words")) {
+          || turn.content().equals("Tom's new words")
+          || turn.content().equals("Unseen opening turn")) {
         assertThat(memory.data()).as(turn.content()).doesNotContainKey(stamp + turn.turnId());
       }
     }
