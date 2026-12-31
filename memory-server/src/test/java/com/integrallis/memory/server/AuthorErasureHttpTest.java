@@ -951,6 +951,151 @@ class AuthorErasureHttpTest {
     }
   }
 
+  private static final String SHARED_FACT = "The Rivermoss808 build server moves to rack Q";
+
+  private static void sayAt(
+      ConfigurableApplicationContext app, String session, Entry who, String text, String at)
+      throws Exception {
+    ok(sayAtResponse(app, session, who, text, at), 201);
+  }
+
+  private static HttpResponse<String> sayAtResponse(
+      ConfigurableApplicationContext app, String session, Entry who, String text, String at)
+      throws Exception {
+    return send(
+        app,
+        "POST",
+        "/api/v1/sessions/" + session + "/messages",
+        body(
+            "userId",
+            CHANNEL,
+            "namespace",
+            "acme",
+            "role",
+            "user",
+            "content",
+            text,
+            "occurredAt",
+            at),
+        who.token());
+  }
+
+  private static void promote(ConfigurableApplicationContext app, String session) throws Exception {
+    var query = "?userId=" + CHANNEL + "&namespace=acme";
+    ok(
+        send(
+            app,
+            "POST",
+            "/api/v1/sessions/" + session + "/promote" + query,
+            null,
+            CONNECTOR.token()),
+        200);
+  }
+
+  /**
+   * Tom states a claim, then Dana restates it: the restatement merge cites Dana's turn on Tom's
+   * record. Erasing Dana can neither delete that turn (Tom's record would lose its evidence) nor
+   * keep it and certify completion, so it refuses before mutation, in one session or across two.
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void anAuthoredTurnCitedByAnotherAuthorsRecordRefusesBeforeMutation(boolean crossSession)
+      throws Exception {
+    var credentials = directory.resolve("principals.json");
+    var dana = speaker("s9Dana000001", "dana");
+    var tom = speaker("s9Tom0000001", "tom");
+    write(credentials, fields(List.of(dana, tom, CONNECTOR)));
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      say(app, "echo", tom, SHARED_FACT);
+      promote(app, "echo");
+      var danaSession = crossSession ? "echo2" : "echo";
+      say(app, danaSession, dana, SHARED_FACT);
+      say(app, danaSession, dana, DANA_TURN);
+      promote(app, danaSession);
+      var memory = app.getBean(Memory.class);
+      var segment = com.integrallis.memory.api.model.MemoryScope.of("acme", CHANNEL);
+      var before = memory.engine().records(segment);
+      assertThat(before)
+          .as("the restatement merge cites Dana's turn on Tom's record")
+          .anySatisfy(
+              record -> {
+                assertThat(record.metadata()).containsEntry("author", "tom");
+                var local = record.metadata().getOrDefault("wm.sourceTurns", "");
+                assertThat(
+                        local.contains(",") || record.metadata().containsKey("wm.sourceTurnRefs"))
+                    .as("cites a second turn: %s", record.metadata())
+                    .isTrue();
+              });
+      var command = new java.util.LinkedHashMap<>(erasureCommand(true));
+      command.remove("type");
+      var preview = erase(app, command, SECRET);
+      ok(preview, 409);
+      assertThat(preview.body()).contains("another author's retained record");
+      command.put("dryRun", false);
+      var erased = erase(app, command, SECRET);
+      ok(erased, 409);
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+      assertThat(memory.engine().records(segment)).containsExactlyInAnyOrderElementsOf(before);
+      assertThat(session(app, danaSession)).contains(DANA_TURN, SHARED_FACT);
+    }
+  }
+
+  /** A person's unstamped user turn (a library or adapter write) refuses, naming the reason. */
+  @Test
+  void anUnstampedUserTurnRefusesErasureWithTheReason() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    write(credentials, fields(List.of(DANA, TOM, CONNECTOR)));
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      remember(app, CHANNEL, "dana", "semantic", ERASED);
+      var memory = app.getBean(Memory.class);
+      var session =
+          com.integrallis.memory.api.model.MemoryScope.of("acme", CHANNEL).withSession("library");
+      var now = java.time.Instant.now();
+      memory
+          .sessions()
+          .append(
+              session,
+              com.integrallis.memory.api.model.MemoryMessage.user(
+                  "Unattributed Quillmarsh562", now),
+              now,
+              com.integrallis.memory.api.provenance.Trust.REPORTED);
+      var command = new java.util.LinkedHashMap<>(erasureCommand(false));
+      command.remove("type");
+      var refused = erase(app, command, SECRET);
+      ok(refused, 409);
+      assertThat(refused.body()).contains("no author stamp");
+      assertThat(memory.erasurePurge().entries()).isEmpty();
+      assertThat(records(app, CHANNEL)).contains(ERASED);
+    }
+  }
+
+  /** A new turn whose time-derived identity is an erased turn's is refused with 409, not a 500. */
+  @Test
+  void aTurnReusingAnErasedTurnsIdentityIsAConflict() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    var dana = speaker("s9Dana000001", "dana");
+    var tom = speaker("s9Tom0000001", "tom");
+    write(credentials, fields(List.of(dana, tom, CONNECTOR)));
+    var t0 = "2026-12-30T10:00:00Z";
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      sayAt(app, "slack", dana, DANA_TURN, t0);
+      sayAt(app, "slack", tom, TOM_TURN, "2026-12-30T10:00:05Z");
+      var command = new java.util.LinkedHashMap<>(erasureCommand(false));
+      command.remove("type");
+      ok(erase(app, command, SECRET), 200);
+      var reused = sayAtResponse(app, "slack", tom, "Tom later Marigoldpass909", t0);
+      ok(reused, 409);
+      assertThat(reused.body()).contains("physically erased turn");
+      sayAt(app, "slack", tom, "Tom later Marigoldpass909", "2026-12-30T10:00:06Z");
+      assertThat(session(app, "slack"))
+          .contains("Marigoldpass909", TOM_TURN)
+          .doesNotContain("Quillmarsh562");
+    }
+  }
+
   /**
    * Interim behaviour for a rolling summary that folds several authors' turns (owner decision
    * pending: re-derive, retire or redact). The summary is retired whole: the other author's folded

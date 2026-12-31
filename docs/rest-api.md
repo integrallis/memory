@@ -346,10 +346,15 @@ with exact source references into plain transcripts. The latter removes those ra
 failed turns, and their author/trust entries; unrelated turns and later session incarnations stay.
 The author's own session turns are selected as well: every turn stamped with the author, still in
 the transcript or folded into a traced summary, in every stored session of the partition, whether
-or not a record was extracted from it. A request with `type` keeps a turn that is the exact source
-of a record it retains (for example the author's decision), because that turn is the retained
-record's evidence. A turn without an author stamp is attributed to no one and is not selected, as
-a record without one is not. `wouldEraseSourceTurns` counts both kinds of turn.
+or not a record was extracted from it. A request with `type` keeps a turn whose only retained
+citers are the author's own records (for example the author's decision), because that turn is
+their evidence. A turn that another author's retained record cites, as a restatement merge cites
+the second speaker's turn on the first speaker's record, refuses the request with or without
+`type`: deleting it would remove that record's evidence, keeping it would leave the author's
+words. While the partition holds a user turn with no author stamp, or a traced summary folding a
+turn with no author stamp, the request refuses (409) rather than certify an erasure that may
+leave the person's words. `wouldEraseSourceTurns` counts both kinds of turn. A later turn whose
+identity (derived from its time) is an erased turn's is refused with 409.
 Consolidation tiers discard their cached state and rebuild from surviving records. A summary
 already in flight cannot write back erased content, and later summaries cannot reuse erased IDs.
 Compaction records the exact session incarnation and every source turn supplied to a rolling
@@ -373,7 +378,8 @@ turn would remove its evidence. A request also refuses before mutation when sour
 authorship is missing or ambiguous, the partition has summaries without complete source coverage, custom session
 data, unproven staging or task/upload state, or a deployment restore guard has not implemented
 selected-record coverage. Sessions holding only stamped turns, traced summaries and engine-owned
-staging do not block a request. Guarded or
+staging do not block a request. Any session-store key of a kind author erasure does not classify
+refuses, wherever it is. Guarded or
 structured deployments and CANTOR receipts currently fall in that last category. It also refuses
 journals that cannot redact, or relevant legacy journal/review entries with unknown provenance.
 These are coverage limits, not permission to erase the whole shared partition. After a selection

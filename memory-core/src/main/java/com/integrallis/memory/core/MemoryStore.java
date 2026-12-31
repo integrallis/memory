@@ -104,6 +104,19 @@ public final class MemoryStore implements AutoCloseable {
    */
   private static final String EPOCH_KEY_PREFIX = "erasure-epoch:";
 
+  /**
+   * Whether {@code key} is one of this store's own document keys, for a session store that shares
+   * the document store with it (#460: session-side erasure coverage skips them; records, reviews
+   * and their erasure have their own selection).
+   */
+  static boolean ownsDocumentKey(String key) {
+    return key.startsWith(RECORD_KEY_PREFIX)
+        || key.startsWith(REVIEW_KEY_PREFIX)
+        || key.equals(DREAM_SCHEDULE_KEY)
+        || key.startsWith(CONSTRUCTION_KEY_PREFIX)
+        || key.startsWith(EPOCH_KEY_PREFIX);
+  }
+
   /** Marks a stored value carrying the erasure epoch it was written under: {@code ~<epoch>~}. */
   private static final char STAMP = '~';
 
@@ -2001,7 +2014,11 @@ public final class MemoryStore implements AutoCloseable {
     private static final long serialVersionUID = 1L;
 
     private SelectedSourceErasedException() {
-      super("record or its source was physically erased");
+      this("record or its source was physically erased");
+    }
+
+    SelectedSourceErasedException(String message) {
+      super(message);
     }
   }
 
@@ -11319,8 +11336,8 @@ public final class MemoryStore implements AutoCloseable {
    * Unknown review/journal provenance still refuses before the durable write-ahead step. Also
    * selects {@code authoredTurns}: session turns stamped as the author's, which are the author's
    * own content whether or not a record was extracted from them (#460). A typed selection leaves
-   * out an authored turn that is the source of a record it retains, since that turn is the retained
-   * record's evidence; an untyped selection retains no record of the author's to leave one for.
+   * out an authored turn whose only retained citers are the author's own records, since the turn is
+   * their evidence; a turn that any other retained record cites refuses the request.
    */
   public ErasureCertificate.Selection selectForErasure(
       MemoryScope scope,
@@ -11358,13 +11375,35 @@ public final class MemoryStore implements AutoCloseable {
             "selected source turn also supports a retained record");
       }
       if (!authoredTurns.isEmpty()) {
-        var retainedEvidence = new java.util.HashSet<ErasureCertificate.SourceTurn>();
+        // An authored turn a retained record cites stays only as the evidence of the author's own
+        // retained record (a typed request keeping the author's decision). Cited by anyone
+        // else's record (a restatement merge adds the author's turn to another author's
+        // record), deleting the turn would remove that record's evidence and keeping it would
+        // leave the author's words: refused, as for a record's own source turn above.
+        var citedOnlyByOwn = new java.util.HashMap<ErasureCertificate.SourceTurn, Boolean>();
         records.stream()
             .filter(r -> !allIds.contains(r.id()))
-            .forEach(r -> retainedEvidence.addAll(SelectedSourceTurns.of(r)));
-        authoredTurns.stream()
-            .filter(turn -> !retainedEvidence.contains(turn))
-            .forEach(sourceTurns::add);
+            .forEach(
+                r -> {
+                  var own =
+                      validated
+                          .author()
+                          .equals(
+                              r.metadata()
+                                  .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR));
+                  for (var turn : SelectedSourceTurns.of(r)) {
+                    citedOnlyByOwn.merge(turn, own, Boolean::logicalAnd);
+                  }
+                });
+        for (var turn : authoredTurns) {
+          var own = citedOnlyByOwn.get(turn);
+          if (own == null) {
+            sourceTurns.add(turn);
+          } else if (!own) {
+            throw new UnsupportedOperationException(
+                "the author's session turn also supports another author's retained record");
+          }
+        }
       }
       if (!ids.isEmpty()) {
         for (var key :

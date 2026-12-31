@@ -375,7 +375,16 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       Map<String, Object> context, MemoryMessage.Role role, String text, Instant at) {
     var scope = scopes.apply(context);
     var message = MemoryMessage.of(role, text, at);
-    sessions.append(scope, message, clock.instant(), writerTrust);
+    // A user turn is the words of the scope's subject, stamped as theirs (#460) so author-scoped
+    // erasure can select it: an unstamped user turn makes that erasure refuse. The host
+    // application established the subject, not a credential, so the stamp says it was asserted.
+    var authorship =
+        role == MemoryMessage.Role.USER
+            ? com.integrallis.memory.api.provenance.Authorship.of(
+                com.integrallis.memory.api.security.Principal.user(
+                    scope.scopeId(), scope.tenantId()))
+            : Map.<String, String>of();
+    sessions.append(scope, message, clock.instant(), writerTrust, authorship);
     return new Recorded(scope, message);
   }
 
