@@ -54,7 +54,7 @@ class SessionTurnRedactionConformanceTest {
           "append/6",
           "appendTurn/3",
           "appendTurn/4",
-          "appendTurn/5",
+          "appendTurn/6",
           "setSystemMessage/4",
           "hideTurns/4",
           "unmarkTurnFailed/3",
@@ -62,9 +62,9 @@ class SessionTurnRedactionConformanceTest {
           "markTurnFailed/3",
           "recordExchange/6",
           "save/1",
-          "replaceMessages/5",
-          "saveWindowChange/6",
-          "extendWindow/5",
+          "replaceMessages/6",
+          "saveWindowChange/7",
+          "extendWindow/6",
           "stage/3");
 
   /** Public methods that take such a value but store no text of the caller's, with why. */
@@ -179,20 +179,23 @@ class SessionTurnRedactionConformanceTest {
         List.of(first),
         T0,
         turns -> {},
-        com.integrallis.memory.api.provenance.Trust.REPORTED);
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        m -> java.util.Map.of());
     sessions.replaceMessages(
         SESSION,
         List.of(first, MemoryMessage.assistant("b hunter2", T0.plusSeconds(1))),
         T0,
         turns -> {},
-        com.integrallis.memory.api.provenance.Trust.REPORTED);
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        m -> java.util.Map.of());
     sessions.saveWindowChange(
         SESSION,
         List.of(),
         List.of(MemoryMessage.user("c hunter2", T0.plusSeconds(2))),
         T0,
         f -> {},
-        com.integrallis.memory.api.provenance.Trust.REPORTED);
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        m -> java.util.Map.of());
     sessions.extendWindow(
         SESSION,
         List.of(
@@ -202,7 +205,8 @@ class SessionTurnRedactionConformanceTest {
             MemoryMessage.assistant("d hunter2", T0.plusSeconds(3))),
         T0,
         f -> {},
-        com.integrallis.memory.api.provenance.Trust.REPORTED);
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        m -> java.util.Map.of());
 
     assertThat(stored())
         .containsExactly(

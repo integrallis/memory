@@ -333,7 +333,9 @@ public final class WorkingMemorySessions {
    * found}: counted by {@link #saveWindow} for the turns the save actually adds.
    */
   private List<MemoryMessage> windowed(
-      List<MemoryMessage> messages, Map<MemoryMessage, Integer> found) {
+      List<MemoryMessage> messages,
+      Map<MemoryMessage, Integer> found,
+      Map<MemoryMessage, MemoryMessage> given) {
     var out = new ArrayList<MemoryMessage>(messages.size());
     for (var message : messages) {
       var redacted = turnRedactor.redact(message.content());
@@ -342,10 +344,19 @@ public final class WorkingMemorySessions {
       } else {
         var stored = withContent(message, redacted.text());
         found.put(stored, redacted.secrets());
+        given.put(stored, message);
         out.add(stored);
       }
     }
     return out;
+  }
+
+  /** {@code authorship}, asked about the message the caller passed in, not its redacted copy. */
+  private static java.util.function.Function<MemoryMessage, Map<String, String>> asGiven(
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship,
+      Map<MemoryMessage, MemoryMessage> given) {
+    Objects.requireNonNull(authorship, "authorship");
+    return message -> authorship.apply(given.getOrDefault(message, message));
   }
 
   /**
@@ -830,7 +841,7 @@ public final class WorkingMemorySessions {
       Instant now,
       java.util.function.BiFunction<MemoryMessage, WorkingMemory, Map<String, String>> data) {
     return appendTurn(
-        session, given, now, data, com.integrallis.memory.api.provenance.Trust.REPORTED);
+        session, given, now, data, com.integrallis.memory.api.provenance.Trust.REPORTED, Map.of());
   }
 
   /**
@@ -838,18 +849,22 @@ public final class WorkingMemorySessions {
    * recording {@code writerTrust} against the stored turn as {@link #append(MemoryScope,
    * MemoryMessage, Instant, com.integrallis.memory.api.provenance.Trust)} does (#658): the path a
    * framework adapter whose writer's source is held appends through. What {@code data} answers
-   * cannot drop or raise it ({@link #TURN_TRUST_PREFIX}).
+   * cannot drop or raise it ({@link #TURN_TRUST_PREFIX}). Records {@code authorship} (authorship
+   * keys, #460) against the stored turn as {@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust, Map)} does; empty records nothing.
    */
   public MemoryMessage appendTurn(
       MemoryScope session,
       MemoryMessage given,
       Instant now,
       java.util.function.BiFunction<MemoryMessage, WorkingMemory, Map<String, String>> data,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      Map<String, String> authorship) {
     Objects.requireNonNull(session, "session");
     var message = written(Objects.requireNonNull(given, "message"));
     Objects.requireNonNull(data, "data");
     Objects.requireNonNull(writerTrust, "writerTrust");
+    Objects.requireNonNull(authorship, "authorship");
     return serialized(
         session,
         () -> {
@@ -872,9 +887,17 @@ public final class WorkingMemorySessions {
           var appended = current.append(stored);
           var withId = appended.messages().getLast();
           var nextData = Objects.requireNonNull(data.apply(withId, current), "data");
-          write(
+          var next =
               withTurnTrust(withData(appended, nextData), List.of(withId), writerTrust)
-                  .touched(now));
+                  .touched(now);
+          if (authorship.isEmpty()) {
+            write(next);
+          } else {
+            var authors = new HashMap<String, String>();
+            authorship.forEach(
+                (key, value) -> authors.put(turnAuthorKey(key, withId.turnId()), value));
+            writeAuthored(next, authors);
+          }
           announce(() -> listener.messageAppended(session, withId));
           return withId;
         });
@@ -1946,7 +1969,25 @@ public final class WorkingMemorySessions {
    */
   public Optional<WorkingMemory> update(
       MemoryScope scope, Instant now, UnaryOperator<WorkingMemory> change) {
+    return update(scope, now, change, changed -> Map.of());
+  }
+
+  /**
+   * As {@link #update(MemoryScope, Instant, UnaryOperator)}, then records the authorship keys
+   * {@code authors} answers for the changed session, by turn id, against those turns (#460), in the
+   * same step: how a framework adapter that inserts a turn stamps it. Only a turn the change added
+   * can be stamped; naming one the session already held is refused, so an update cannot
+   * re-attribute a stored turn.
+   *
+   * @throws IllegalArgumentException when {@code authors} names a turn the session already held
+   */
+  public Optional<WorkingMemory> update(
+      MemoryScope scope,
+      Instant now,
+      UnaryOperator<WorkingMemory> change,
+      java.util.function.Function<WorkingMemory, Map<String, Map<String, String>>> authors) {
     Objects.requireNonNull(change, "change");
+    Objects.requireNonNull(authors, "authors");
     return serialized(
         scope,
         () -> {
@@ -1959,7 +2000,22 @@ public final class WorkingMemorySessions {
             throw new IllegalArgumentException(
                 "an update must keep the session's scope, not move it to " + changed.scope());
           }
+          var stamps = Objects.requireNonNull(authors.apply(changed), "authors");
+          var held = new java.util.HashSet<String>();
+          current.get().messages().forEach(turn -> held.add(turn.turnId()));
+          var turnAuthors = new HashMap<String, String>();
+          stamps.forEach(
+              (turnId, keys) -> {
+                if (held.contains(turnId)) {
+                  throw new IllegalArgumentException(
+                      "an update cannot re-attribute turn " + turnId + " the session already held");
+                }
+                keys.forEach((key, value) -> turnAuthors.put(turnAuthorKey(key, turnId), value));
+              });
           replace(changed);
+          if (!turnAuthors.isEmpty()) {
+            return Optional.of(writeAuthored(changed, turnAuthors));
+          }
           return Optional.of(changed);
         });
   }
@@ -2042,7 +2098,10 @@ public final class WorkingMemorySessions {
    * not new and is not handed over.
    *
    * <p>Records {@code writerTrust} against each new turn as {@link #append} does (#658). A turn
-   * matched to a stored one keeps what was recorded when it was stored.
+   * matched to a stored one keeps what was recorded when it was stored. Records the authorship keys
+   * {@code authorship} gives for each new turn (given the message as passed in) against it (#460),
+   * as {@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust, Map)} does; an empty map records nothing.
    *
    * @return the session as stored
    */
@@ -2051,15 +2110,18 @@ public final class WorkingMemorySessions {
       List<MemoryMessage> messages,
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship) {
     Objects.requireNonNull(messages, "messages");
     var found = new IdentityHashMap<MemoryMessage, Integer>();
-    var incoming = windowed(messages, found);
+    var given = new IdentityHashMap<MemoryMessage, MemoryMessage>();
+    var incoming = windowed(messages, found, given);
     return saveWindow(
         scope,
         now,
         beforeWrite,
         writerTrust,
+        asGiven(authorship, given),
         found,
         (current, transcript) -> {
           // A failed (#296) or hidden (#349) turn is never in a framework's window, so no message
@@ -2113,6 +2175,9 @@ public final class WorkingMemorySessions {
    * evicted is kept: no window carries it.
    *
    * <p>Records {@code writerTrust} against each turn it adds as {@link #append} does (#658).
+   * Records the authorship keys {@code authorship} gives for each new turn (given the message as
+   * passed in) against it (#460), as {@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust, Map)} does; an empty map records nothing.
    *
    * @return the session as stored
    */
@@ -2122,15 +2187,18 @@ public final class WorkingMemorySessions {
       List<MemoryMessage> added,
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship) {
     var gone = java.util.Set.copyOf(Objects.requireNonNull(evicted, "evicted"));
     var found = new IdentityHashMap<MemoryMessage, Integer>();
-    var incoming = windowed(Objects.requireNonNull(added, "added"), found);
+    var given = new IdentityHashMap<MemoryMessage, MemoryMessage>();
+    var incoming = windowed(Objects.requireNonNull(added, "added"), found, given);
     return saveWindow(
         scope,
         now,
         beforeWrite,
         writerTrust,
+        asGiven(authorship, given),
         found,
         (current, transcript) -> {
           var next = new ArrayList<MemoryMessage>(transcript.size() + incoming.size());
@@ -2190,14 +2258,17 @@ public final class WorkingMemorySessions {
       List<MemoryMessage> messages,
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship) {
     var found = new IdentityHashMap<MemoryMessage, Integer>();
-    var incoming = windowed(Objects.requireNonNull(messages, "messages"), found);
+    var given = new IdentityHashMap<MemoryMessage, MemoryMessage>();
+    var incoming = windowed(Objects.requireNonNull(messages, "messages"), found, given);
     return saveWindow(
         scope,
         now,
         beforeWrite,
         writerTrust,
+        asGiven(authorship, given),
         found,
         (current, transcript) -> {
           var stored =
@@ -2275,10 +2346,12 @@ public final class WorkingMemorySessions {
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
       com.integrallis.memory.api.provenance.Trust writerTrust,
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship,
       Map<MemoryMessage, Integer> found,
       java.util.function.BiFunction<WorkingMemory, List<MemoryMessage>, WindowPlan> plan) {
     Objects.requireNonNull(beforeWrite, "beforeWrite");
     Objects.requireNonNull(writerTrust, "writerTrust");
+    Objects.requireNonNull(authorship, "authorship");
     return serialized(
         scope,
         () -> {
@@ -2290,14 +2363,25 @@ public final class WorkingMemorySessions {
           freshSet.addAll(planned.fresh());
           var stored = saved.messages();
           var freshStored = new ArrayList<MemoryMessage>(planned.fresh().size());
+          var authors = new HashMap<String, String>();
           for (var i = 0; i < planned.next().size(); i++) {
             if (freshSet.contains(planned.next().get(i))) {
               freshStored.add(stored.get(i));
+              // Only a new turn is stamped (#460), from what the adapter's configured principal
+              // says, never from the turn; a turn matched to a stored one keeps its stamp.
+              for (var entry : authorship.apply(planned.next().get(i)).entrySet()) {
+                authors.put(
+                    turnAuthorKey(entry.getKey(), stored.get(i).turnId()), entry.getValue());
+              }
             }
           }
           var updated = withTurnTrust(saved, freshStored, writerTrust);
           beforeWrite.accept(List.copyOf(freshStored));
-          write(updated);
+          if (authors.isEmpty()) {
+            write(updated);
+          } else {
+            updated = writeAuthored(updated, authors);
+          }
           // Secrets are counted for the turns this save adds (#463), not for a window's old turns.
           var secrets = 0;
           for (var message : planned.fresh()) {
@@ -3000,6 +3084,10 @@ public final class WorkingMemorySessions {
     if (key.startsWith(REPLY_TO_PREFIX)) {
       return !key.substring(REPLY_TO_PREFIX.length()).isBlank() && !value.isBlank();
     }
+    // A hidden-turn mark (#349) names a turn and holds no content.
+    if (key.startsWith(WorkingMemory.HIDDEN_PREFIX)) {
+      return "1".equals(value) && !key.substring(WorkingMemory.HIDDEN_PREFIX.length()).isBlank();
+    }
     if (key.startsWith(TURN_TRUST_PREFIX)) {
       return !key.substring(TURN_TRUST_PREFIX.length()).isBlank()
           && java.util.Arrays.stream(com.integrallis.memory.api.provenance.Trust.values())
@@ -3111,6 +3199,7 @@ public final class WorkingMemorySessions {
     for (var id : removed) {
       data.remove(TURN_TRUST_PREFIX + id);
       data.remove(REPLY_TO_PREFIX + id);
+      data.remove(WorkingMemory.HIDDEN_PREFIX + id);
       for (var authorKey : com.integrallis.memory.api.provenance.Authorship.KEYS)
         data.remove(turnAuthorKey(authorKey, id));
     }

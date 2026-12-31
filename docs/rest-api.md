@@ -360,9 +360,10 @@ user turn, no tool turn, no other question's linked answer and no second assista
 doubtful. An unlinked assistant turn after a question's linked answers, before the next user turn,
 is doubtful too. Otherwise the request refuses. The answer is frozen in the certificate as a source turn,
 and an answer another author's retained record cites refuses the request. `wouldEraseSourceTurns` counts all of
-these turns. Turns written through the Spring AI capture advisor or the LangChain4j capture
-listener are stamped only when the application configures a speaker hook or declares each
-conversation one person's; otherwise their user turns are unstamped and the request refuses. A later turn whose
+these turns. Turns written through the Spring AI capture advisor, or through the LangChain4j capture
+listener, chat-memory store or chat-memory provider, are stamped only when the application
+configures a speaker hook or declares each conversation one person's; otherwise their user turns
+are unstamped and the request refuses. A later turn whose
 identity (derived from its time) is an erased turn's is refused with 409.
 Consolidation tiers discard their cached state and rebuild from surviving records. A summary
 already in flight cannot write back erased content, and later summaries cannot reuse erased IDs.

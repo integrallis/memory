@@ -54,6 +54,17 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   private final Executor executor;
   private final int maxMessages;
   private final com.integrallis.memory.api.provenance.Trust writerTrust;
+
+  /** Who a user turn is attributed to (#460); null: see {@link #subjectSpeaks}. */
+  private final java.util.function.BiFunction<
+          Object,
+          dev.langchain4j.data.message.UserMessage,
+          com.integrallis.memory.api.security.Principal>
+      speaker;
+
+  /** Each conversation is its scope subject's alone: a user turn is the subject's (#460). */
+  private final boolean subjectSpeaks;
+
   private final InvocationTurns turns = new InvocationTurns();
 
   /**
@@ -81,6 +92,9 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     this.executor = builder.executor;
     this.maxMessages = builder.maxMessages;
     this.writerTrust = builder.writerTrust;
+    Speakers.requireOneSource(builder.speaker, builder.subjectSpeaks);
+    this.speaker = builder.speaker;
+    this.subjectSpeaks = builder.subjectSpeaks;
     // One gate and one session-gone callback per sessions instance, consulting live providers
     // weakly (SessionProviders): a session that leaves working memory takes its views with it;
     // what is kept for a turn goes with it when compaction folds it; an invocation's turns wait for
@@ -515,6 +529,20 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     return writerTrust;
   }
 
+  /** Who the user turns this provider's memories, store and listener write are attributed to. */
+  java.util.function.BiFunction<
+          Object,
+          dev.langchain4j.data.message.UserMessage,
+          com.integrallis.memory.api.security.Principal>
+      speaker() {
+    return speaker;
+  }
+
+  /** Whether this provider declared each conversation its scope subject's alone (#460). */
+  boolean subjectSpeaks() {
+    return subjectSpeaks;
+  }
+
   int maxMessages() {
     return maxMessages;
   }
@@ -637,8 +665,46 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     private int maxMessages;
     private com.integrallis.memory.api.provenance.Trust writerTrust =
         com.integrallis.memory.api.provenance.Trust.REPORTED;
+    private java.util.function.BiFunction<
+            Object,
+            dev.langchain4j.data.message.UserMessage,
+            com.integrallis.memory.api.security.Principal>
+        speaker;
+    private boolean subjectSpeaks;
 
     private Builder() {}
+
+    /**
+     * Who each user turn this provider's chat memories and store write is attributed to (#460):
+     * given the memory id and the user message, the principal whose words it is, in the
+     * conversation's tenant. Author-scoped erasure selects turns by this stamp. Set it when a
+     * conversation is shared (a channel), so each turn names its real speaker. Only this hook
+     * decides the stamp: a message cannot set it. Without it, or {@link #speakerIsScopeSubject()},
+     * user turns are not stamped and author erasure refuses their partition. A capture listener
+     * built on this provider uses the same setting.
+     */
+    public Builder speaker(
+        java.util.function.BiFunction<
+                Object,
+                dev.langchain4j.data.message.UserMessage,
+                com.integrallis.memory.api.security.Principal>
+            speaker) {
+      this.speaker = Objects.requireNonNull(speaker, "speaker");
+      return this;
+    }
+
+    /**
+     * Declares that every conversation of this provider is its scope subject's alone (#460): each
+     * user turn its chat memories and store write is stamped as the subject's, so author-scoped
+     * erasure of that person selects it. Only for a scope that is one person's; a shared scope (a
+     * channel) stamped this way would attribute every speaker's words to the channel, so use {@link
+     * #speaker} there. Without either, user turns are not stamped and author erasure refuses their
+     * partition.
+     */
+    public Builder speakerIsScopeSubject() {
+      this.subjectSpeaks = true;
+      return this;
+    }
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = Objects.requireNonNull(sessions, "sessions");

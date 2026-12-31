@@ -308,7 +308,9 @@ public final class MemoryChatMemory implements ChatMemory {
                   }
                   return data;
                 },
-                provider.writerTrust());
+                provider.writerTrust(),
+                Speakers.authorship(
+                    provider.speaker(), provider.subjectSpeaks(), id, scope, message));
     views().stored(message, stored);
   }
 
@@ -732,7 +734,15 @@ public final class MemoryChatMemory implements ChatMemory {
                     provider.writerTrust().declared());
               }
               return withData(next, data);
-            });
+            },
+            // The inserted turn's speaker (#460), as an appended turn records it.
+            next ->
+                stored[0] == null
+                    ? Map.<String, Map<String, String>>of()
+                    : Map.of(
+                        stored[0].turnId(),
+                        Speakers.authorship(
+                            provider.speaker(), provider.subjectSpeaks(), id, scope, message)));
     if (stored[0] == null) {
       return; // The session is gone.
     }

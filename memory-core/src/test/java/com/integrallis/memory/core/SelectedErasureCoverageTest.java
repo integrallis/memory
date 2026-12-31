@@ -311,6 +311,23 @@ class SelectedErasureCoverageTest {
     assertThat(sessions.authoredTurns(SHARED, "dana")).isEmpty();
   }
 
+  /** An update can stamp a turn it adds, never re-attribute one the session already held. */
+  @Test
+  void anUpdateCannotReattributeAStoredTurn() {
+    say("tom", "Tom booked the meeting room");
+    var held = sessions.get(SESSION, AT).orElseThrow().messages().getFirst().turnId();
+    assertThatThrownBy(
+            () ->
+                sessions.update(
+                    SESSION,
+                    AT,
+                    memory -> memory,
+                    changed -> Map.of(held, Map.of(Authorship.AUTHOR, "dana"))))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(sessions.authoredTurns(SHARED, "dana")).isEmpty();
+    assertThat(sessions.authoredTurns(SHARED, "tom")).hasSize(1);
+  }
+
   @Test
   void authoredTurnsNameExactlyTheAuthorsStampedTurns() {
     say("dana", "Dana mentions her leave dates");

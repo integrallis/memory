@@ -204,7 +204,8 @@ class SessionWriteRaceTest {
                   messages,
                   NOW,
                   turns -> {},
-                  com.integrallis.memory.api.provenance.Trust.REPORTED);
+                  com.integrallis.memory.api.provenance.Trust.REPORTED,
+                  m -> java.util.Map.of());
               lastWindow.set(List.copyOf(window));
             }
           });

@@ -222,9 +222,9 @@ public final class ConversationCaptureListener {
       this.turns = builder.memory.turns();
       this.memory = builder.memory;
       this.writerTrust = builder.memory.writerTrust();
-      // A provider-bound listener writes only a question the memory never saw: not stamped.
-      this.speaker = null;
-      this.subjectSpeaks = false;
+      // The provider's speaker setting, as for the turns its memory writes (#460).
+      this.speaker = builder.memory.speaker();
+      this.subjectSpeaks = builder.memory.subjectSpeaks();
     } else {
       this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
       this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
@@ -899,8 +899,8 @@ public final class ConversationCaptureListener {
      * erasure selects turns by this stamp. Set it when a conversation is shared (a channel), so
      * each turn names its real speaker. Only this hook decides the stamp: a message cannot set it.
      * Without it, or {@link #speakerIsScopeSubject()}, user turns are not stamped and author
-     * erasure refuses their partition. Not available on a listener built on a {@link
-     * MemoryChatMemoryProvider}.
+     * erasure refuses their partition. A listener built on a {@link MemoryChatMemoryProvider} takes
+     * the provider's setting instead.
      */
     public Builder speaker(
         java.util.function.BiFunction<
