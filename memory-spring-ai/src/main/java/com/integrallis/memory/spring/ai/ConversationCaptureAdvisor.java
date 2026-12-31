@@ -96,6 +96,12 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   /** The trust recorded against each turn this advisor appends (#658). */
   private final com.integrallis.memory.api.provenance.Trust writerTrust;
 
+  /** Who a request's user turn is attributed to (#460); null: see {@link #subjectSpeaks}. */
+  private final Function<ChatClientRequest, com.integrallis.memory.api.security.Principal> speaker;
+
+  /** Each conversation is its scope subject's alone: a user turn is the subject's (#460). */
+  private final boolean subjectSpeaks;
+
   /** A user turn this advisor recorded, and where, so a failed call can settle exactly it. */
   private record Recorded(MemoryScope scope, MemoryMessage message) {}
 
@@ -142,6 +148,12 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     this.order = builder.order;
     this.capturedElsewhere = builder.capturedElsewhere;
     this.writerTrust = builder.writerTrust;
+    if (builder.speaker != null && builder.subjectSpeaks) {
+      throw new IllegalStateException(
+          "set either a speaker hook or speakerIsScopeSubject(), not both");
+    }
+    this.speaker = builder.speaker;
+    this.subjectSpeaks = builder.subjectSpeaks;
   }
 
   public static Builder builder() {
@@ -323,7 +335,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     }
     var text = latestUserText(request);
     if (!text.isBlank()) {
-      record(request.context(), MemoryMessage.Role.USER, text, began);
+      recordUser(request, text, began);
     }
     after(response, null);
   }
@@ -341,7 +353,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       }
       var text = latestUserText(request);
       if (!text.isBlank()) {
-        settleFailed(record(request.context(), MemoryMessage.Role.USER, text, began));
+        settleFailed(recordUser(request, text, began));
       }
     } catch (RuntimeException failure) {
       LOG.log(
@@ -360,7 +372,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     if (text.isBlank()) {
       return Optional.empty();
     }
-    return Optional.of(record(request.context(), MemoryMessage.Role.USER, text));
+    return Optional.of(recordUser(request, text, clock.instant()));
   }
 
   /**
@@ -368,23 +380,46 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
    * curation pipeline listening at the working-memory boundary sees every captured turn.
    */
   private Recorded record(Map<String, Object> context, MemoryMessage.Role role, String text) {
-    return record(context, role, text, clock.instant());
+    var scope = scopes.apply(context);
+    var message = MemoryMessage.of(role, text, clock.instant());
+    sessions.append(scope, message, clock.instant(), writerTrust, Map.of());
+    return new Recorded(scope, message);
   }
 
-  private Recorded record(
-      Map<String, Object> context, MemoryMessage.Role role, String text, Instant at) {
-    var scope = scopes.apply(context);
-    var message = MemoryMessage.of(role, text, at);
-    // A user turn is the words of the scope's subject, stamped as theirs (#460) so author-scoped
-    // erasure can select it: an unstamped user turn makes that erasure refuse. The host
-    // application established the subject, not a credential, so the stamp says it was asserted.
-    var authorship =
-        role == MemoryMessage.Role.USER
-            ? com.integrallis.memory.api.provenance.Authorship.of(
-                com.integrallis.memory.api.security.Principal.user(
-                    scope.scopeId(), scope.tenantId()))
-            : Map.<String, String>of();
-    sessions.append(scope, message, clock.instant(), writerTrust, authorship);
+  /**
+   * Records the request's user turn, stamped as its speaker's (#460) so author-scoped erasure can
+   * select it. The speaker is what the configured {@link Builder#speaker} answers for the request,
+   * or the scope's subject when {@link Builder#speakerIsScopeSubject()} declared conversations are
+   * one person's; never what the request says of itself. With neither, the turn is not stamped and
+   * author erasure refuses its partition rather than attribute a shared scope's words to it. A host
+   * application, not a credential, established the principal, so the stamp says it was asserted.
+   */
+  private Recorded recordUser(ChatClientRequest request, String text, Instant at) {
+    var scope = scopes.apply(request.context());
+    var message = MemoryMessage.of(MemoryMessage.Role.USER, text, at);
+    if (speaker == null && !subjectSpeaks) {
+      sessions.append(scope, message, clock.instant(), writerTrust, Map.of());
+      return new Recorded(scope, message);
+    }
+    var principal =
+        speaker == null
+            ? com.integrallis.memory.api.security.Principal.user(scope.scopeId(), scope.tenantId())
+            : Objects.requireNonNull(
+                speaker.apply(request), "the speaker hook answered no principal");
+    if (!principal.tenantId().equals(scope.tenantId())) {
+      throw new IllegalArgumentException(
+          "the speaker hook named a principal of tenant '"
+              + principal.tenantId()
+              + "' for a conversation of tenant '"
+              + scope.tenantId()
+              + "'");
+    }
+    sessions.append(
+        scope,
+        message,
+        clock.instant(),
+        writerTrust,
+        com.integrallis.memory.api.provenance.Authorship.of(principal));
     return new Recorded(scope, message);
   }
 
@@ -436,6 +471,34 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     private CapturedElsewhere capturedElsewhere;
     private com.integrallis.memory.api.provenance.Trust writerTrust =
         com.integrallis.memory.api.provenance.Trust.REPORTED;
+    private Function<ChatClientRequest, com.integrallis.memory.api.security.Principal> speaker;
+    private boolean subjectSpeaks;
+
+    /**
+     * Declares that every conversation this advisor captures is its scope subject's alone (#460):
+     * each user turn is stamped as the subject's, so author-scoped erasure of that person selects
+     * it. Only for a scope that is one person's; a shared scope (a channel) stamped this way would
+     * attribute every speaker's words to the channel, so use {@link #speaker} there. Without
+     * either, user turns are not stamped and author erasure refuses their partition.
+     */
+    public Builder speakerIsScopeSubject() {
+      this.subjectSpeaks = true;
+      return this;
+    }
+
+    /**
+     * Who each request's user turn is attributed to (#460): given the request, the principal whose
+     * words its user message is, in the conversation's tenant. Author-scoped erasure selects turns
+     * by this stamp. Set it when a conversation is shared (a channel), so each turn names its real
+     * speaker, for example from a request-context entry the application put there. Only this hook
+     * decides the stamp: a message cannot set it. Without it, or {@link #speakerIsScopeSubject()},
+     * user turns are not stamped and author erasure refuses their partition.
+     */
+    public Builder speaker(
+        Function<ChatClientRequest, com.integrallis.memory.api.security.Principal> speaker) {
+      this.speaker = Objects.requireNonNull(speaker, "speaker");
+      return this;
+    }
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;

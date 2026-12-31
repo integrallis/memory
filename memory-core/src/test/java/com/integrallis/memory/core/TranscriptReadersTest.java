@@ -101,7 +101,7 @@ class TranscriptReadersTest {
           Map.entry(
               "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
               new Reviewed(
-                  44,
+                  45,
                   Kind.SESSION_LIFECYCLE,
                   "append (and the turn it appended, keyed for its writer's trust, #651),"
                       + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
@@ -118,6 +118,8 @@ class TranscriptReadersTest {
                       + " authoredTurns names every turn stamped with an author, failed turns included,"
                       + " so author erasure removes all of them, and author erasure refuses on any"
                       + " unstamped user turn, failed or not (#460);"
+                      + " replies pairs every user turn with the assistant turn answering it, failed"
+                      + " or not, so author erasure removes the answer with the turn (#460);"
                       + " these erasure reads never offer conversation to a model",
                   "unpersistedMessages()")),
           Map.entry(

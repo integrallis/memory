@@ -1041,6 +1041,53 @@ class AuthorErasureHttpTest {
     }
   }
 
+  private static void answer(ConfigurableApplicationContext app, String session, String text)
+      throws Exception {
+    ok(
+        send(
+            app,
+            "POST",
+            "/api/v1/sessions/" + session + "/messages",
+            body("userId", CHANNEL, "namespace", "acme", "role", "assistant", "content", text),
+            CONNECTOR.token()),
+        201);
+  }
+
+  /**
+   * The assistant turn that directly answers an erased user turn goes with it, even when it quotes
+   * the person; the reply to another speaker stays. Both are frozen in the certificate's source
+   * turns and leave the disk on purge.
+   */
+  @Test
+  void theReplyToAnErasedTurnIsErasedWithItAndOthersRepliesStay() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    var dana = speaker("s9Dana000001", "dana");
+    var tom = speaker("s9Tom0000001", "tom");
+    write(credentials, fields(List.of(dana, tom, CONNECTOR)));
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      say(app, "bot", dana, DANA_TURN);
+      answer(app, "bot", "Noted, Dana: your Quillmarsh562 leave is in the calendar");
+      say(app, "bot", tom, TOM_TURN);
+      answer(app, "bot", "Done: Pinecrest884 confirms the Brackenford217 room");
+      var command = new java.util.LinkedHashMap<>(erasureCommand(true));
+      command.remove("type");
+      var preview = erase(app, command, SECRET);
+      ok(preview, 200);
+      assertThat(data(preview).path("wouldEraseSourceTurns").asInt()).isEqualTo(2);
+      command.put("dryRun", false);
+      var erased = erase(app, command, SECRET);
+      ok(erased, 200);
+      assertThat(data(erased).path("selection").path("sourceTurns").asInt()).isEqualTo(2);
+      assertThat(session(app, "bot"))
+          .doesNotContain("Quillmarsh562")
+          .contains(TOM_TURN, "Pinecrest884");
+      app.getBean(Memory.class).purgePending();
+      assertThat(DiskScan.find(dataDirectory(), "Quillmarsh562")).isEmpty();
+      assertThat(DiskScan.find(dataDirectory(), "Pinecrest884")).isNotEmpty();
+    }
+  }
+
   /** A person's unstamped user turn (a library or adapter write) refuses, naming the reason. */
   @Test
   void anUnstampedUserTurnRefusesErasureWithTheReason() throws Exception {

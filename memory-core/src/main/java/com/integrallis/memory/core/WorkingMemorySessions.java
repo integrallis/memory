@@ -2615,6 +2615,50 @@ public final class WorkingMemorySessions {
         });
   }
 
+  /**
+   * For every user turn in the transcripts of {@code scope}'s partition, the assistant turn that
+   * directly answers it (#460): the first assistant turn after it in its session, before any other
+   * user turn. An author erasure removes the reply to each erased user turn with it, since a reply
+   * restates or quotes what it answers. A user turn folded into a summary has no reply here: the
+   * summary that folded it is retired whole.
+   */
+  public Map<
+          com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn,
+          com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>
+      replies(MemoryScope scope) {
+    return exclusive(
+        scope.segment(),
+        () -> {
+          var replies =
+              new HashMap<
+                  com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn,
+                  com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>();
+          for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
+            var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
+            var incarnation = memory.data().get(INCARNATION_KEY);
+            if (incarnation == null || incarnation.isBlank()) continue;
+            var session = memory.scope().sessionId().orElseThrow();
+            var turns = memory.messages();
+            for (int i = 0; i < turns.size(); i++) {
+              if (turns.get(i).role() != MemoryMessage.Role.USER) continue;
+              for (int j = i + 1; j < turns.size(); j++) {
+                var next = turns.get(j);
+                if (next.role() == MemoryMessage.Role.USER) break;
+                if (next.role() == MemoryMessage.Role.ASSISTANT) {
+                  replies.put(
+                      new com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn(
+                          session, incarnation, turns.get(i).turnId()),
+                      new com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn(
+                          session, incarnation, next.turnId()));
+                  break;
+                }
+              }
+            }
+          }
+          return Map.copyOf(replies);
+        });
+  }
+
   /** Validates complete plain-text session coverage before a selected erasure mutates any store. */
   public void requireSelectedErasureSupport(
       MemoryScope scope,
@@ -2674,7 +2718,9 @@ public final class WorkingMemorySessions {
                     "selected summary source authorship differs");
             }
             for (var turn : memory.messages()) {
-              if (matchesTurn(memory, turn, selection.sourceTurns())) {
+              // An assistant turn in the selection is the reply to a selected user turn.
+              if (turn.role() == MemoryMessage.Role.USER
+                  && matchesTurn(memory, turn, selection.sourceTurns())) {
                 var author =
                     memory
                         .data()

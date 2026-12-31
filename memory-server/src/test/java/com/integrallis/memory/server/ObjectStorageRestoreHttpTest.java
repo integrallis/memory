@@ -264,6 +264,15 @@ class ObjectStorageRestoreHttpTest {
       try {
         remember(app, "lag-user", "Jordan's bees swarmed in May.");
         awaitReadiness(app, 503);
+        // Readiness turns 503 once the lag passes max-lag, which can be before the shipper has
+        // counted its first failed commit: wait for the counter rather than read it once.
+        var deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (Long.parseLong(config(app).get("storage.commitFailures")) == 0) {
+          if (System.nanoTime() > deadline) {
+            throw new AssertionError("no commit failure was ever counted");
+          }
+          Thread.sleep(100);
+        }
         var config = config(app);
         assertThat(Long.parseLong(config.get("storage.lagMillis"))).isPositive();
         assertThat(Long.parseLong(config.get("storage.lagBytes"))).isPositive();

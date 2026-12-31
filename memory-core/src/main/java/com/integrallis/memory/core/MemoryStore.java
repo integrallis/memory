@@ -11337,14 +11337,18 @@ public final class MemoryStore implements AutoCloseable {
    * selects {@code authoredTurns}: session turns stamped as the author's, which are the author's
    * own content whether or not a record was extracted from them (#460). A typed selection leaves
    * out an authored turn whose only retained citers are the author's own records, since the turn is
-   * their evidence; a turn that any other retained record cites refuses the request.
+   * their evidence; a turn that any other retained record cites refuses the request. The assistant
+   * turn {@code replies} names as directly answering a selected user turn is selected with it,
+   * under the same rule.
    */
   public ErasureCertificate.Selection selectForErasure(
       MemoryScope scope,
       String author,
       Optional<String> typeId,
-      java.util.Set<ErasureCertificate.SourceTurn> authoredTurns) {
+      java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
+      java.util.Map<ErasureCertificate.SourceTurn, ErasureCertificate.SourceTurn> replies) {
     Objects.requireNonNull(authoredTurns, "authoredTurns");
+    Objects.requireNonNull(replies, "replies");
     synchronized (writeLock) {
       var validated = new ErasureCertificate.Selection(author, typeId, java.util.Set.of());
       var records = records(scope.segment());
@@ -11374,13 +11378,9 @@ public final class MemoryStore implements AutoCloseable {
         throw new UnsupportedOperationException(
             "selected source turn also supports a retained record");
       }
-      if (!authoredTurns.isEmpty()) {
-        // An authored turn a retained record cites stays only as the evidence of the author's own
-        // retained record (a typed request keeping the author's decision). Cited by anyone
-        // else's record (a restatement merge adds the author's turn to another author's
-        // record), deleting the turn would remove that record's evidence and keeping it would
-        // leave the author's words: refused, as for a record's own source turn above.
-        var citedOnlyByOwn = new java.util.HashMap<ErasureCertificate.SourceTurn, Boolean>();
+      // Which retained records cite each turn, and whether every one of them is the author's own.
+      var citedOnlyByOwn = new java.util.HashMap<ErasureCertificate.SourceTurn, Boolean>();
+      if (!authoredTurns.isEmpty() || !replies.isEmpty()) {
         records.stream()
             .filter(r -> !allIds.contains(r.id()))
             .forEach(
@@ -11395,6 +11395,13 @@ public final class MemoryStore implements AutoCloseable {
                     citedOnlyByOwn.merge(turn, own, Boolean::logicalAnd);
                   }
                 });
+      }
+      if (!authoredTurns.isEmpty()) {
+        // An authored turn a retained record cites stays only as the evidence of the author's own
+        // retained record (a typed request keeping the author's decision). Cited by anyone
+        // else's record (a restatement merge adds the author's turn to another author's
+        // record), deleting the turn would remove that record's evidence and keeping it would
+        // leave the author's words: refused, as for a record's own source turn above.
         for (var turn : authoredTurns) {
           var own = citedOnlyByOwn.get(turn);
           if (own == null) {
@@ -11403,6 +11410,20 @@ public final class MemoryStore implements AutoCloseable {
             throw new UnsupportedOperationException(
                 "the author's session turn also supports another author's retained record");
           }
+        }
+      }
+      // The assistant turn that directly answers each selected user turn goes with it (#460): a
+      // reply restates or quotes what it answers. It is frozen with the selection, as a source
+      // turn, under the same retained-citation rule.
+      for (var turn : java.util.List.copyOf(sourceTurns)) {
+        var reply = replies.get(turn);
+        if (reply == null || sourceTurns.contains(reply)) continue;
+        var own = citedOnlyByOwn.get(reply);
+        if (own == null) {
+          sourceTurns.add(reply);
+        } else if (!own) {
+          throw new UnsupportedOperationException(
+              "the reply to the author's turn also supports another author's retained record");
         }
       }
       if (!ids.isEmpty()) {
@@ -11440,6 +11461,7 @@ public final class MemoryStore implements AutoCloseable {
         at,
         issuedBy,
         java.util.Set.of(),
+        java.util.Map.of(),
         selection -> {
           if (!selection.sourceTurns().isEmpty())
             throw new UnsupportedOperationException(
@@ -11459,9 +11481,11 @@ public final class MemoryStore implements AutoCloseable {
       Instant at,
       String issuedBy,
       java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
+      java.util.Map<ErasureCertificate.SourceTurn, ErasureCertificate.SourceTurn> replies,
       java.util.function.Consumer<ErasureCertificate.Selection> validateSources) {
     Objects.requireNonNull(validateSources, "validateSources");
     Objects.requireNonNull(authoredTurns, "authoredTurns");
+    Objects.requireNonNull(replies, "replies");
     synchronized (writeLock) {
       var segment = scope.segment();
       var previous = erasureLedger.find(segment.tenantId(), requestId);
@@ -11478,7 +11502,7 @@ public final class MemoryStore implements AutoCloseable {
         }
         return finishRecordErasure(entry);
       }
-      var selection = selectForErasure(segment, author, typeId, authoredTurns);
+      var selection = selectForErasure(segment, author, typeId, authoredTurns, replies);
       validateSources.accept(selection);
       var begun =
           new ErasureCertificate(

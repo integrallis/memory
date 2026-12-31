@@ -16,6 +16,7 @@
 package com.integrallis.memory.langchain4j;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryMessage;
@@ -33,22 +34,26 @@ import dev.langchain4j.service.MemoryId;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * #460: the capture listener stamps each user turn as the scope's subject's, so author-scoped
- * erasure of that subject selects it. Before, its turns were unstamped, which author erasure cannot
- * attribute and refuses on.
+ * #460: who the capture listener attributes a user turn to. Unstamped unless the application
+ * configures a speaker hook or declares each conversation one person's ({@code
+ * speakerIsScopeSubject}); author erasure refuses a partition holding unstamped user turns. The
+ * answer to an erased turn goes with it.
  */
 class CaptureListenerAuthorshipTest {
 
-  private static final MemoryScope JORDAN = MemoryScope.of("acme", "jordan");
-  private static final MemoryScope SESSION = JORDAN.withSession("chat-1");
-  private static final Principal USER = Principal.user("jordan", "acme");
+  private static final MemoryScope CHANNEL = MemoryScope.of("acme", "ch-eng");
+  private static final MemoryScope THREAD = CHANNEL.withSession("chat-1");
+  private static final Principal OWNER = Principal.user("ch-eng", "acme");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   private static final Clock CLOCK = Clock.fixed(T0, ZoneOffset.UTC);
 
@@ -79,10 +84,14 @@ class CaptureListenerAuthorshipTest {
     String chat(@MemoryId String conversation, @dev.langchain4j.service.UserMessage String text);
   }
 
-  private static final class Answering implements ChatModel {
+  /** Answers by quoting the question, as a model restating the person's words would. */
+  private static final class Quoting implements ChatModel {
     @Override
     public ChatResponse doChat(ChatRequest request) {
-      return ChatResponse.builder().aiMessage(AiMessage.from("Noted.")).build();
+      var last = request.messages().getLast();
+      var said =
+          last instanceof dev.langchain4j.data.message.UserMessage user ? user.singleText() : "";
+      return ChatResponse.builder().aiMessage(AiMessage.from("You said: " + said)).build();
     }
   }
 
@@ -92,36 +101,81 @@ class CaptureListenerAuthorshipTest {
         : Stream.of(Mode.PER_EVENT);
   }
 
-  @ParameterizedTest
-  @MethodSource("modes")
-  void aCapturedUserTurnIsTheSubjectsAndAuthorErasureRemovesIt(Mode mode) {
-    var capture =
-        ConversationCaptureListener.builder()
-            .sessions(memory.sessions())
-            .scopes(MemoryChatMemoryStore.defaultScopes("acme", "jordan"))
-            .clock(CLOCK)
-            .executor(Runnable::run)
-            .mode(mode)
-            .build();
-    AiServices.builder(Assistant.class)
-        .chatModel(new Answering())
+  private ConversationCaptureListener.Builder capture(Mode mode) {
+    return ConversationCaptureListener.builder()
+        .sessions(memory.sessions())
+        .scopes(MemoryChatMemoryStore.defaultScopes("acme", "ch-eng"))
+        .clock(CLOCK)
+        .executor(Runnable::run)
+        .mode(mode);
+  }
+
+  private static Assistant assistant(ConversationCaptureListener capture) {
+    return AiServices.builder(Assistant.class)
+        .chatModel(new Quoting())
         .chatMemoryProvider(id -> MessageWindowChatMemory.withMaxMessages(20))
         .registerListeners(capture.listeners())
-        .build()
-        .chat("chat-1", "My badge number is Quillmarsh562.");
+        .build();
+  }
 
-    var user =
-        memory.sessions().get(SESSION, T0).orElseThrow().messages().stream()
-            .filter(turn -> turn.role() == MemoryMessage.Role.USER)
-            .toList();
-    assertThat(user).hasSize(1);
-    assertThat(memory.sessions().authoredTurns(JORDAN, "jordan"))
-        .extracting(turn -> turn.turnId())
-        .containsExactly(user.getFirst().turnId());
+  private List<String> transcript() {
+    return memory.sessions().get(THREAD, T0).orElseThrow().messages().stream()
+        .map(MemoryMessage::content)
+        .toList();
+  }
 
-    memory.eraseRecords(USER, JORDAN, "jordan", Optional.empty(), "offboard");
-    assertThat(memory.sessions().get(SESSION, T0).orElseThrow().messages())
-        .extracting(MemoryMessage::content)
-        .doesNotContain("My badge number is Quillmarsh562.");
+  @ParameterizedTest
+  @MethodSource("modes")
+  void withoutASpeakerTurnsAreNotStampedAndErasureRefuses(Mode mode) {
+    assistant(capture(mode).build()).chat("chat-1", "Dana's leave is Quillmarsh562.");
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "ch-eng")).isEmpty();
+    assertThatThrownBy(
+            () -> memory.eraseRecords(OWNER, CHANNEL, "ch-eng", Optional.empty(), "offboard"))
+        .isInstanceOf(UnsupportedOperationException.class)
+        .hasMessageContaining("no author stamp");
+    assertThat(transcript()).contains("Dana's leave is Quillmarsh562.");
+  }
+
+  @ParameterizedTest
+  @MethodSource("modes")
+  void aSinglePersonScopeIsTheSubjectsAndErasureTakesTheReply(Mode mode) {
+    assistant(capture(mode).speakerIsScopeSubject().build())
+        .chat("chat-1", "My badge is Quillmarsh562.");
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "ch-eng")).hasSize(1);
+    memory.eraseRecords(OWNER, CHANNEL, "ch-eng", Optional.empty(), "offboard");
+    assertThat(String.join("\n", transcript())).doesNotContain("Quillmarsh562");
+  }
+
+  @ParameterizedTest
+  @MethodSource("modes")
+  void theSpeakerHookAttributesEachTurnAndErasureTakesOnlyThatExchange(Mode mode) {
+    var speaking = new AtomicReference<String>();
+    var assistant =
+        assistant(
+            capture(mode)
+                .speaker((memoryId, message) -> Principal.user(speaking.get(), "acme"))
+                .build());
+    speaking.set("dana");
+    assistant.chat("chat-1", "Dana's badge is Quillmarsh562.");
+    speaking.set("tom");
+    assistant.chat("chat-1", "Tom booked Brackenford217.");
+
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "dana")).hasSize(1);
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "tom")).hasSize(1);
+    memory.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "offboard");
+    assertThat(String.join("\n", transcript()))
+        .doesNotContain("Quillmarsh562")
+        .contains("Tom booked Brackenford217.", "You said: Tom booked Brackenford217.");
+  }
+
+  @Test
+  void aHookAndTheSinglePersonDeclarationTogetherAreRefused() {
+    assertThatThrownBy(
+            () ->
+                capture(Mode.PER_EVENT)
+                    .speaker((memoryId, message) -> OWNER)
+                    .speakerIsScopeSubject()
+                    .build())
+        .isInstanceOf(IllegalStateException.class);
   }
 }
