@@ -316,6 +316,7 @@ def campaign_cells(runs):
 
 # Records with no cell on the page, and why. Text only: no number belongs here.
 UNCOVERED_REASON = {
+    "2026-12-31-842-recency-weight": "recency weight 0-0.8 and off on LongMemEval-S, LoCoMo and BEAM 100K; recency off qualifies under the frozen rule, default change is the owner's decision; retrieval only, no reader-quality or timing claim",
     "2026-12-30-723-recency-lookahead": "recency-lookahead arms on LongMemEval-S and LoCoMo with untimed controls; as frozen not interpreted (gates G5 and G6 fail, one cause, #844), 9 kept by owner decision; retrieval only, no reader-quality or timing claim",
     "2026-12-31-trunk-rebuild-storage": "laptop functional counts of stored trunk versions, inventory bytes and heap after 20 rebuilds, before and after #840; no latency claim",
     "2026-12-30-trunk-write-latency": "incomplete native HTTP contention attempt retained with lossless artifact hashes; ccx33 capacity pilot refused the original plan; the short plan was admitted but its first contended fork failed record inventory (server out of heap), no qualifying latency comparison",
