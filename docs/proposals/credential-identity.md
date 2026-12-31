@@ -535,7 +535,8 @@ writes through a connector with `actingFor`, and their roles come from their bin
   separately from the selected originals. Exact transcript source turns and engine-compacted
   summaries with complete source coverage are also covered. Affected summaries are removed as a
   whole while unselected originals remain. Engine-extracted staging with complete, unambiguous
-  in-session source references is covered too. Opaque session summaries, attachments/task state,
+  in-session source references is covered too, as are the author's own stamped session turns
+  whether or not a record was extracted from them. Opaque session summaries, attachments/task state,
   unproven or moved staging and unsupported deployment receipts still refuse before mutation, as do journals/reviews whose provenance is unknown. See [the REST contract](../rest-api.md) for the precise supported
   scope and refusal behavior. S9 is not a claim that every auxiliary store supports record erasure.
 

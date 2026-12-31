@@ -737,6 +737,259 @@ class AuthorErasureHttpTest {
     }
   }
 
+  private static final String DANA_TURN = "Dana mentions her Quillmarsh562 medical leave dates";
+  private static final String TOM_TURN = "Tom booked the Brackenford217 meeting room";
+
+  /** A member who writes session turns with their own credential, so each turn is stamped. */
+  private static Entry speaker(String id, String name) {
+    return entry(
+        id,
+        name,
+        "user",
+        Map.of(
+            "tenants",
+            List.of("acme"),
+            "partitions",
+            List.of(CHANNEL),
+            "authorities",
+            List.of("HUMAN")));
+  }
+
+  private static void say(
+      ConfigurableApplicationContext app, String session, Entry who, String text) throws Exception {
+    ok(
+        send(
+            app,
+            "POST",
+            "/api/v1/sessions/" + session + "/messages",
+            body("userId", CHANNEL, "namespace", "acme", "role", "user", "content", text),
+            who.token()),
+        201);
+  }
+
+  private static String session(ConfigurableApplicationContext app, String session)
+      throws Exception {
+    var response =
+        send(
+            app,
+            "GET",
+            "/api/v1/sessions/" + session + "?userId=" + CHANNEL + "&namespace=acme",
+            null,
+            CONNECTOR.token());
+    ok(response, 200);
+    return response.body();
+  }
+
+  private static String search(ConfigurableApplicationContext app, String mode, String query)
+      throws Exception {
+    var response =
+        send(
+            app,
+            "POST",
+            "/api/v1/memories/search",
+            body("query", query, "userId", CHANNEL, "namespace", "acme", "mode", mode, "limit", 50),
+            CONNECTOR.token());
+    ok(response, 200);
+    return response.body();
+  }
+
+  /** Every projection file the partition renders, concatenated. */
+  private static String projection(ConfigurableApplicationContext app) throws Exception {
+    var query = "?userId=" + CHANNEL + "&namespace=acme";
+    var listed = send(app, "GET", "/api/v1/projection" + query, null, CONNECTOR.token());
+    ok(listed, 200);
+    var text = new StringBuilder();
+    for (var file : data(listed)) {
+      var read =
+          send(
+              app,
+              "GET",
+              "/api/v1/projection/" + file.path("path").asString() + query,
+              null,
+              CONNECTOR.token());
+      ok(read, 200);
+      text.append(read.body()).append('\n');
+    }
+    return text.toString();
+  }
+
+  private static Object engineField(Memory memory, String name) throws Exception {
+    var field = com.integrallis.memory.core.MemoryStore.class.getDeclaredField(name);
+    field.setAccessible(true);
+    return field.get(memory.engine());
+  }
+
+  /** The lexical and vector index entries for {@code id}, read from the engine's own indexes. */
+  private static List<String> indexEntries(Memory memory, String id, String text) throws Exception {
+    var segment = com.integrallis.memory.api.model.MemoryScope.of("acme", CHANNEL);
+    var lexical =
+        ((java.util.Optional<?>) engineField(memory, "textIndex"))
+            .map(com.integrallis.memory.api.store.TextIndex.class::cast)
+            .orElseThrow();
+    var vectors = (com.integrallis.memory.api.store.VectorIndex) engineField(memory, "index");
+    var found = new java.util.ArrayList<String>();
+    if (lexical.contains(segment, id)) found.add("lexical contains");
+    if (vectors.contains(segment, id)) found.add("vector contains");
+    for (var hit : lexical.search(text, 50)) if (hit.id().equals(id)) found.add("lexical search");
+    var query = new ErasureLeavesNoBytesOnDiskTest.SpreadEmbedder().embedder().embed(text);
+    for (var hit : vectors.search(query, 50)) if (hit.id().equals(id)) found.add("vector search");
+    return found;
+  }
+
+  /**
+   * An author's own session turns are the author's content even when no record was extracted from
+   * them: author erasure removes them (with or without a type), leaves another speaker's turns, and
+   * leaves no lexical or vector index entry, search hit or projection line behind.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"", "semantic"})
+  void authorErasureRemovesTheAuthorsOwnSessionTurnsAndEveryIndexEntry(String type)
+      throws Exception {
+    var credentials = directory.resolve("principals.json");
+    var dana = speaker("s9Dana000001", "dana");
+    var tom = speaker("s9Tom0000001", "tom");
+    write(credentials, fields(List.of(dana, tom, CONNECTOR)));
+    String erasedId;
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      remember(app, CHANNEL, "dana", "semantic", ERASED);
+      remember(app, CHANNEL, "dana", "decision", DECISION);
+      remember(app, CHANNEL, "tom", "semantic", OTHER);
+      say(app, "standup", dana, DANA_TURN);
+      say(app, "standup", tom, TOM_TURN);
+      var memory = app.getBean(Memory.class);
+      var segment = com.integrallis.memory.api.model.MemoryScope.of("acme", CHANNEL);
+      erasedId =
+          memory.engine().records(segment).stream()
+              .filter(record -> record.content().equals(ERASED))
+              .findFirst()
+              .orElseThrow()
+              .id();
+      // Positive controls: each probe sees the content before the erasure.
+      assertThat(indexEntries(memory, erasedId, ERASED))
+          .contains("lexical contains", "vector contains", "lexical search", "vector search");
+      assertThat(search(app, "TEXT", "Willowglass731 Copperwing628")).contains(ERASED);
+      assertThat(search(app, "VECTOR", ERASED)).contains(ERASED);
+      assertThat(projection(app)).contains("Willowglass731");
+      assertThat(session(app, "standup")).contains(DANA_TURN, TOM_TURN);
+
+      var command = new java.util.LinkedHashMap<>(erasureCommand(true));
+      if (type.isEmpty()) command.remove("type");
+      else command.put("type", type);
+      var preview = erase(app, command, SECRET);
+      ok(preview, 200);
+      assertThat(data(preview).path("wouldEraseRecords").asInt()).isEqualTo(type.isEmpty() ? 2 : 1);
+      assertThat(data(preview).path("wouldEraseSourceTurns").asInt()).isEqualTo(1);
+      assertThat(session(app, "standup")).contains(DANA_TURN);
+      command.put("dryRun", false);
+      ok(erase(app, command, SECRET), 200);
+
+      assertThat(session(app, "standup")).doesNotContain(DANA_TURN).contains(TOM_TURN);
+      var kept = records(app, CHANNEL);
+      assertThat(kept).doesNotContain(ERASED).contains(OTHER);
+      if (type.isEmpty()) assertThat(kept).doesNotContain(DECISION);
+      else assertThat(kept).contains(DECISION);
+      assertThat(indexEntries(memory, erasedId, ERASED)).isEmpty();
+      assertThat(search(app, "TEXT", "Willowglass731 Copperwing628")).doesNotContain(ERASED);
+      assertThat(search(app, "VECTOR", ERASED)).doesNotContain(ERASED);
+      assertThat(search(app, "TEXT", "Quillmarsh562")).doesNotContain("Quillmarsh562");
+      assertThat(projection(app)).doesNotContain("Willowglass731").doesNotContain("Quillmarsh562");
+
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "S9-author-records").orElseThrow().purgeStatus())
+          .isEqualTo(com.integrallis.memory.api.erasure.PurgeStatus.PURGED);
+      assertThat(DiskScan.find(dataDirectory(), "Willowglass731")).isEmpty();
+      assertThat(DiskScan.find(dataDirectory(), "Quillmarsh562")).isEmpty();
+      assertThat(DiskScan.find(dataDirectory(), "Brackenford217")).isNotEmpty();
+      // The author writes again after offboarding review: the new turn is kept.
+      say(app, "standup", dana, NEW);
+      assertThat(session(app, "standup")).contains(NEW, TOM_TURN);
+    }
+    try (var app = boot(credentials)) {
+      assertThat(session(app, "standup")).doesNotContain(DANA_TURN).contains(TOM_TURN, NEW);
+      assertThat(indexEntries(app.getBean(Memory.class), erasedId, ERASED)).isEmpty();
+      assertThat(DiskScan.find(dataDirectory(), "Quillmarsh562")).isEmpty();
+    }
+  }
+
+  /**
+   * A typed erasure whose record came from one of the author's turns used to remove that turn and
+   * certify the erasure while the author's later, unextracted turn stayed in the transcript.
+   */
+  @Test
+  void typedErasureAlsoTakesTheAuthorsUnextractedTurns() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    var dana = speaker("s9Dana000001", "dana");
+    var tom = speaker("s9Tom0000001", "tom");
+    write(credentials, fields(List.of(dana, tom, CONNECTOR)));
+    try (var app = boot(credentials)) {
+      members(app, CHANNEL);
+      say(app, "thread", dana, ERASED);
+      say(app, "thread", tom, OTHER);
+      var query = "?userId=" + CHANNEL + "&namespace=acme";
+      ok(
+          send(app, "POST", "/api/v1/sessions/thread/promote" + query, null, CONNECTOR.token()),
+          200);
+      say(app, "thread", dana, DANA_TURN);
+      remember(app, CHANNEL, "dana", "decision", DECISION);
+      var command = new java.util.LinkedHashMap<>(erasureCommand(true));
+      command.put("type", "episodic");
+      var preview = erase(app, command, SECRET);
+      ok(preview, 200);
+      assertThat(data(preview).path("wouldEraseRecords").asInt()).isEqualTo(1);
+      assertThat(data(preview).path("wouldEraseSourceTurns").asInt()).isEqualTo(2);
+      command.put("dryRun", false);
+      ok(erase(app, command, SECRET), 200);
+      assertThat(session(app, "thread"))
+          .doesNotContain("Willowglass731")
+          .doesNotContain("Quillmarsh562")
+          .contains(OTHER);
+      assertThat(records(app, CHANNEL)).doesNotContain(ERASED).contains(OTHER, DECISION);
+      app.getBean(Memory.class).purgePending();
+      assertThat(DiskScan.find(dataDirectory(), "Quillmarsh562")).isEmpty();
+      assertThat(DiskScan.find(dataDirectory(), "Willowglass731")).isEmpty();
+    }
+  }
+
+  /**
+   * Interim behaviour for a rolling summary that folds several authors' turns (owner decision
+   * pending: re-derive, retire or redact). The summary is retired whole: the other author's folded
+   * text leaves the session with it, while their own records and later turns survive.
+   */
+  @Test
+  void aSummaryMixingAuthorsIsRetiredWhole() throws Exception {
+    var credentials = directory.resolve("principals.json");
+    var dana = speaker("s9Dana000001", "dana");
+    var tom = speaker("s9Tom0000001", "tom");
+    write(credentials, fields(List.of(dana, tom, CONNECTOR)));
+    try (var app = boot(credentials, false, true)) {
+      members(app, CHANNEL);
+      say(app, "mixed", dana, DANA_TURN);
+      say(app, "mixed", tom, TOM_TURN);
+      say(app, "mixed", tom, OTHER);
+      say(app, "mixed", tom, OUTSIDE);
+      var query = "?userId=" + CHANNEL + "&namespace=acme";
+      ok(send(app, "POST", "/api/v1/sessions/mixed/promote" + query, null, CONNECTOR.token()), 200);
+      var compacted =
+          send(app, "POST", "/api/v1/sessions/mixed/compact" + query, null, CONNECTOR.token());
+      ok(compacted, 200);
+      assertThat(data(compacted).path("summary").asString()).contains(DANA_TURN, TOM_TURN);
+      var command = new java.util.LinkedHashMap<>(erasureCommand(false));
+      command.remove("type");
+      ok(erase(app, command, SECRET), 200);
+      var after = session(app, "mixed");
+      assertThat(
+              data(send(app, "GET", "/api/v1/sessions/mixed" + query, null, CONNECTOR.token()))
+                  .path("summary")
+                  .isNull())
+          .isTrue();
+      assertThat(after).doesNotContain(DANA_TURN).doesNotContain(TOM_TURN).contains(OTHER, OUTSIDE);
+      assertThat(records(app, CHANNEL)).doesNotContain(DANA_TURN).contains(TOM_TURN, OTHER);
+      app.getBean(Memory.class).purgePending();
+      assertThat(DiskScan.find(dataDirectory(), "Quillmarsh562")).isEmpty();
+    }
+  }
+
   private static void copyTree(Path source, Path target) throws Exception {
     try (var paths = Files.walk(source)) {
       for (var path : paths.toList()) {
