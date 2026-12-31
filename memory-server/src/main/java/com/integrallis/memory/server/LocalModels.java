@@ -27,18 +27,30 @@ import com.integrallis.memory.inference.LocalReranker;
  */
 public interface LocalModels {
 
+  /**
+   * The context bound, in tokens, the server opens a local chat model under: the value #134 S1
+   * measured under. Qwen3.5, the default extraction and summarization model, otherwise sizes each
+   * session for its 262,144-token native context and runs out of an 8 GB heap (models#357). Passed
+   * per load ({@code ModelLoadOptions.maxContextLength}, ModelJars#277), so it bounds only the
+   * model it is passed to and sets no JVM-global property (models#392).
+   */
+  int CHAT_MAX_CONTEXT_LENGTH = 8192;
+
   /** A chat model for extraction or summarization. */
   ChatModel chat(String configured);
 
   /** A cross-encoder reranker. */
   Reranker reranker(String configured);
 
-  /** ModelJars: {@link LocalChatModel#open(String)} and {@link LocalReranker#open(String)}. */
+  /**
+   * ModelJars: {@link LocalChatModel#open(String, int, int)} bounded to {@link
+   * #CHAT_MAX_CONTEXT_LENGTH}, and {@link LocalReranker#open(String)}.
+   */
   static LocalModels modelJars() {
     return new LocalModels() {
       @Override
       public ChatModel chat(String configured) {
-        return LocalChatModel.open(configured);
+        return bounded(LocalChatModel.open(configured, 1, CHAT_MAX_CONTEXT_LENGTH));
       }
 
       @Override
@@ -46,5 +58,25 @@ public interface LocalModels {
         return LocalReranker.open(configured);
       }
     };
+  }
+
+  /**
+   * {@code model}, once its runtime reports a context within the bound it was opened with. A bound
+   * the runtime did not apply stops the stage rather than letting it run at the native context.
+   */
+  private static LocalChatModel bounded(LocalChatModel model) {
+    var capacity = model.contextCapacity();
+    if (capacity > model.maxContextLength()) {
+      model.close();
+      throw new IllegalStateException(
+          "local model "
+              + model.id()
+              + " was opened with maxContextLength "
+              + model.maxContextLength()
+              + " but its runtime sized "
+              + capacity
+              + " tokens (models#392)");
+    }
+    return model;
   }
 }

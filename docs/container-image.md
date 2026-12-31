@@ -187,10 +187,12 @@ model, its route (`factsRoute` and so on: `modeljars/<backend> template=<t>` or 
 `modeljars (off)` or `hosted (off)` when off) and `hostedClientsConstructed`, the number of hosted
 clients the process has built.
 
-The server sets `-Dmodels.purejava.maxContextLength=8192` at startup when it is unset, because
-Qwen3.5 otherwise sizes each session for its 262,144-token native context (models#357). Set the
-property in `JAVA_OPTS` to choose another bound; `/config` reports the value in force and who set
-it (`localMaxContextLength`, `localMaxContextLengthSource`).
+The server opens each local chat model with its context bounded to 8192 tokens, because Qwen3.5
+otherwise sizes each session for its 262,144-token native context (models#357). The bound is passed
+with that model's own load (ModelJars `ModelLoadOptions.maxContextLength`, models#392), so it reaches
+no other model in the JVM, and the server sets no JVM-global property. A per-load bound outranks
+`-Dmodels.purejava.maxContextLength`, so setting that property in `JAVA_OPTS` no longer changes the
+chat models' bound. `/config` reports it (`localMaxContextLength`, `localMaxContextLengthSource`).
 
 ### JVM flags
 
