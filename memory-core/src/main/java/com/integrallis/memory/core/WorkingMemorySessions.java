@@ -2343,29 +2343,43 @@ public final class WorkingMemorySessions {
               next.add(message);
             }
           }
-          // Turns a window may re-send that may be an earlier speaker's (#460 rr4, rr5) are not
+          // Turns a window may re-send, which may be an earlier speaker's (#460 rr4-rr6), are not
           // stamped with the speaker now configured; they stay unstamped and author erasure refuses
-          // rather than misattribute them. A window that does not continue what is stored is
-          // appended whole, so any of its turns may be re-sent: they are matched against every
-          // stored turn, failed and hidden ones included, and once compaction has folded turns
-          // (which no longer show) none of them is stamped. A continuing window's new turns are
-          // matched against the stored failed and hidden turns, which the continuation check leaves
-          // out and a framework's window never shows, so one re-sent looks new.
+          // rather than misattribute them.
           var unstamped = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
-          var resent = new HashMap<String, Integer>();
-          for (var turn : conversationTurns(transcript)) {
-            if (!continued || turn.isFailed() || current.isHidden(turn)) {
-              resent.merge(identityOf(turn), 1, Integer::sum);
+          if (!continued) {
+            // A window that does not continue what is stored is appended whole, and any of its
+            // turns may be re-sent, including one already erased (no longer stored at all). Only
+            // its tail after the last turn it shares with the stored transcript (failed and hidden
+            // turns included) is new: everything up to that turn is left unstamped. A window that
+            // shares no turn, or arrives once compaction has folded turns that no longer show,
+            // cannot be told apart from a re-send: none of it is stamped.
+            var storedIds = new java.util.HashSet<String>();
+            conversationTurns(transcript).forEach(turn -> storedIds.add(identityOf(turn)));
+            var lastShared = -1;
+            for (var k = 0; k < windowTurns.size(); k++) {
+              if (storedIds.contains(identityOf(windowTurns.get(k)))) lastShared = k;
             }
-          }
-          var folded = !continued && current.summary().filter(text -> !text.isBlank()).isPresent();
-          var candidates =
-              continued ? windowTurns.subList(storedTurns.size(), windowTurns.size()) : windowTurns;
-          for (var message : candidates) {
-            var left = resent.getOrDefault(identityOf(message), 0);
-            if (folded || left > 0) {
-              unstamped.add(message);
-              resent.put(identityOf(message), left - 1);
+            var folded = current.summary().filter(text -> !text.isBlank()).isPresent();
+            for (var k = 0; k < windowTurns.size(); k++) {
+              if (folded || lastShared < 0 || k <= lastShared) unstamped.add(windowTurns.get(k));
+            }
+          } else {
+            // A continuing window's new turns may re-send a stored failed or hidden turn, which the
+            // continuation check leaves out and a framework's window never shows (rr5): matched as
+            // a multiset, so only as many copies as were stored count as re-sent.
+            var resent = new HashMap<String, Integer>();
+            for (var turn : conversationTurns(transcript)) {
+              if (turn.isFailed() || current.isHidden(turn)) {
+                resent.merge(identityOf(turn), 1, Integer::sum);
+              }
+            }
+            for (var message : windowTurns.subList(storedTurns.size(), windowTurns.size())) {
+              var left = resent.getOrDefault(identityOf(message), 0);
+              if (left > 0) {
+                unstamped.add(message);
+                resent.put(identityOf(message), left - 1);
+              }
             }
           }
           return new WindowPlan(next, dropped, List.copyOf(fresh), unstamped);
@@ -2912,11 +2926,17 @@ public final class WorkingMemorySessions {
               var question = turns.get(i);
               if (question.role() != MemoryMessage.Role.USER) continue;
               if (asked.contains(question.turnId())) {
-                // Linked answers are this question's; an unlinked assistant turn before the next
-                // user turn may be one more of them, or not: undecidable, so refused.
+                // Linked answers are this question's; an unlinked assistant turn between the
+                // question and the next user turn after its last linked answer may be one more of
+                // them, or not: undecidable, so refused (rr4, rr6: the last linked answer may come
+                // after another speaker's question when requests interleave).
+                var lastAnswer = i;
+                for (int j = i + 1; j < turns.size(); j++) {
+                  if (question.turnId().equals(linked.get(turns.get(j).turnId()))) lastAnswer = j;
+                }
                 for (int j = i + 1; j < turns.size(); j++) {
                   var next = turns.get(j);
-                  if (next.role() == MemoryMessage.Role.USER) break;
+                  if (next.role() == MemoryMessage.Role.USER && j > lastAnswer) break;
                   if (next.role() == MemoryMessage.Role.ASSISTANT
                       && !linked.containsKey(next.turnId())) {
                     unresolved.add(ref.apply(question.turnId()));

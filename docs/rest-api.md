@@ -357,8 +357,8 @@ leave the person's words. The answer to each erased user turn is erased with it,
 restates or quotes what it answers: the assistant turn an adapter linked to that question when it
 recorded the answer, or, with no link, the next assistant turn, but only when no other speaker's
 user turn, no tool turn, no other question's linked answer and no second assistant turn makes it
-doubtful. An unlinked assistant turn after a question's linked answers, before the next user turn,
-is doubtful too. Otherwise the request refuses. The answer is frozen in the certificate as a source turn,
+doubtful. An unlinked assistant turn after a question, before the next user turn that follows its last
+linked answer, is doubtful too. Otherwise the request refuses. The answer is frozen in the certificate as a source turn,
 and an answer another author's retained record cites refuses the request. `wouldEraseSourceTurns` counts all of
 these turns. Turns written through the Spring AI capture advisor, or through the LangChain4j capture
 listener, chat-memory store or chat-memory provider, are stamped only when the application
