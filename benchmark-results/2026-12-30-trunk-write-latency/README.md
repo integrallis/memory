@@ -1,4 +1,4 @@
-# Trunk rebuild contention: no qualifying result in three attempts
+# Trunk rebuild contention: material write-latency signal in attempt 4
 
 The original GitHub attempt exhausted its 13,320-second execution budget after the complete
 1,020-command baseline and 137 commands in the first contended fork. It did not complete the
@@ -115,3 +115,41 @@ rebuild and pages `GET /records`. [AMENDMENT-paged-inventory.md](AMENDMENT-paged
 makes the state check read the inventory in pages and records that the server under test now
 includes #840. Everything else in PROTOCOL-short.md is unchanged. `run.py --plan short` records the
 amendment's hash in the receipt, and `report.py` requires it.
+
+### Attempt 4 result: material contention signal
+
+One dedicated ccx33 (fsn1, AMD EPYC, 8 vCPU, 32 GB, OpenJDK 25.0.5.1) cloned the public repository
+at the freeze commit `8fce49c04` and ran the short-plan pilot, then the qualification. The box
+existed for about 53 minutes and was deleted in the same run that pulled its artifacts.
+`attempt-4-ccx33-paged/` keeps every file it produced, gzip-compressed, with original and
+compressed hashes in `publication.json`, and `host/spec.txt` holds the host spec.
+`python3 regenerate_attempt4.py` verifies the archive and runs the frozen `report.py` on the
+qualification. report.py re-checks every receipt, gate, state and content check, and regenerates
+each fork summary and `result.json` byte for byte. Its output is
+[`attempt-4-result.txt`](attempt-4-result.txt), with the dataset fetched by `fetch_data.py`.
+
+- The pilot projected 2,881 s, so the runner admitted the qualification. Its contended warm-up arm
+  took 35.5 s; attempt 3's took 1,465.5 s before #840.
+- All six forks completed with the paged state check passing. Every measured write in each
+  contended fork overlapped a rebuild (100 of 100 per method, against the floor of 20). Each
+  contended fork ran 210 rebuilds.
+- Paired nearest-rank p99 ratios (contended ÷ baseline, pairs 1-2, 4-3, 5-6):
+  - PUT: 1.943, 1.887, 1.899 (median 1.899).
+  - DELETE: 7.808, 6.506, 5.523 (median 6.506).
+
+  Contended p99 is above baseline in all three pairs for both methods.
+
+**Verdict against the frozen decision rule: material contention signal**, for both PUT and DELETE.
+Per [PROTOCOL-short.md](PROTOCOL-short.md), a material signal from this shorter trace is evidence
+of a large effect. It is not a confidence statement about a population. The protocol's next step
+applies: retain this baseline result before proposing either optimistic pre-embedding with
+validation and retry, or queued re-derivation. Either implementation then needs its own
+correctness controls and a paired rerun.
+
+What this does and does not show:
+- It measures the synchronous design as it is after #840, on a synthetic trace built from
+  published MQuAKE claims, on one host type.
+- The baseline is itself heavy-tailed. Its PUT p99 is tens of seconds, set by the few writes whose
+  claims sit in large trunks.
+- It makes no production-traffic, SLA or answer-quality claim, and it is not combined with any
+  earlier attempt.
