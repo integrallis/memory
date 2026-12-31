@@ -338,6 +338,69 @@ class SpeakerHookErasureTest {
     assertThat(transcript()).doesNotContain("yes");
   }
 
+  private static final com.integrallis.memory.api.model.MemoryMessage.Role USER =
+      com.integrallis.memory.api.model.MemoryMessage.Role.USER;
+
+  private long stampedBy(String speaker, String text) {
+    var session = memory.sessions().get(SESSION, T0).orElseThrow();
+    var stamp = com.integrallis.memory.core.WorkingMemorySessions.TURN_AUTHOR_PREFIX + "author.";
+    return session.messages().stream()
+        .filter(turn -> turn.role() == USER && turn.content().equals(text))
+        .filter(turn -> speaker.equals(session.data().get(stamp + turn.turnId())))
+        .count();
+  }
+
+  /**
+   * #843 rr5: Dana's turn failed (or was hidden), so the framework's window never shows it, and a
+   * window from Tom re-sending her words passes the continuation check vacuously. The re-sent copy
+   * is left unstamped, not stamped as Tom's, and erasing Dana refuses.
+   */
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void aReSentFailedOrHiddenTurnIsNotStampedWithTheCurrentSpeaker(boolean hidden) {
+    var store = provider().chatMemoryStore();
+    speaking.set("dana");
+    store.updateMessages("chat-1", List.of(UserMessage.from(DANA)));
+    var turn = memory.sessions().get(SESSION, T0).orElseThrow().messages().getFirst();
+    if (hidden) {
+      memory.sessions().hideTurns(SESSION, List.of(turn), false, T0);
+    } else {
+      memory.sessions().markTurnFailed(SESSION, turn, T0);
+    }
+    speaking.set("tom");
+    store.updateMessages("chat-1", List.of(UserMessage.from(DANA), UserMessage.from(TOM)));
+
+    assertThat(stampedBy("tom", DANA)).isZero();
+    assertThat(stampedBy("dana", DANA)).isEqualTo(1);
+    assertThat(stampedBy("tom", TOM)).isEqualTo(1);
+    assertThatThrownBy(
+            () -> memory.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "offboard"))
+        .isInstanceOf(UnsupportedOperationException.class)
+        .hasMessageContaining("no author stamp");
+  }
+
+  /**
+   * #843 rr5: a window appended whole re-sends one stored "yes" and adds a new one. Only as many
+   * copies as were stored count as re-sent: the extra one is Tom's and is stamped so.
+   */
+  @Test
+  void aFallbackWindowStampsOnlyTheCopiesBeyondTheReSentOnes() {
+    var store = provider().chatMemoryStore();
+    speaking.set("dana");
+    store.updateMessages("chat-1", List.of(UserMessage.from("yes")));
+    memory
+        .sessions()
+        .append(
+            SESSION,
+            MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "out-of-band note", T0),
+            T0,
+            Trust.REPORTED);
+    speaking.set("tom");
+    store.updateMessages("chat-1", List.of(UserMessage.from("yes"), UserMessage.from("yes")));
+    assertThat(stampedBy("dana", "yes")).isEqualTo(1);
+    assertThat(stampedBy("tom", "yes")).isEqualTo(1);
+  }
+
   /** A turn whose secret is redacted on write keeps the speaker its original message named. */
   @Test
   void aRedactedTurnIsStillStamped() {

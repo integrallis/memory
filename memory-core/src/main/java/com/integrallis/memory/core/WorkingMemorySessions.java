@@ -2343,22 +2343,29 @@ public final class WorkingMemorySessions {
               next.add(message);
             }
           }
-          // A window that does not continue what is stored is appended whole (#460 rr4): the turns
-          // it
-          // re-sends from what is stored, or from what compaction folded (which no longer shows),
-          // may be an earlier speaker's, so they are not stamped with the speaker now configured.
-          // They stay unstamped and author erasure refuses rather than misattribute them.
+          // Turns a window may re-send that may be an earlier speaker's (#460 rr4, rr5) are not
+          // stamped with the speaker now configured; they stay unstamped and author erasure refuses
+          // rather than misattribute them. A window that does not continue what is stored is
+          // appended whole, so any of its turns may be re-sent: they are matched against every
+          // stored turn, failed and hidden ones included, and once compaction has folded turns
+          // (which no longer show) none of them is stamped. A continuing window's new turns are
+          // matched against the stored failed and hidden turns, which the continuation check leaves
+          // out and a framework's window never shows, so one re-sent looks new.
           var unstamped = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
-          if (!continued) {
-            var folded = current.summary().filter(text -> !text.isBlank()).isPresent();
-            var resent = new HashMap<String, Integer>();
-            storedTurns.forEach(turn -> resent.merge(identityOf(turn), 1, Integer::sum));
-            for (var message : windowTurns) {
-              var left = resent.getOrDefault(identityOf(message), 0);
-              if (folded || left > 0) {
-                unstamped.add(message);
-                resent.put(identityOf(message), left - 1);
-              }
+          var resent = new HashMap<String, Integer>();
+          for (var turn : conversationTurns(transcript)) {
+            if (!continued || turn.isFailed() || current.isHidden(turn)) {
+              resent.merge(identityOf(turn), 1, Integer::sum);
+            }
+          }
+          var folded = !continued && current.summary().filter(text -> !text.isBlank()).isPresent();
+          var candidates =
+              continued ? windowTurns.subList(storedTurns.size(), windowTurns.size()) : windowTurns;
+          for (var message : candidates) {
+            var left = resent.getOrDefault(identityOf(message), 0);
+            if (folded || left > 0) {
+              unstamped.add(message);
+              resent.put(identityOf(message), left - 1);
             }
           }
           return new WindowPlan(next, dropped, List.copyOf(fresh), unstamped);
