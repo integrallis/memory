@@ -6,10 +6,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 - Author-scoped erasure also erases the author's own session turns (#460): every turn stamped
   with the author, raw or folded into a traced summary, in every stored session of the partition,
-  whether or not a record was extracted from it. A typed request keeps a turn that is the exact
-  source of a record it retains. A partition whose sessions hold only stamped turns, traced
-  summaries and engine-owned staging no longer refuses; unattributed turns are not selected, and
-  task state, attachments, opaque summaries/data and CANTOR receipts still refuse before mutation.
+  whether or not a record was extracted from it. A typed request keeps a turn whose only retained
+  citers are the author's own records; a turn another author's retained record cites (a
+  restatement merge) refuses the request, typed or not. The request also refuses while the
+  partition holds an unstamped user turn or a summary folding an unstamped turn, and while the
+  session store holds a key of a kind author erasure does not classify. A partition whose sessions
+  hold only stamped turns, traced summaries and engine-owned staging no longer refuses; task
+  state, attachments, opaque summaries/data and CANTOR receipts still refuse before mutation. The
+  Spring AI capture advisor and the LangChain4j capture listener stamp each user turn with the
+  scope's subject (asserted). A new turn reusing an erased turn's identity answers 409, not 500.
+  Library API: `MemoryStore.selectForErasure` and `MemoryStore.eraseRecords` (the
+  coverage-validating form) take the authored turns; the three-argument `selectForErasure` and the
+  seven-argument `eraseRecords` are removed. `WorkingMemorySessions.recordExchange` takes the
+  asking turn's authorship, `authoredTurns` is added, `hasStoredState` is removed.
 
 
 - Benchmark of recall's recency lookahead (#723), `benchmark-results/2026-12-30-723-recency-lookahead`:

@@ -101,7 +101,7 @@ class TranscriptReadersTest {
           Map.entry(
               "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
               new Reviewed(
-                  43,
+                  44,
                   Kind.SESSION_LIFECYCLE,
                   "append (and the turn it appended, keyed for its writer's trust, #651),"
                       + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
@@ -116,7 +116,8 @@ class TranscriptReadersTest {
                       + " selected-record cleanup checks and removes exact source turns, including"
                       + " failed turns, and preserves every surviving turn's flags and epoch (#460);"
                       + " authoredTurns names every turn stamped with an author, failed turns included,"
-                      + " so author erasure removes all of them (#460);"
+                      + " so author erasure removes all of them, and author erasure refuses on any"
+                      + " unstamped user turn, failed or not (#460);"
                       + " these erasure reads never offer conversation to a model",
                   "unpersistedMessages()")),
           Map.entry(

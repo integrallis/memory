@@ -1642,15 +1642,18 @@ public final class WorkingMemorySessions {
    * are announced to the listener as {@link #append} announces them.
    *
    * <p>Records {@code writerTrust} against each turn it appends as {@link #append} does (#658). A
-   * failed copy it unmarks keeps the trust recorded when it was appended.
+   * failed copy it unmarks keeps the trust recorded when it was appended. Records {@code askedBy}
+   * (authorship keys, #460) against the user's turn when it appends it; the answer is not stamped.
    */
   public WorkingMemory recordExchange(
       MemoryScope session,
       MemoryMessage asked,
       MemoryMessage answered,
       Instant now,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      Map<String, String> askedBy) {
     Objects.requireNonNull(writerTrust, "writerTrust");
+    Objects.requireNonNull(askedBy, "askedBy");
     var question = written(Objects.requireNonNull(asked, "question"));
     var answer = answered == null ? null : written(answered);
     return serialized(
@@ -1679,7 +1682,7 @@ public final class WorkingMemorySessions {
             }
           }
           if (!revived) {
-            append(session, question, now, writerTrust);
+            append(session, question, now, writerTrust, askedBy);
           }
           return answer == null
               ? get(session, now).orElseThrow()
@@ -2622,17 +2625,26 @@ public final class WorkingMemorySessions {
           // Every session is checked, whether or not the selection names turns in it: the author's
           // own turns are selected by authorship (authoredTurns), and what a session holds beyond
           // stamped turns and traced summaries has no provenance that would show it is not theirs.
-          for (var coverage : SELECTED_ERASURE_COVERAGE.entrySet()) {
-            if (coverage.getValue() != SelectedErasureCoverage.REFUSED) continue;
-            var kind = coverage.getKey();
-            if (!documents.keysWithPrefix(kind + SEP + scope.segmentKey() + SEP).isEmpty())
+          // Fails closed: a stored key of a kind nobody classified refuses, wherever it is, since
+          // nothing says whose content it holds or whether it belongs to this partition.
+          for (var key : documents.keysWithPrefix("")) {
+            if (MemoryStore.ownsDocumentKey(key)) continue;
+            var coverage = selectedErasureCoverageOf(key);
+            if (coverage.isEmpty()) {
+              throw new UnsupportedOperationException(
+                  "the session store holds state of a kind author erasure does not classify");
+            }
+            if (coverage.get() == SelectedErasureCoverage.REFUSED
+                && key.contains(SEP + scope.segmentKey() + SEP)) {
               throw new UnsupportedOperationException(
                   "session attachments or task state require selective-erasure support");
+            }
           }
           for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
             var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
             requireSelectedSessionCoverage(memory);
             requireSelectedStagingCoverage(memory);
+            requireStampedPersonTurns(memory);
             var covered = SessionSummarySources.read(memory).orElse(java.util.Set.of());
             for (var ref : selection.sourceTurns()) {
               var count =
@@ -2678,6 +2690,42 @@ public final class WorkingMemorySessions {
           }
           return null;
         });
+  }
+
+  /** The classification of the kind {@code key} is stored under, empty when it has none. */
+  static Optional<SelectedErasureCoverage> selectedErasureCoverageOf(String key) {
+    for (var entry : SELECTED_ERASURE_COVERAGE.entrySet()) {
+      if (key.equals(entry.getKey()) || key.startsWith(entry.getKey() + SEP)) {
+        return Optional.of(entry.getValue());
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Owner decision (#460): an author erasure is refused while the partition holds a person's turn
+   * with no author stamp, raw or folded into a traced summary, so a certificate never says complete
+   * while that person's words may remain. A folded turn's role is no longer known, so every
+   * unstamped folded turn counts.
+   */
+  private static void requireStampedPersonTurns(WorkingMemory memory) {
+    var stamp = TURN_AUTHOR_PREFIX + com.integrallis.memory.api.provenance.Authorship.AUTHOR + ".";
+    for (var turn : memory.messages()) {
+      if (turn.role() == MemoryMessage.Role.USER
+          && memory.data().get(stamp + turn.turnId()) == null) {
+        throw new UnsupportedOperationException(
+            "the partition holds user turns with no author stamp; whose words they are is unknown");
+      }
+    }
+    if (memory.data().containsKey(SessionSummarySources.KEY)) {
+      for (var turnId : SessionSummarySources.read(memory).orElse(java.util.Set.of())) {
+        if (memory.data().get(stamp + turnId) == null) {
+          throw new UnsupportedOperationException(
+              "a session summary folds turns with no author stamp; whose words they are is"
+                  + " unknown");
+        }
+      }
+    }
   }
 
   /**
@@ -3523,7 +3571,8 @@ public final class WorkingMemorySessions {
     if (selectedTurns.stream().anyMatch(ref -> matchesIncarnation(memory, ref))) {
       requireSelectedSessionCoverage(memory);
       if (!observedErasedTurns(memory).isEmpty())
-        throw new IllegalStateException("source turn was physically erased");
+        throw new MemoryStore.SelectedSourceErasedException(
+            "a turn of this session reuses the identity of a physically erased turn");
     }
     observeStoredSourceTurns(memory.scope());
     if (memory.staged().isEmpty()
@@ -3544,7 +3593,8 @@ public final class WorkingMemorySessions {
           var erased = longTerm.selectedCopyIds(memory.scope(), candidates);
           if (memory.staged().stream()
               .anyMatch(record -> !MemoryStore.selectedSourcesLive(record, erased))) {
-            throw new IllegalStateException("record or its source was physically erased");
+            throw new MemoryStore.SelectedSourceErasedException(
+                "record or its source was physically erased");
           }
           if (selectedTurns.stream().anyMatch(ref -> matchesIncarnation(memory, ref)))
             requireSelectedStagingCoverage(memory);

@@ -44,4 +44,15 @@ public class ErasureConflictAdvice {
       MemoryStore.StaleErasureEpochException e) {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(MESSAGE));
   }
+
+  /**
+   * A write that names a record or session turn a selected erasure removed for good (#460), such as
+   * a new turn whose identity (derived from its time) is an erased turn's: 409 with the store's
+   * reason, never a 500. Nothing was written; a write with another identity succeeds.
+   */
+  @ExceptionHandler(MemoryStore.SelectedSourceErasedException.class)
+  public ResponseEntity<ApiResponse<Void>> namesAnErasedSource(
+      MemoryStore.SelectedSourceErasedException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(e.getMessage()));
+  }
 }

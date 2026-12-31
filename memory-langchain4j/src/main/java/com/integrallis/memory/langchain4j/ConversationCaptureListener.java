@@ -630,6 +630,18 @@ public final class ConversationCaptureListener {
 
   // --- Writing ---------------------------------------------------------
 
+  /**
+   * A user turn is the words of the scope's subject, stamped as theirs (#460) so author-scoped
+   * erasure can select it: an unstamped user turn makes that erasure refuse. The host application
+   * established the subject, not a credential, so the stamp says it was asserted.
+   */
+  private static Map<String, String> authorshipOf(MemoryScope scope, MemoryMessage turn) {
+    return turn.role() == MemoryMessage.Role.USER
+        ? com.integrallis.memory.api.provenance.Authorship.of(
+            com.integrallis.memory.api.security.Principal.user(scope.scopeId(), scope.tenantId()))
+        : Map.of();
+  }
+
   /** Appends turns, in one step under the session's lock, through the per-session chain. */
   private void record(Object memoryId, List<MemoryMessage> turns, Instant now) {
     if (turns.isEmpty()) {
@@ -642,7 +654,7 @@ public final class ConversationCaptureListener {
                 scope,
                 () -> {
                   for (var turn : turns) {
-                    sessions.append(scope, turn, now, writerTrust);
+                    sessions.append(scope, turn, now, writerTrust, authorshipOf(scope, turn));
                   }
                   return null;
                 }));
@@ -655,7 +667,11 @@ public final class ConversationCaptureListener {
       record(memoryId, answer == null ? List.of() : List.of(answer), now);
       return;
     }
-    enqueue(memoryId, scope -> sessions.recordExchange(scope, question, answer, now, writerTrust));
+    enqueue(
+        memoryId,
+        scope ->
+            sessions.recordExchange(
+                scope, question, answer, now, writerTrust, authorshipOf(scope, question)));
   }
 
   /** Resolves the session on the caller's thread and hands the write to the executor. */

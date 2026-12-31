@@ -88,6 +88,12 @@ class SelectedErasureCoverageTest {
         author == null ? Map.of() : Map.of(Authorship.AUTHOR, author));
   }
 
+  private static float[] unit() {
+    var vector = new float[16];
+    vector[0] = 1;
+    return vector;
+  }
+
   private static ErasureCertificate.Selection nothingSelected() {
     return new ErasureCertificate.Selection("dana", Optional.empty(), Set.of());
   }
@@ -104,6 +110,15 @@ class SelectedErasureCoverageTest {
   void everyKeyAWorkingSessionStoreHoldsHasAClassifiedKind() {
     say("dana", "Dana mentions her leave dates");
     say("tom", "Tom booked the meeting room");
+    sessions.setSystemMessage(
+        SESSION, MemoryMessage.of(MemoryMessage.Role.SYSTEM, "Be brief.", AT), AT, Trust.REPORTED);
+    var failed = MemoryMessage.user("A turn whose call failed", AT.plusSeconds(1));
+    sessions.append(
+        SESSION, failed, AT.plusSeconds(1), Trust.REPORTED, Map.of(Authorship.AUTHOR, "dana"));
+    sessions.markTurnFailed(SESSION, failed, AT.plusSeconds(1));
+    sessions.extractAndStage(SESSION, new TurnExtractor(), AT.plusSeconds(2));
+    sessions.compact(
+        SESSION, (texts, instruction) -> String.join(" ", texts), 1, AT.plusSeconds(3));
     sessions.putAttachment(SESSION, "attachment body");
     var settled = SHARED.withSession("settled");
     sessions.serialized(
@@ -142,6 +157,85 @@ class SelectedErasureCoverageTest {
       sessionDocuments.delete(key);
     }
     assertThat(refused).isPositive();
+  }
+
+  @Test
+  void aKeyOfAKindNobodyClassifiedRefusesWhereverItIs() {
+    say("dana", "Dana mentions her leave dates");
+    for (var key :
+        java.util.List.of(
+            "wm-system-notes" + SEP + SHARED.segmentKey() + SEP + "standup",
+            "wm-system-notes" + SEP + MemoryScope.of("acme", "elsewhere").segmentKey() + SEP + "s",
+            "unclassified-kind")) {
+      sessionDocuments.put(key, "Dana's words Quillmarsh562");
+      assertThatThrownBy(() -> sessions.requireSelectedErasureSupport(SHARED, nothingSelected()))
+          .as("unclassified key %s", key.replace(SEP, '|'))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("does not classify");
+      assertThat(sessionDocuments.get(key)).contains("Dana's words Quillmarsh562");
+      sessionDocuments.delete(key);
+    }
+    assertThatCode(() -> sessions.requireSelectedErasureSupport(SHARED, nothingSelected()))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void theLongTermStoresOwnKeysInASharedDocumentStoreAreNotSessionState() {
+    var shared = new InMemoryDocumentStore();
+    try (var engine =
+        new MemoryStore(
+            shared,
+            new BruteForceVectorIndex(16),
+            null,
+            RetrievalSettings.defaults().semanticOnly())) {
+      engine.remember(
+          com.integrallis.memory.api.model.MemoryRecord.create(
+              "r1", SHARED, "semantic", "Tom's record", Map.of(), AT),
+          unit());
+      var together = new WorkingMemorySessions(shared, engine);
+      together.append(
+          SESSION,
+          MemoryMessage.user("Tom's turn", AT),
+          AT,
+          Trust.REPORTED,
+          Map.of(Authorship.AUTHOR, "tom"));
+      assertThat(shared.keysWithPrefix("memory:")).isNotEmpty();
+      assertThatCode(() -> together.requireSelectedErasureSupport(SHARED, nothingSelected()))
+          .doesNotThrowAnyException();
+    }
+  }
+
+  @Test
+  void anUnstampedUserTurnRefusesButUnstampedAssistantAndSystemTurnsDoNot() {
+    say("dana", "Dana mentions her leave dates");
+    sessions.append(SESSION, MemoryMessage.assistant("Noted.", AT), AT, Trust.REPORTED);
+    sessions.setSystemMessage(
+        SESSION, MemoryMessage.of(MemoryMessage.Role.SYSTEM, "Be brief.", AT), AT, Trust.REPORTED);
+    assertThatCode(() -> sessions.requireSelectedErasureSupport(SHARED, nothingSelected()))
+        .doesNotThrowAnyException();
+    say(null, "Someone's unattributed words");
+    assertThatThrownBy(() -> sessions.requireSelectedErasureSupport(SHARED, nothingSelected()))
+        .isInstanceOf(UnsupportedOperationException.class)
+        .hasMessageContaining("no author stamp");
+  }
+
+  @Test
+  void authorshipMatchesExactlyNotByPrefixOrCase() {
+    for (var author : java.util.List.of("dan", "dana", "DANA", "dana.x", "Dana")) {
+      say(author, "words of " + author);
+    }
+    for (var author : java.util.List.of("dan", "dana", "DANA", "dana.x", "Dana")) {
+      var memory = sessions.get(SESSION, AT).orElseThrow();
+      var expected =
+          memory.messages().stream()
+              .filter(turn -> turn.content().equals("words of " + author))
+              .map(MemoryMessage::turnId)
+              .toList();
+      assertThat(sessions.authoredTurns(SHARED, author))
+          .as(author)
+          .extracting(ErasureCertificate.SourceTurn::turnId)
+          .containsExactlyElementsOf(expected);
+    }
   }
 
   @Test
