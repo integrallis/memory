@@ -2416,9 +2416,7 @@ public final class Memory implements AutoCloseable {
                       var replies =
                           fresh
                               ? sessions.replies(scope)
-                              : java.util.Map
-                                  .<ErasureCertificate.SourceTurn, ErasureCertificate.SourceTurn>
-                                      of();
+                              : com.integrallis.memory.core.WorkingMemorySessions.Replies.none();
                       java.util.function.Supplier<ErasureCertificate> erasure =
                           () -> {
                             var certificate =

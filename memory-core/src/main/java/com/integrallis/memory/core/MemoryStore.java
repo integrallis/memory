@@ -11346,7 +11346,7 @@ public final class MemoryStore implements AutoCloseable {
       String author,
       Optional<String> typeId,
       java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
-      java.util.Map<ErasureCertificate.SourceTurn, ErasureCertificate.SourceTurn> replies) {
+      WorkingMemorySessions.Replies replies) {
     Objects.requireNonNull(authoredTurns, "authoredTurns");
     Objects.requireNonNull(replies, "replies");
     synchronized (writeLock) {
@@ -11380,7 +11380,7 @@ public final class MemoryStore implements AutoCloseable {
       }
       // Which retained records cite each turn, and whether every one of them is the author's own.
       var citedOnlyByOwn = new java.util.HashMap<ErasureCertificate.SourceTurn, Boolean>();
-      if (!authoredTurns.isEmpty() || !replies.isEmpty()) {
+      if (!authoredTurns.isEmpty() || !replies.of().isEmpty()) {
         records.stream()
             .filter(r -> !allIds.contains(r.id()))
             .forEach(
@@ -11416,14 +11416,19 @@ public final class MemoryStore implements AutoCloseable {
       // reply restates or quotes what it answers. It is frozen with the selection, as a source
       // turn, under the same retained-citation rule.
       for (var turn : java.util.List.copyOf(sourceTurns)) {
-        var reply = replies.get(turn);
-        if (reply == null || sourceTurns.contains(reply)) continue;
-        var own = citedOnlyByOwn.get(reply);
-        if (own == null) {
-          sourceTurns.add(reply);
-        } else if (!own) {
+        if (replies.unresolved().contains(turn)) {
           throw new UnsupportedOperationException(
-              "the reply to the author's turn also supports another author's retained record");
+              "the answer to the author's turn cannot be told from the transcript");
+        }
+        for (var reply : replies.of().getOrDefault(turn, java.util.Set.of())) {
+          if (sourceTurns.contains(reply)) continue;
+          var own = citedOnlyByOwn.get(reply);
+          if (own == null) {
+            sourceTurns.add(reply);
+          } else if (!own) {
+            throw new UnsupportedOperationException(
+                "the reply to the author's turn also supports another author's retained record");
+          }
         }
       }
       if (!ids.isEmpty()) {
@@ -11461,7 +11466,7 @@ public final class MemoryStore implements AutoCloseable {
         at,
         issuedBy,
         java.util.Set.of(),
-        java.util.Map.of(),
+        WorkingMemorySessions.Replies.none(),
         selection -> {
           if (!selection.sourceTurns().isEmpty())
             throw new UnsupportedOperationException(
@@ -11481,7 +11486,7 @@ public final class MemoryStore implements AutoCloseable {
       Instant at,
       String issuedBy,
       java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
-      java.util.Map<ErasureCertificate.SourceTurn, ErasureCertificate.SourceTurn> replies,
+      WorkingMemorySessions.Replies replies,
       java.util.function.Consumer<ErasureCertificate.Selection> validateSources) {
     Objects.requireNonNull(validateSources, "validateSources");
     Objects.requireNonNull(authoredTurns, "authoredTurns");

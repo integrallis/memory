@@ -353,10 +353,12 @@ the second speaker's turn on the first speaker's record, refuses the request wit
 `type`: deleting it would remove that record's evidence, keeping it would leave the author's
 words. While the partition holds a user turn with no author stamp, or a traced summary folding a
 turn with no author stamp, the request refuses (409) rather than certify an erasure that may
-leave the person's words. The assistant turn that directly answers each erased user turn (the
-next assistant turn in that session, before another user turn) is erased with it, because a reply
-restates or quotes what it answers; it is frozen in the certificate as a source turn, and a reply
-another author's retained record cites refuses the request. `wouldEraseSourceTurns` counts all of
+leave the person's words. The answer to each erased user turn is erased with it, because a reply
+restates or quotes what it answers: the assistant turn an adapter linked to that question when it
+recorded the answer, or, with no link, the next assistant turn, but only when no other speaker's
+user turn, no tool turn and no second assistant turn comes between them in a way that makes it
+doubtful; otherwise the request refuses. The answer is frozen in the certificate as a source turn,
+and an answer another author's retained record cites refuses the request. `wouldEraseSourceTurns` counts all of
 these turns. Turns written through the Spring AI capture advisor or the LangChain4j capture
 listener are stamped only when the application configures a speaker hook or declares each
 conversation one person's; otherwise their user turns are unstamped and the request refuses. A later turn whose

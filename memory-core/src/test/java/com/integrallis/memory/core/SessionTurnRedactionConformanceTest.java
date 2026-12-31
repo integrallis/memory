@@ -51,6 +51,7 @@ class SessionTurnRedactionConformanceTest {
       Set.of(
           "append/4",
           "append/5",
+          "append/6",
           "appendTurn/3",
           "appendTurn/4",
           "appendTurn/5",
