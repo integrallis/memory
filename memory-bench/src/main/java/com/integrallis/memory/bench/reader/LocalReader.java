@@ -95,7 +95,8 @@ public final class LocalReader {
         throw new IllegalArgumentException("expected --name value pairs, got '" + arg + "'");
       }
       var name = arg.substring(2);
-      if (!java.util.Set.of("model", "embed-model", "host", "port", "default-max-tokens")
+      if (!java.util.Set.of(
+              "model", "embed-model", "host", "port", "max-context", "default-max-tokens")
           .contains(name)) {
         throw new IllegalArgumentException("unknown option --" + name);
       }
