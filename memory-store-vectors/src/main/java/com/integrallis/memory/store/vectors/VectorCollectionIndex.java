@@ -2033,11 +2033,13 @@ public final class VectorCollectionIndex implements VectorIndex {
     synchronized (commitLock) {
       collection.commit();
       // Every staged write, logged or not, is in the generation now: the log has nothing left to
-      // replay, and nothing need be read over the collection.
-      stagedDeletes.clear();
+      // replay, and nothing need be read over the collection. The log first, the staged deletes
+      // last (#460): a search running meanwhile must never see a deleted record's logged version
+      // without also seeing its delete.
       unlogged.clear();
       logged.clear();
       loggedDeletes.clear();
+      stagedDeletes.clear();
       if (log != null) {
         log.delete();
         generationBytes = currentGenerationBytes();
@@ -2344,7 +2346,10 @@ public final class VectorCollectionIndex implements VectorIndex {
     for (var entry : logged.entrySet()) {
       var id = entry.getKey();
       var document = entry.getValue();
+      // live(): a delete the collection has already published is not served from the log, even in
+      // the instant commitCollection has published it and not yet dropped the log (#460).
       if (stagedDeletes.contains(id)
+          || !live(id)
           || !MemoryFilters.matches(filter, document.metadata(), () -> malformedClaims.add(id))) {
         continue;
       }
