@@ -37,7 +37,7 @@ def verify_reader(description, profile):
     meta = row.get('modeljars', {})
     expected = {'coordinate': profile['model'], 'kind': 'chat',
                 'modeljars_jar': 'modeljars-0.1.86.jar', 'models_runtime_jar': 'models-runtime-0.5.28.jar',
-                'models.purejava.maxContextLength': '8192',
+                'maxContextLength': '8192',
                 'runtime': profile['runtime']}
     if row.get('id') != profile['model'] or any(meta.get(k) != v for k, v in expected.items()):
         raise ValueError('reader model, backend, template or context differs')
@@ -75,11 +75,12 @@ class Reader:
     def __enter__(self):
         self.log = self.log_path.open('x')
         command = [str(self.args.java), '--add-modules=jdk.incubator.vector',
-                   '--enable-native-access=ALL-UNNAMED', '-Xmx3g', '-Dmodels.purejava.maxContextLength=8192',
+                   '--enable-native-access=ALL-UNNAMED', '-Xmx3g',
                    '-Dvectors.gguf.threads=2', '-Dmodels.native.kernels.threads=2',
                    '-cp', self.args.reader_classpath.read_text().strip(),
                    'com.integrallis.memory.bench.reader.LocalReader', '--model', self.profile['model'],
-                   '--host', '127.0.0.1', '--port', str(self.port), '--default-max-tokens', '64']
+                   '--host', '127.0.0.1', '--port', str(self.port), '--default-max-tokens', '64',
+                   '--max-context', '8192']
         env = {k: os.environ[k] for k in ['PATH', 'HOME', 'JAVA_HOME', 'TMPDIR'] if k in os.environ}
         try:
             self.process = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT, env=env)

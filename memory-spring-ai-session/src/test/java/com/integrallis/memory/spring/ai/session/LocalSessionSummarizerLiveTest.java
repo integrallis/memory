@@ -66,7 +66,12 @@ class LocalSessionSummarizerLiveTest {
                 .tenant("live-fixture")
                 .documents(new com.integrallis.memory.store.embedded.InMemoryDocumentStore())
                 .build();
-        var summarizer = new LocalSessionSummarizer(COORDINATE, 128)) {
+        // Qwen3 0.6B's native context is 40,960 tokens; this load is bounded to 4096 on its own
+        // (models#392) rather than through a JVM-global property.
+        var summarizer =
+            new LocalSessionSummarizer(
+                () -> com.integrallis.memory.inference.LocalChatModel.open(COORDINATE, 1, 4096),
+                128)) {
       var service = DefaultSessionService.builder().sessionRepository(repository).build();
       service.create(CreateSessionRequest.builder().id("s").build());
       service.appendEvent(

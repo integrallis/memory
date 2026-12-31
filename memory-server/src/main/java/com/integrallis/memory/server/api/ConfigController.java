@@ -559,12 +559,12 @@ public class ConfigController {
     config.put(
         "summarizerResponseMismatches",
         hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.responseModelMismatches()));
-    // The context bound local generation models open under (models#357, #201): its value and
-    // whether the server set it because the operator had not. Read off the JVM, which is where the
-    // runtime reads it.
-    var bound = com.integrallis.memory.server.LocalContextBound.current();
-    config.put("localMaxContextLength", bound.value());
-    config.put("localMaxContextLengthSource", bound.source());
+    // The context bound local chat models open under (models#357, #201), passed with each load
+    // rather than set on the JVM (models#392).
+    config.put(
+        "localMaxContextLength",
+        String.valueOf(com.integrallis.memory.server.LocalModels.CHAT_MAX_CONTEXT_LENGTH));
+    config.put("localMaxContextLengthSource", "server-default (models#357)");
     // Hosted clients this process has constructed, counted by their own constructors (#201): 0
     // proves no stage can call a vendor, whatever the properties say.
     config.put(

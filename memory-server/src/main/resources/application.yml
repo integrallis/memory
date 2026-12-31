@@ -473,10 +473,11 @@ memory:
       # when off), the evidence behind it (factsEvidence) and, once it has answered, the id that
       # answered (factsModelResolved).
       # A long-context model such as Qwen3.5 sizes each session to its full native context unless
-      # the JVM property -Dmodels.purejava.maxContextLength bounds it (models#357); ModelJars
-      # 0.1.76 has no per-model setting. Until it does, the server sets that property to 8192 at
-      # startup when it is unset, before any model opens, and /config reports it
-      # (localMaxContextLength, localMaxContextLengthSource). An operator's own -D value is kept.
+      # its load bounds it (models#357). The server opens every local chat model bounded to 8192
+      # tokens, passed with that model's own load (ModelLoadOptions.maxContextLength, models#392),
+      # so the bound reaches no other model in the JVM and no JVM-global property is set. A
+      # per-load bound outranks the JVM property of the same name, so -D no longer changes it.
+      # /config reports it (localMaxContextLength, localMaxContextLengthSource).
       # The local extractor's output cap is the JVM property memory.facts.max-output-tokens, as
       # for the hosted one.
       model: ${MEMORY_FACTS_MODEL:modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2}

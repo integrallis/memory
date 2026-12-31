@@ -28,6 +28,7 @@ import java.util.concurrent.CountDownLatch;
  *   --embed-model &lt;coordinate&gt;   an embedding model to serve on /v1/embeddings
  *   --host 127.0.0.1             a loopback IP literal; any other address is refused
  *   --port 8089                  0 for any free port
+ *   --max-context 0              the generation model's per-load context bound; 0 sets none
  *   --default-max-tokens 1024    the completion budget when a request names none
  * </pre>
  */
@@ -48,7 +49,8 @@ public final class LocalReader {
       throw new IllegalArgumentException(
           "--model <ModelJars marker coordinate> is required (the generation model to serve)");
     }
-    var chat = ModelJarsReader.open(model);
+    var chat =
+        ModelJarsReader.open(model, Integer.parseInt(options.getOrDefault("max-context", "0")));
     var embed = options.get("embed-model");
     var embeddings =
         embed == null || embed.isBlank() ? null : ModelJarsReader.openEmbeddings(embed);

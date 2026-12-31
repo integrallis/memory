@@ -26,16 +26,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.modeljars.ModelJar;
 import org.modeljars.ModelJarRuntime;
 import org.modeljars.ModelJars;
+import org.modeljars.ModelLoadOptions;
 
 /**
  * The local reader's model, opened through ModelJars exactly as memory's own local stages open one
- * ({@link LocalChatModel}, #134): {@link ModelJars#openRuntime(String)} selects the qualified
- * artifact and backend, and the prompt is rendered with the chat template that qualification
- * proved. Where this differs from {@link LocalChatModel} it is because an OpenAI-compatible request
- * carries more than a system and a user message: the whole message list is rendered, and the
- * request's temperature, top-p, budget, seed and stop sequences are the sampling options.
+ * ({@link LocalChatModel}, #134): {@link ModelJars#openRuntime(ModelJar, ModelLoadOptions)} selects
+ * the qualified artifact and backend, and the prompt is rendered with the chat template that
+ * qualification proved. Where this differs from {@link LocalChatModel} it is because an
+ * OpenAI-compatible request carries more than a system and a user message: the whole message list
+ * is rendered, and the request's temperature, top-p, budget, seed and stop sequences are the
+ * sampling options.
  *
  * <p>The runtime's sampling defaults are not OpenAI's ({@code SamplingOptions.Builder.build}
  * defaults top-p to 0.9 and top-k to 40), so both are always set: top-p to the request's value
@@ -49,23 +52,45 @@ public final class ModelJarsReader implements ReaderBackend {
 
   private final String coordinate;
   private final ModelJarRuntime runtime;
+  private final int maxContextLength;
   private final Object serial = new Object();
 
-  private ModelJarsReader(String coordinate, ModelJarRuntime runtime) {
+  private ModelJarsReader(String coordinate, ModelJarRuntime runtime, int maxContextLength) {
     this.coordinate = coordinate;
     this.runtime = runtime;
+    this.maxContextLength = maxContextLength;
   }
 
   /**
-   * Opens a generation model by its marker coordinate ({@code modeljars:} prefix optional).
+   * Opens a generation model by its marker coordinate ({@code modeljars:} prefix optional), with no
+   * context bound of the reader's own.
    *
    * @param configured the coordinate
    * @return the reader
    */
   public static ModelJarsReader open(String configured) {
+    return open(configured, ModelLoadOptions.UNBOUNDED_CONTEXT);
+  }
+
+  /**
+   * Opens a generation model with its context bounded for this runtime only ({@link
+   * ModelLoadOptions#maxContextLength()}, models#357, #392).
+   *
+   * @param configured the coordinate
+   * @param maxContextLength the bound in tokens, or {@link ModelLoadOptions#UNBOUNDED_CONTEXT}
+   * @return the reader
+   */
+  public static ModelJarsReader open(String configured, int maxContextLength) {
     var coordinate = strip(configured);
+    var options = ModelLoadOptions.builder();
+    if (maxContextLength != ModelLoadOptions.UNBOUNDED_CONTEXT) {
+      options.maxContextLength(maxContextLength);
+    }
     try {
-      return new ModelJarsReader(coordinate, ModelJars.openRuntime(coordinate));
+      return new ModelJarsReader(
+          coordinate,
+          ModelJars.openRuntime(ModelJar.of(coordinate), options.build()),
+          maxContextLength);
     } catch (OutOfMemoryError e) {
       throw outOfHeap("opening", coordinate, e);
     }
@@ -144,8 +169,12 @@ public final class ModelJarsReader implements ReaderBackend {
     out.put("runtime", route());
     out.put("modeljars_jar", jarOf(ModelJars.class));
     out.put("models_runtime_jar", jarOf(TextGenerationSession.class));
-    var bound = System.getProperty(LocalChatModel.MAX_CONTEXT_PROPERTY);
-    out.put(LocalChatModel.MAX_CONTEXT_PROPERTY, bound == null ? "unset" : bound);
+    out.put(
+        "maxContextLength",
+        maxContextLength == ModelLoadOptions.UNBOUNDED_CONTEXT
+            ? "unbounded"
+            : Integer.toString(maxContextLength));
+    out.put("contextCapacity", runtime.contextWindow().capacity());
     return out;
   }
 
@@ -233,9 +262,8 @@ public final class ModelJarsReader implements ReaderBackend {
             + doing
             + " the local model "
             + coordinate
-            + "; bound the session's context with -D"
-            + LocalChatModel.MAX_CONTEXT_PROPERTY
-            + "=8192 (models#357) or give the JVM more heap",
+            + "; bound the session's context with --max-context 8192 (models#357) or give the JVM"
+            + " more heap",
         e);
   }
 
