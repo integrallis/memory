@@ -201,6 +201,11 @@ bounds. `/config` reports each bound (`factsMaxContextLength`, `summarizerMaxCon
 chose it (`factsMaxContextLengthSource`, `summarizerMaxContextLengthSource`: `default` or
 `operator`).
 
+The admission decision gate (`memory.server.admission.decision-gate.*`) is not one of these stages.
+It opens through ModelJars' decision runtime, which sizes its session to 8192 tokens as a
+recommendation. On the pure-Java backend a `-Dmodels.purejava.maxContextLength` in `JAVA_OPTS`
+still takes precedence over that recommendation for the gate.
+
 ### JVM flags
 
 The entrypoint always runs `java --add-modules=jdk.incubator.vector
