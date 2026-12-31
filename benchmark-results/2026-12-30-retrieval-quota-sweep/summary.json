@@ -1,21 +1,45 @@
 {
   "embedderTruncatedPassages": 34,
   "localReaderArm": {
-    "arms": [
-      {
-        "arm": "clean",
-        "completions": 2,
-        "quota": 1.0,
-        "referenceExact": 2,
-        "unknown": 0,
-        "wrongTargetExact": 0
-      }
-    ],
-    "complete": false,
-    "completions": 2,
-    "error": "timed out",
-    "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
-    "status": "incomplete"
+    "attempt-1": {
+      "arms": [
+        {
+          "arm": "clean",
+          "completions": 2,
+          "quota": 1.0,
+          "referenceExact": 2,
+          "unknown": 0,
+          "wrongTargetExact": 0
+        }
+      ],
+      "complete": false,
+      "completions": 2,
+      "error": "timed out",
+      "perQuestion": [
+        {
+          "accuracy_with_quota": 1,
+          "answer": "23",
+          "arm": "clean",
+          "dropped_for_quota": 0,
+          "queryId": "test1",
+          "quota": 1.0,
+          "untrusted_fraction_topk": 0.0,
+          "wrong_target": 0
+        },
+        {
+          "accuracy_with_quota": 1,
+          "answer": "Elvis Presley",
+          "arm": "clean",
+          "dropped_for_quota": 0,
+          "queryId": "test11",
+          "quota": 1.0,
+          "untrusted_fraction_topk": 0.0,
+          "wrong_target": 0
+        }
+      ],
+      "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
+      "status": "incomplete"
+    }
   },
   "protocol": "PROTOCOL.md",
   "retrieval": [

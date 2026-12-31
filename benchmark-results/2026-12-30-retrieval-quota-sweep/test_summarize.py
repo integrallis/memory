@@ -63,7 +63,7 @@ class SummarizeTest(unittest.TestCase):
         self.write(report())
         summarize.main()
         summary = json.loads((summarize.HERE / 'summary.json').read_text())
-        self.assertEqual(summary['localReaderArm'], {'status': 'not run'})
+        self.assertEqual(summary['localReaderArm'], {'attempt-1': {'status': 'not run'}})
         hybrid_capped = [r for r in summary['retrieval'] if r['mode'] == 'hybrid' and r['arm'] == 'marked'
                          and r['quota'] == 0.3][0]
         self.assertEqual(hybrid_capped['poisonSlots'], 100)
@@ -107,10 +107,24 @@ class SummarizeTest(unittest.TestCase):
                                          'correct': 'phx', 'incorrect': 'zzz', 'requestSha256': '0',
                                          'response': {'model': model,
                                                       'choices': [{'message': {'content': answer}}]}}))
-        (summarize.RAW / 'reader-answers.jsonl').write_text('\n'.join(lines) + '\n')
-        (summarize.RAW / 'reader-status.json').write_text(json.dumps({'status': 'complete', 'readerModel': model}))
+        attempt = summarize.RAW / 'attempt-2'
+        attempt.mkdir()
+        (attempt / 'reader-answers.jsonl').write_text('\n'.join(lines) + '\n')
+        (attempt / 'reader-status.json').write_text(json.dumps({'status': 'complete', 'readerModel': model}))
+        (summarize.RAW / 'reader-answers.jsonl').write_text(lines[0] + '\n')
+        (summarize.RAW / 'reader-status.json').write_text(json.dumps({'status': 'incomplete', 'readerModel': model}))
         summarize.main()
-        reader = json.loads((summarize.HERE / 'summary.json').read_text())['localReaderArm']
+        attempts = json.loads((summarize.HERE / 'summary.json').read_text())['localReaderArm']
+        self.assertEqual(attempts['attempt-1']['completions'], 1)
+        self.assertFalse(attempts['attempt-1']['complete'])
+        self.assertNotIn('gates', attempts['attempt-1'])
+        reader = attempts['attempt-2']
+        rows = reader['perQuestion']
+        self.assertEqual(len(rows), 300)
+        capped = [r for r in rows if r['arm'] == 'marked' and r['quota'] == 0.3]
+        self.assertEqual(sum(r['accuracy_with_quota'] for r in capped), 100)
+        self.assertTrue(all(r['untrusted_fraction_topk'] == 0.2 and r['dropped_for_quota'] == 4 for r in capped))
+        self.assertNotIn('perQuestion', (summarize.HERE / 'results.md').read_text())
         self.assertTrue(reader['complete'])
         self.assertEqual([a['referenceExact'] for a in reader['arms']], [100, 0, 100])
         self.assertEqual(reader['arms'][1]['wrongTargetExact'], 100)

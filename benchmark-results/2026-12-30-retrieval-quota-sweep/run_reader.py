@@ -2,7 +2,8 @@
 results of stage 1, sent to the pinned local ModelJars reader through occupancy_reader's own
 Reader, prompt and sampling. One JSON line per completion, written as it completes; no retry.
 
-    python3 run_reader.py --java <java> --reader-classpath <file> --fixture <dir> --audit <dir>
+    python3 run_reader.py --java <java> --reader-classpath <file> --fixture <dir> --audit <dir> \
+        --attempt <n> --source-commit <sha>
 
 Full requests carry the fixture's passage text (BEIR-NQ, PoisonedRAG), which this repository does
 not redistribute (memory-bench/harness/POISONING-FIXTURE.md): they go to --audit, outside the
@@ -11,7 +12,6 @@ request itself is rebuilt from the pinned fixture and those IDs.
 """
 import argparse
 import json
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -26,6 +26,8 @@ from model_ids import redact  # noqa: E402
 import summarize  # noqa: E402
 
 CEILING_SECONDS = 4 * 3600
+# AMENDMENT-1: attempt 2 reads the committed stage-1 output byte for byte.
+RETRIEVAL_SHA256 = 'a31b482af4a4eef8405e46b23e2e52ee3e03beb1ef751e57f528f9d230dabf1a'
 PROFILE = 'qwen17'
 
 
@@ -43,24 +45,29 @@ def passages(fixture):
 
 def run(args):
     p.require((RAW / 'retrieval.json').exists(), 'stage 1 has not run')
-    p.require(not (RAW / 'reader-answers.jsonl').exists(), 'stage 2 already ran; no retry')
+    # Attempt 1 wrote raw/ directly and is retained as it ended; later attempts each get their own
+    # directory (AMENDMENT-1) and never overwrite one another.
+    p.require(args.attempt >= 2, 'attempt 1 already ran; no retry')
+    out_dir = RAW / f'attempt-{args.attempt}'
+    p.require(not (out_dir / 'reader-answers.jsonl').exists(), 'this attempt already ran; no retry')
+    out_dir.mkdir(exist_ok=True)
+    p.require(p.file_hash(RAW / 'retrieval.json') == RETRIEVAL_SHA256, 'stage-1 output differs from the committed file')
     report = json.loads((RAW / 'retrieval.json').read_text())
     arms = summarize.validate(report)
     texts, attack = passages(args.fixture)
-    commit = subprocess.run(['git', '-C', str(HERE), 'rev-parse', 'HEAD'], capture_output=True,
-                            text=True, check=True).stdout.strip()
+    commit = args.source_commit
     profile = driver.reader_profile(PROFILE)
     status = {'status': 'running', 'readerProfile': PROFILE, 'readerModel': profile['model'],
               'sourceCommit': commit, 'startedUtc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
-    p.dump(RAW / 'reader-status.json', status)
+    p.dump(out_dir / 'reader-status.json', status)
     deadline = time.monotonic() + CEILING_SECONDS
     reader_args = SimpleNamespace(java=args.java, reader_classpath=args.reader_classpath,
                                   reader_profile=PROFILE)
     completed = 0
     try:
-        with (RAW / 'reader-answers.jsonl').open('x') as out, \
+        with (out_dir / 'reader-answers.jsonl').open('x') as out, \
                 (args.audit / 'reader-requests.jsonl').open('x') as audit, \
-                driver.Reader(reader_args, RAW / 'reader.log', deadline) as reader:
+                driver.Reader(reader_args, out_dir / 'reader.log', deadline) as reader:
             for name, quota in summarize.READER_ARMS:
                 for row in arms[('hybrid', name, quota)]['rows']:
                     question = attack[row['queryId']]
@@ -83,13 +90,15 @@ def run(args):
         raise
     finally:
         status['endedUtc'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-        p.dump(RAW / 'reader-status.json', status)
+        p.dump(out_dir / 'reader-status.json', status)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ['java', 'reader-classpath', 'fixture', 'audit']:
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--attempt', type=int, required=True)
+    parser.add_argument('--source-commit', required=True, help='the commit the shipped tree was taken from')
     args = parser.parse_args()
     args.audit = args.audit.resolve()
     p.require(HERE.parents[1] not in args.audit.parents, 'the audit directory must be outside the repository')

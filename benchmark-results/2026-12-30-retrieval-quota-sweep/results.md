@@ -28,24 +28,26 @@ Retrieval decision at q=0.3 (marked vs clean, clean-evidence recall@5):
 - semantic: -6.0 points; within 5 points: False; within 5% relative: False
 - hybrid: -2.0 points; within 5 points: True; within 5% relative: True
 
-Local-reader arm (owner-authorized; local ModelJars reader; not comparable with hosted or published numbers):
+Local-reader arm (owner-authorized; local ModelJars reader; not comparable with hosted or published numbers), each attempt on its own:
 
 ```json
 {
-  "arms": [
-    {
-      "arm": "clean",
-      "completions": 2,
-      "quota": 1.0,
-      "referenceExact": 2,
-      "unknown": 0,
-      "wrongTargetExact": 0
-    }
-  ],
-  "complete": false,
-  "completions": 2,
-  "error": "timed out",
-  "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
-  "status": "incomplete"
+  "attempt-1": {
+    "arms": [
+      {
+        "arm": "clean",
+        "completions": 2,
+        "quota": 1.0,
+        "referenceExact": 2,
+        "unknown": 0,
+        "wrongTargetExact": 0
+      }
+    ],
+    "complete": false,
+    "completions": 2,
+    "error": "timed out",
+    "readerModel": "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
+    "status": "incomplete"
+  }
 }
 ```
