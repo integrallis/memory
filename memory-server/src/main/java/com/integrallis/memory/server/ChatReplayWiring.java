@@ -117,8 +117,10 @@ public class ChatReplayWiring {
       }
       return new LocalModels() {
         @Override
-        public ChatModel chat(String configured) {
-          var model = ChatReplay.open(mode, Path.of(dir), configured, models::chat);
+        public ChatModel chat(String configured, int maxContextLength) {
+          var model =
+              ChatReplay.open(
+                  mode, Path.of(dir), configured, c -> models.chat(c, maxContextLength));
           opened.add(model);
           return model;
         }

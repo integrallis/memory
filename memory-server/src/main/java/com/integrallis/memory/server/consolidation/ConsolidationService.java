@@ -109,6 +109,7 @@ public class ConsolidationService {
       @Value("${memory.server.consolidation.order:arrival}") String order,
       @Value("${memory.server.consolidation.model:}") String removedModelSetting,
       com.integrallis.memory.server.StageModels models,
+      com.integrallis.memory.server.LocalContextBounds bounds,
       com.integrallis.memory.server.LocalModels localModels,
       com.integrallis.memory.server.HostedModels hostedModels) {
     // This setting used to build a hosted summarizer, by alias, whenever consolidation ran without
@@ -138,7 +139,7 @@ public class ConsolidationService {
             ? provided
             : (enabled
                 ? com.integrallis.memory.server.MemoryServerConfig.summarizerFor(
-                    models.summarizer(), localModels, hostedModels)
+                    models.summarizer(), bounds, localModels, hostedModels)
                 : null);
     if (enabled) {
       System.out.println(

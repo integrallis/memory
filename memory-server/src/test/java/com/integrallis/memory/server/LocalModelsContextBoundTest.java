@@ -37,7 +37,9 @@ class LocalModelsContextBoundTest {
   void theServerOpensALocalChatModelUnderItsOwnPerLoadBound() {
     LocalChatModel model;
     try {
-      model = (LocalChatModel) LocalModels.modelJars().chat(QWEN3_0_6B);
+      model =
+          (LocalChatModel)
+              LocalModels.modelJars().chat(QWEN3_0_6B, LocalModels.CHAT_MAX_CONTEXT_LENGTH);
     } catch (RuntimeException | LinkageError e) {
       if (System.getenv("CI") != null
           || "true".equals(System.getenv("MEMORY_FETCH_TEST_WEIGHTS"))) {

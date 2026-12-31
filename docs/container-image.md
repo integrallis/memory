@@ -187,12 +187,19 @@ model, its route (`factsRoute` and so on: `modeljars/<backend> template=<t>` or 
 `modeljars (off)` or `hosted (off)` when off) and `hostedClientsConstructed`, the number of hosted
 clients the process has built.
 
-The server opens each local chat model with its context bounded to 8192 tokens, because Qwen3.5
-otherwise sizes each session for its 262,144-token native context (models#357). The bound is passed
-with that model's own load (ModelJars `ModelLoadOptions.maxContextLength`, models#392), so it reaches
-no other model in the JVM, and the server sets no JVM-global property. A per-load bound outranks
-`-Dmodels.purejava.maxContextLength`, so setting that property in `JAVA_OPTS` no longer changes the
-chat models' bound. `/config` reports it (`localMaxContextLength`, `localMaxContextLengthSource`).
+Each local chat stage opens its model with its own context bound, because Qwen3.5 otherwise sizes
+each session for its 262,144-token native context (models#357). Fact extraction reads
+`memory.server.local-models.facts.max-context-length` (`MEMORY_SERVER_LOCAL_MODELS_FACTS_MAX_CONTEXT_LENGTH`)
+and the summarizer, which consolidation also uses, reads
+`memory.server.local-models.summarizer.max-context-length`
+(`MEMORY_SERVER_LOCAL_MODELS_SUMMARIZER_MAX_CONTEXT_LENGTH`). Each defaults to 8192 tokens, and a
+value that is not a positive integer stops the server at startup. A bound is passed with its own
+stage's load (ModelJars `ModelLoadOptions.maxContextLength`, models#392), so it reaches no other
+model in the JVM, and the server sets no JVM-global property. A per-load bound outranks
+`-Dmodels.purejava.maxContextLength`, so setting that property in `JAVA_OPTS` does not change these
+bounds. `/config` reports each bound (`factsMaxContextLength`, `summarizerMaxContextLength`) and who
+chose it (`factsMaxContextLengthSource`, `summarizerMaxContextLengthSource`: `default` or
+`operator`).
 
 ### JVM flags
 

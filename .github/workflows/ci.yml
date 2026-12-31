@@ -42,11 +42,13 @@ jobs:
       # weights; MEMORY_FETCH_TEST_WEIGHTS lets the test download them when the cache is cold instead
       # of skipping. This job writes its own entry (modeljars-build-*), never the e2e job's: one
       # shared key was saved first by this job (needs: build), with only the weights it loads, and
-      # the e2e job could then never add its own.
+      # the e2e job could then never add its own. memory-inference's markers are in the key too
+      # (models#392): its contextBoundTest loads SmolLM2 360M, which no server marker names, so a
+      # key from the server's markers alone was always a hit that never saved those weights.
       - name: Model cache key from the marker coordinates
         id: markers
         run: |
-          grep -o '"org\.modeljars\.huggingface:[^"]*"' memory-server/build.gradle.kts | sort | tee markers.txt
+          grep -ho '"org\.modeljars\.huggingface:[^"]*"' memory-server/build.gradle.kts memory-inference/build.gradle.kts | sort -u | tee markers.txt
           echo "key=$(sha256sum markers.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Cache model weights
         uses: actions/cache@v4

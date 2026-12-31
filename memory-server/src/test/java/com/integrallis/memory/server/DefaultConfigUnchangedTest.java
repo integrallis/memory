@@ -44,7 +44,8 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Changed deliberately by #201 (local models are the default, hosted an explicit opt-in), and
  * only there: {@code factsModel}, {@code rerankModel} and {@code summarizerModel} report the local
  * default coordinate, and the fixture adds the route, evidence and context-bound keys with their
- * default values. Every other key still carries main's value at 10d2dd2.
+ * default values. models#392 replaced the one context-bound pair with a bound and a source per
+ * local chat stage. Every other key still carries main's value at 10d2dd2.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -156,7 +157,10 @@ class DefaultConfigUnchangedTest {
         .containsEntry("factsEvidence", "measured benchmark-results/2026-11-03-local-extraction-s1")
         .containsEntry("rerankEvidence", "measured benchmark-results/2026-11-04-local-rerank-s3")
         .containsEntry("summarizerEvidence", "unmeasured")
-        .containsEntry("localMaxContextLength", "8192");
+        .containsEntry("factsMaxContextLength", "8192")
+        .containsEntry("factsMaxContextLengthSource", "default")
+        .containsEntry("summarizerMaxContextLength", "8192")
+        .containsEntry("summarizerMaxContextLengthSource", "default");
     for (var stage : new String[] {"facts", "rerank", "summarizer"}) {
       assertThat(now.get(stage + "Model")).startsWith("modeljars:");
     }
