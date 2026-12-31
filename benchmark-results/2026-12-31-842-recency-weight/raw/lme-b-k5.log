@@ -1,0 +1,45 @@
+=== 2026-12-31T11:35:49Z START: lme-b-k5 ===
+host=laptop cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz nproc=12 build=branch commit=df76861857 java=openjdk version "25.0.3" 2026-04-21 LTS
+cache sha256 before: fe8c6cc3357236a7e978629dbd401ff5b0436ec8798299abd000ba6480dd7617
+
+LongMemEval: skipped 15 questions with no flagged answering turn
+Dec 31, 2026 4:36:01 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 31, 2026 4:36:03 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 31, 2026 4:36:03 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 31, 2026 4:36:03 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=6 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 31, 2026 4:36:04 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 31, 2026 4:36:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[360@125] — 360 queries, 177198 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+360 of 360 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Recency lookahead: 9 (default)
+Embedding cache <scratch>/cache-lme-b/8abc2805873cd76c6771768874f08411.vec: 145777 of 145777 distinct texts cached, 0 to embed
+Embedded 177558 texts in 13s (260065 reused from cache)
+
+Reranker: off
+recency-weight
+  configuration          recall@k      MRR   settings
+  hybrid-w0.0               0.378    0.403   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.00 diversity=off
+  hybrid-w0.2               0.622    0.612   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.20 diversity=off
+  hybrid-w0.4               0.690    0.645   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.40 diversity=off
+  hybrid-w0.6               0.714    0.659   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.60 diversity=off
+  hybrid-w0.8               0.722    0.660   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid-off                0.723    0.657   hybrid floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off
+  semantic-only-w0.0        0.391    0.419   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.00 diversity=off
+  semantic-only-w0.2        0.529    0.539   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.20 diversity=off
+  semantic-only-w0.4        0.598    0.572   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.40 diversity=off
+  semantic-only-w0.6        0.643    0.596   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.60 diversity=off
+  semantic-only-w0.8        0.692    0.600   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  semantic-only-off         0.698    0.610   semantic floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-31-842-recency-weight/raw/lme-b-k5.tsv (4320 rows)
+cache sha256 after: fe8c6cc3357236a7e978629dbd401ff5b0436ec8798299abd000ba6480dd7617
+=== 2026-12-31T11:41:26Z OK: lme-b-k5 ===

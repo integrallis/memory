@@ -158,3 +158,24 @@ Primary cells: recall@10 and MRR@10. Decision cells: recall@k and MRR@k at k = 2
 - 2026-12-31: protocol, the `recency-weight` group, the BEAM loader (`beam_turns.py`,
   `TurnHaystackEvalSet.beam`), runner and summarizer committed before any arm ran. Before freezing,
   only `beam_turns.py`'s counts and the BEAM age spread were looked at, with no retrieval run.
+- 2026-12-31T08:42Z: `run.sh arms` started at `dfaabb27`, BEAM first. `beam-k2` began embedding
+  BEAM's 6,077 distinct texts into an empty cache.
+- 2026-12-31T11:41Z: the first batch (512 texts) took 179 minutes; the embedder's ETA for the rest
+  was about 1,955 minutes. BEAM's messages are long (median 1,441 characters, the longest 348,864),
+  and gemma-300m runs to 2,048 tokens per text; the laptop's load average was 130 to 350 from other
+  work. The BEAM embedding could not finish within the 12-hour kill criterion (20:42Z).
+- 2026-12-31T11:25Z-12:04Z: so the cached datasets would finish within the budget, they ran in a
+  second checkout at `df768618`, which differs from `dfaabb27` only by `run.sh` gaining
+  `RUN_DATASETS` (a subset of datasets; results do not depend on order), with
+  `RUN_DATASETS="lme-a lme-b locomo"`.
+- 2026-12-31T11:45Z: the BEAM runner was stopped, under the budget criterion, so the CPU went to
+  the cached runs. Its log is `attempts/beam-k2-stopped.log` (no result was printed). The partial
+  cache (512 vectors, sha256 `f362415cc619277406770a8e734e1a962f02167d2da462f31e43a8fa3d72c628`) is
+  kept in scratch.
+- The stop command also killed the second runner during `lme-b-k10`, before it printed a result or
+  wrote its per-query file. That log is `attempts/lme-b-k10-interrupted.log`. The run was not a
+  failure of the arm, and it was re-run once with identical settings.
+- 2026-12-31T12:04Z: all nine cached runs and the replicate are OK (`raw/`).
+- **BEAM not run.** An owner decision is pending (relayed to the coordinator): embed on a box,
+  amend the BEAM unit before any BEAM data, or restate the rule for two datasets. Until then the
+  record has no result and the decision rule is not applied.
