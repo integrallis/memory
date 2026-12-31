@@ -45,7 +45,9 @@ import tools.jackson.databind.ObjectMapper;
  * only there: {@code factsModel}, {@code rerankModel} and {@code summarizerModel} report the local
  * default coordinate, and the fixture adds the route, evidence and context-bound keys with their
  * default values. models#392 replaced the one context-bound pair with a bound and a source per
- * local chat stage. Every other key still carries main's value at 10d2dd2.
+ * local chat stage. Changed deliberately by #842 (owner decision 2026-12-31, recency off by
+ * default): {@code retrieval} reports {@code recency=off} where main reported {@code
+ * recency=w=0.80}. Every other key still carries main's value at 10d2dd2.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

@@ -78,7 +78,7 @@ retrieval:              # memory.server.retrieval.*
   mode: hybrid          # hybrid | semantic | lexical
   graph-hops: 0
   narrate-expansion: true
-  recency: "0.80"       # a weight in [0, 1], or "off"
+  recency: "off"        # "off" (the default, #842) or a weight on relevance in [0, 1], e.g. "0.80"
   source-channel: false
   fusion: rrf           # rrf | additive | adaptive; not rrf needs hybrid, the source channel, the temporal window or the entity boost
   temporal-window: false  # optional (#68): the question's time window adds a ranking

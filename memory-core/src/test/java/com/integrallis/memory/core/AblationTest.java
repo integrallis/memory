@@ -273,7 +273,8 @@ class AblationTest {
   void switchingRecencyOffChangesTheOrderItWouldHaveImposed() {
     // The ids are chosen so the alphabetical tie-break disagrees with the recency ordering.
     // Were they to agree, this test would pass even if the toggle did nothing at all.
-    var settings = RetrievalSettings.defaults().semanticOnly();
+    // Recency is off by default since #842, so it is switched on here to be switched off.
+    var settings = RetrievalSettings.defaults().semanticOnly().withRecency(0.8);
 
     assertThat(agedRecall(settings)).containsExactly("zeta-fresh", "alpha-stale");
     assertThat(agedRecall(settings.withoutRecency())).containsExactly("alpha-stale", "zeta-fresh");

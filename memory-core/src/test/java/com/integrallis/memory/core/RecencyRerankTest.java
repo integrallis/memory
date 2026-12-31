@@ -44,7 +44,13 @@ class RecencyRerankTest {
 
   @BeforeEach
   void setUp() {
-    store = new MemoryStore(new InMemoryDocumentStore(), new BruteForceVectorIndex(3));
+    // Recency is off by default since #842; this class tests the stage, so it switches it on.
+    store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(3),
+            null,
+            com.integrallis.memory.api.query.RetrievalSettings.defaults().withRecency(0.8));
   }
 
   @AfterEach
