@@ -107,7 +107,9 @@ run() {
   echo "=== $(date -u +%FT%TZ) OK: $name ===" | tee -a "$log"
 }
 
-DATASETS=(beam lme-a lme-b locomo)
+# RUN_DATASETS selects a subset (runner amendment, README log 2026-12-31): the cached datasets run
+# beside BEAM's first embedding in a second checkout of the same commit; results do not depend on order.
+read -r -a DATASETS <<< "${RUN_DATASETS:-beam lme-a lme-b locomo}"
 KS=(2 5 10)
 
 names() {
