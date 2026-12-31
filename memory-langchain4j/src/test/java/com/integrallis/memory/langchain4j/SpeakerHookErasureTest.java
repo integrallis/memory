@@ -269,6 +269,89 @@ class SpeakerHookErasureTest {
     assertThat(transcript()).doesNotContain(DANA, TOM);
   }
 
+  /**
+   * #843 re-review probe: a provider-store window that does not continue what is stored (another
+   * writer appended a turn its read never saw) is appended whole, re-storing Dana's earlier turn
+   * while Tom is the speaker. The re-stored copy is left unstamped, not stamped as Tom's, so
+   * erasing Dana refuses instead of certifying her words gone while the copy keeps them.
+   */
+  @Test
+  void aReStoredEarlierTurnIsNotStampedWithTheCurrentSpeaker() {
+    var store = provider().chatMemoryStore();
+    speaking.set("dana");
+    store.updateMessages("chat-1", List.of(UserMessage.from(DANA)));
+    memory
+        .sessions()
+        .append(
+            SESSION,
+            MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "out-of-band note", T0),
+            T0,
+            Trust.REPORTED);
+    speaking.set("tom");
+    store.updateMessages("chat-1", List.of(UserMessage.from(DANA), UserMessage.from(TOM)));
+
+    assertThat(transcript().stream().filter(DANA::equals)).hasSize(2);
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "dana")).hasSize(1);
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "tom")).hasSize(1);
+    assertThatThrownBy(
+            () -> memory.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "offboard"))
+        .isInstanceOf(UnsupportedOperationException.class)
+        .hasMessageContaining("no author stamp");
+    assertThat(transcript().stream().filter(DANA::equals)).hasSize(2);
+  }
+
+  /** A turn whose secret is redacted on write keeps the speaker its original message named. */
+  @Test
+  void aRedactedTurnIsStillStamped() {
+    var secret = "Dana's key AKIA" + "QX4M2N7RT5Y3W8ZB is in the vault.";
+    speaking.set("dana");
+    store().updateMessages("chat-1", List.of(UserMessage.from(secret)));
+    assertThat(transcript()).noneMatch(text -> text.contains("QX4M2N7RT5Y3W8ZB"));
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "dana")).hasSize(1);
+  }
+
+  /**
+   * A capture listener built on a provider takes the provider's speaker for the turns it writes
+   * itself: here an AI Service that keeps no chat memory, so the memory never sees the question.
+   */
+  @Test
+  void aListenerOnAProviderStampsWithTheProvidersSpeaker() {
+    var provider = provider();
+    var capture =
+        ConversationCaptureListener.builder()
+            .chatMemory(provider)
+            .clock(CLOCK)
+            .executor(Runnable::run)
+            .build();
+    var assistant =
+        dev.langchain4j.service.AiServices.builder(Stateless.class)
+            .chatModel(new Answering())
+            .registerListeners(capture.listeners())
+            .build();
+    speaking.set("dana");
+    assistant.chat(DANA);
+    var captured = CHANNEL.withSession("default");
+    assertThat(memory.sessions().get(captured, T0).orElseThrow().messages())
+        .extracting(MemoryMessage::content)
+        .contains(DANA);
+    assertThat(memory.sessions().authoredTurns(CHANNEL, "dana")).hasSize(1);
+  }
+
+  /** An AI Service that keeps no chat memory: the provider's memory never sees its questions. */
+  interface Stateless {
+    String chat(@dev.langchain4j.service.UserMessage String text);
+  }
+
+  private static final class Answering implements dev.langchain4j.model.chat.ChatModel {
+    @Override
+    public dev.langchain4j.model.chat.response.ChatResponse doChat(
+        dev.langchain4j.model.chat.request.ChatRequest request) {
+      return dev.langchain4j.model.chat.response.ChatResponse.builder()
+          .aiMessage(AiMessage.from("Noted."))
+          .build();
+    }
+  }
+
   @Test
   void aProviderGivenAHookAndTheDeclarationIsRefused() {
     assertThatThrownBy(

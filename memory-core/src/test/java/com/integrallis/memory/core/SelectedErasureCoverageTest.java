@@ -328,6 +328,48 @@ class SelectedErasureCoverageTest {
     assertThat(sessions.authoredTurns(SHARED, "tom")).hasSize(1);
   }
 
+  /**
+   * #843 re-review: an update cannot attribute a held turn's words by re-adding them under a new
+   * id, nor stamp a turn the change does not hold; either refuses before anything is written.
+   */
+  @Test
+  void anUpdateCannotRenameAHeldTurnOrStampAnAbsentOne() {
+    say("tom", "Tom booked the meeting room");
+    var before = sessions.get(SESSION, AT).orElseThrow();
+    var renamed =
+        new MemoryMessage(
+            before.messages().get(0).role(),
+            before.messages().get(0).content(),
+            before.messages().get(0).createdAt(),
+            before.messages().get(0).persistedAt(),
+            false,
+            "renamed-1");
+    assertThatThrownBy(
+            () ->
+                sessions.update(
+                    SESSION,
+                    AT,
+                    memory -> memory.withMessages(java.util.List.of(renamed)),
+                    changed ->
+                        Map.of(
+                            changed.messages().get(0).turnId(), Map.of(Authorship.AUTHOR, "dana"))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("already held");
+    assertThatThrownBy(
+            () ->
+                sessions.update(
+                    SESSION,
+                    AT,
+                    memory -> memory.append(MemoryMessage.user("new words", AT)),
+                    changed -> Map.of("nonexistent-turn", Map.of(Authorship.AUTHOR, "dana"))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("not in the session");
+    var after = sessions.get(SESSION, AT).orElseThrow();
+    assertThat(after.messages()).isEqualTo(before.messages());
+    assertThat(sessions.authoredTurns(SHARED, "dana")).isEmpty();
+    assertThat(sessions.authoredTurns(SHARED, "tom")).hasSize(1);
+  }
+
   @Test
   void authoredTurnsNameExactlyTheAuthorsStampedTurns() {
     say("dana", "Dana mentions her leave dates");

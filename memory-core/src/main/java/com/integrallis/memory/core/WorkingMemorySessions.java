@@ -2002,13 +2002,35 @@ public final class WorkingMemorySessions {
           }
           var stamps = Objects.requireNonNull(authors.apply(changed), "authors");
           var held = new java.util.HashSet<String>();
-          current.get().messages().forEach(turn -> held.add(turn.turnId()));
+          var heldWords = new java.util.HashSet<String>();
+          current
+              .get()
+              .messages()
+              .forEach(
+                  turn -> {
+                    held.add(turn.turnId());
+                    heldWords.add(turn.role() + "\u0000" + turn.content());
+                  });
           var turnAuthors = new HashMap<String, String>();
           stamps.forEach(
               (turnId, keys) -> {
                 if (held.contains(turnId)) {
                   throw new IllegalArgumentException(
                       "an update cannot re-attribute turn " + turnId + " the session already held");
+                }
+                // Nor re-attribute a held turn's words by giving them a new id.
+                var added =
+                    changed.messages().stream()
+                        .filter(turn -> turn.turnId().equals(turnId))
+                        .findFirst();
+                if (added.isEmpty()) {
+                  // Checked before anything is written: a stamp must name a turn the change holds.
+                  throw new IllegalArgumentException(
+                      "a stamp names turn " + turnId + " not in the session");
+                }
+                if (heldWords.contains(added.get().role() + "\u0000" + added.get().content())) {
+                  throw new IllegalArgumentException(
+                      "an update cannot attribute words the session already held");
                 }
                 keys.forEach((key, value) -> turnAuthors.put(turnAuthorKey(key, turnId), value));
               });
@@ -2364,9 +2386,20 @@ public final class WorkingMemorySessions {
           var stored = saved.messages();
           var freshStored = new ArrayList<MemoryMessage>(planned.fresh().size());
           var authors = new HashMap<String, String>();
+          // Words the session already held: a fresh turn repeating them (a window appended whole
+          // because it does not continue what is stored, re-storing an earlier speaker's turn) is
+          // not stamped, since the speaker now configured may not be who said them. It stays
+          // unstamped, and author erasure refuses its partition rather than misattribute (#460).
+          var heldWords = new java.util.HashSet<String>();
+          current
+              .messages()
+              .forEach(turn -> heldWords.add(turn.role() + "\u0000" + turn.content()));
           for (var i = 0; i < planned.next().size(); i++) {
             if (freshSet.contains(planned.next().get(i))) {
               freshStored.add(stored.get(i));
+              if (heldWords.contains(stored.get(i).role() + "\u0000" + stored.get(i).content())) {
+                continue;
+              }
               // Only a new turn is stamped (#460), from what the adapter's configured principal
               // says, never from the turn; a turn matched to a stored one keeps its stamp.
               for (var entry : authorship.apply(planned.next().get(i)).entrySet()) {
