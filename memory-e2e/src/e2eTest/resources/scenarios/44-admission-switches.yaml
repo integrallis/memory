@@ -1,5 +1,5 @@
 name: admission-switches
-source: "#448 WP2: near-duplicate rejection (#389), the update gate (#70) and the near-duplicate similarity as server properties"
+source: "#448 WP2: near-duplicate rejection (#389, its cosine and Jaccard cuts set separately), the update gate (#70) and the near-duplicate similarity as server properties"
 story: >-
   With near-duplicate rejection and the update gate switched on, a restatement of a memory I
   already hold is refused rather than stored twice, a competing claim that does not say it is an
@@ -9,13 +9,16 @@ story: >-
 # off) and 01-remember-and-recall.yaml (nothing refused with rejection off).
 server:
   env:
-    MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES: "0.9"
+    MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES: "true"
+    MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES_COSINE: "0.9"
+    MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES_JACCARD: "0.8"
     MEMORY_ADMISSION_UPDATE_GATE: "0.85"
     MEMORY_ADMISSION_NEAR_DUPLICATE_SIMILARITY: "0.95"
 steps:
   - config: {}
     expect:
-      contains: ["semanticDedup=true@0.95", "rejectND=0.9", "updateGate@0.85"]
+      contains: ["semanticDedup=true@0.95", "rejectND=cosine@0.9,jaccard@0.8", "updateGate@0.85"]
+      fields: {data.nearDuplicateRejection: "on cosine@0.9,jaccard@0.8"}
   - remember: {userId: ivy, authority: HUMAN, text: "Ivy's locker code is 4471."}
     expect: {status: 201}
   - note: the same words with different punctuation embed alike and overlap completely

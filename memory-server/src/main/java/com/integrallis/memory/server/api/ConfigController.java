@@ -712,6 +712,10 @@ public class ConfigController {
     // kind of switch this project has previously reported from a property while the artifact did
     // something else.
     config.put("admission", memory.admissionSettings().describe());
+    // #389: the near-duplicate rejection gate and both of its cuts, reported whether or not it is
+    // on, beside the describe string, which names the gate only when it is on.
+    config.put(
+        "nearDuplicateRejection", memory.admissionSettings().describeNearDuplicateRejection());
     // A bare boolean beside the describe string, because an arm asserts with an exact match
     // (`--require supersede=false`) and matching against a whole settings description would break
     // the moment an unrelated field is added to it. The assertion has to be robust or arms stop
