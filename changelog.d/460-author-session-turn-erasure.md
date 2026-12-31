@@ -10,8 +10,10 @@
   answer to an erased user turn is erased with it and frozen in the certificate's source turns:
   the assistant turn an adapter linked to that question when it recorded the answer
   (`wm.replyTo.<turn>`; the Spring AI advisor and the LangChain4j listener record the link), or,
-  unlinked, the next assistant turn only when no other speaker's user turn, no tool turn and no
-  second assistant turn makes that doubtful; otherwise the request refuses. Stamps and reply links
+  unlinked, the next assistant turn only when no other speaker's user turn, no tool turn, no other
+  question's linked answer and no second assistant turn makes that doubtful; an unlinked assistant
+  turn after a question's linked answers, before the next user turn, is doubtful too. Otherwise the
+  request refuses. Stamps and reply links
   are engine-owned: a save cannot set or change them, a stamp cannot name a turn not in the
   session or re-attribute a stamped one, and a turn's stamp and link leave with the turn. The
   Spring AI capture advisor and the LangChain4j capture listener stamp a user turn only when

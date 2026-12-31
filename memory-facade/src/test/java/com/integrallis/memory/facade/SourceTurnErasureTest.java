@@ -217,6 +217,81 @@ class SourceTurnErasureTest {
     }
   }
 
+  private static String linkedAnswer(Memory memory, String id, String text, String question) {
+    return memory
+        .sessions()
+        .append(
+            SESSION,
+            MemoryMessage.assistant(text, AT).withId(id),
+            AT,
+            Trust.REPORTED,
+            Map.of(),
+            question)
+        .messages()
+        .getLast()
+        .turnId();
+  }
+
+  private static String turnIdOf(Memory memory, String id) {
+    return memory.sessions().get(SESSION, AT).orElseThrow().messages().stream()
+        .filter(turn -> turn.id().equals(id))
+        .findFirst()
+        .orElseThrow()
+        .turnId();
+  }
+
+  /**
+   * #836 rr4: Dana asks, Tom asks, Dana's answer is linked, Tom's is not. Erasing Tom refuses: a
+   * linked answer of another question stands before his unlinked one. Erasing Dana takes her
+   * question and linked answer, removes the link with them, and leaves Tom's exchange.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"dana", "tom"})
+  void aLinkedAnswerInTheWayOfAnUnlinkedOneIsDecidedOnlyForTheLinkedQuestion(String erased) {
+    try (var memory = builder().build()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      append(memory, "tom-q", "Tom asks about Brackenford217", "tom");
+      var danaAnswer =
+          linkedAnswer(memory, "dana-a", "Willowglass noted", turnIdOf(memory, "dana-q"));
+      say(memory, MemoryMessage.Role.ASSISTANT, "tom-a", "Brackenford217 booked");
+      var before = transcriptIds(memory);
+      if (erased.equals("tom")) {
+        assertThatThrownBy(
+                () -> memory.eraseRecords(OPERATOR, SCOPE, "tom", Optional.empty(), "offboard"))
+            .isInstanceOf(UnsupportedOperationException.class)
+            .hasMessageContaining("answer");
+        assertThat(transcriptIds(memory)).isEqualTo(before);
+      } else {
+        memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard");
+        assertThat(transcriptIds(memory)).containsExactly("tom-q", "tom-a");
+        assertThat(memory.sessions().get(SESSION, AT).orElseThrow().data())
+            .doesNotContainKey(WorkingMemorySessions.REPLY_TO_PREFIX + danaAnswer);
+      }
+    }
+  }
+
+  /**
+   * #836 rr4: a question with two linked answers and an unlinked assistant turn after them, before
+   * the next user turn, refuses: the third may or may not be one more answer.
+   */
+  @Test
+  void anUnlinkedTurnAfterLinkedAnswersRefuses() {
+    try (var memory = builder().build()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      var question = turnIdOf(memory, "dana-q");
+      linkedAnswer(memory, "a1", "Willowglass one", question);
+      linkedAnswer(memory, "a2", "Willowglass two", question);
+      say(memory, MemoryMessage.Role.ASSISTANT, "a3", "Willowglass three");
+      append(memory, "tom-q", "Tom asks about the build", "tom");
+      var before = transcriptIds(memory);
+      assertThatThrownBy(
+              () -> memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("answer");
+      assertThat(transcriptIds(memory)).isEqualTo(before);
+    }
+  }
+
   /** A link can only join an assistant turn to a user turn of the same session. */
   @Test
   void aLinkToNoQuestionOrFromANonAssistantTurnIsRefused() {

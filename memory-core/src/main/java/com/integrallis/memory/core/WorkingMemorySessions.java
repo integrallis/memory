@@ -2721,8 +2721,9 @@ public final class WorkingMemorySessions {
    * assistant turn after the user turn is its answer only when nothing makes that doubtful: another
    * speaker's (or an unattributed) user turn between them, a tool turn between them, or a second
    * assistant turn right after (a partial answer and the final one) make the user turn unresolved,
-   * and author erasure refuses it. An assistant turn linked to another question is not this one's
-   * answer. A user turn folded into a summary has no answer here: the summary is retired whole.
+   * and author erasure refuses it; so does another question's linked answer standing between them,
+   * and, for a question with linked answers, an unlinked assistant turn before the next user turn.
+   * A user turn folded into a summary has no answer here: the summary is retired whole.
    */
   public Replies replies(MemoryScope scope) {
     var stamp = TURN_AUTHOR_PREFIX + com.integrallis.memory.api.provenance.Authorship.AUTHOR + ".";
@@ -2770,14 +2771,32 @@ public final class WorkingMemorySessions {
                 });
             for (int i = 0; i < turns.size(); i++) {
               var question = turns.get(i);
-              if (question.role() != MemoryMessage.Role.USER || asked.contains(question.turnId()))
+              if (question.role() != MemoryMessage.Role.USER) continue;
+              if (asked.contains(question.turnId())) {
+                // Linked answers are this question's; an unlinked assistant turn before the next
+                // user turn may be one more of them, or not: undecidable, so refused.
+                for (int j = i + 1; j < turns.size(); j++) {
+                  var next = turns.get(j);
+                  if (next.role() == MemoryMessage.Role.USER) break;
+                  if (next.role() == MemoryMessage.Role.ASSISTANT
+                      && !linked.containsKey(next.turnId())) {
+                    unresolved.add(ref.apply(question.turnId()));
+                    break;
+                  }
+                }
                 continue;
+              }
               var author = memory.data().get(stamp + question.turnId());
               var doubtful = false;
               for (int j = i + 1; j < turns.size(); j++) {
                 var next = turns.get(j);
                 if (next.role() == MemoryMessage.Role.ASSISTANT) {
-                  if (linked.containsKey(next.turnId())) break; // another question's answer
+                  if (linked.containsKey(next.turnId())) {
+                    // Another question's linked answer stands between this question and any
+                    // answer of its own: whether a later assistant turn answers it is undecidable.
+                    doubtful = true;
+                    continue;
+                  }
                   var partial =
                       j + 1 < turns.size()
                           && turns.get(j + 1).role() == MemoryMessage.Role.ASSISTANT
@@ -3428,7 +3447,7 @@ public final class WorkingMemorySessions {
    * As {@link #write(WorkingMemory)}, recording {@code turnAuthors} ({@link #TURN_AUTHOR_PREFIX}
    * keys of turns just appended) beside what is already recorded; the session as stored.
    */
-  private WorkingMemory writeAuthored(WorkingMemory memory, Map<String, String> turnAuthors) {
+  WorkingMemory writeAuthored(WorkingMemory memory, Map<String, String> turnAuthors) {
     return write(memory, java.util.Map.of(), null, null, turnAuthors);
   }
 
