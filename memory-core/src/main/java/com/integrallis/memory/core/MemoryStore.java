@@ -1727,25 +1727,15 @@ public final class MemoryStore implements AutoCloseable {
         .count();
   }
 
-  /** How many selected erasures of {@code scope}'s partition the ledger holds, in its order. */
-  long selectionCount(MemoryScope scope) {
-    return erasureLedger.entries().stream()
-        .filter(entry -> entry.segment().equals(scope.segment()))
-        .filter(entry -> entry.selection().isPresent())
-        .count();
-  }
-
-  /**
-   * Whether a selected erasure of {@code author} in {@code scope}'s partition comes after the first
-   * {@code after} selected erasures of the ledger (#460): what was written before it is erased.
-   */
-  boolean authorErasedSince(MemoryScope scope, String author, long after) {
-    var index = 0L;
+  /** The request ids of the selected erasures of {@code author} in {@code scope}'s partition. */
+  java.util.Set<String> selectedErasuresOf(MemoryScope scope, String author) {
+    var ids = new java.util.HashSet<String>();
     for (var entry : erasureLedger.entries()) {
-      if (!entry.segment().equals(scope.segment()) || entry.selection().isEmpty()) continue;
-      if (index++ >= after && entry.selection().get().author().equals(author)) return true;
+      if (entry.segment().equals(scope.segment())
+          && entry.selection().filter(selection -> selection.author().equals(author)).isPresent())
+        ids.add(entry.requestId());
     }
-    return false;
+    return java.util.Set.copyOf(ids);
   }
 
   /** Reopens the purge of every selected erasure of {@code author}: a restored copy was seen. */
@@ -11457,7 +11447,21 @@ public final class MemoryStore implements AutoCloseable {
           .filter(r -> typeId.isEmpty() || typeId.get().equals(r.typeId()))
           .forEach(r -> ids.add(r.id()));
       // The author's staged notes (#460), selected by the sessions that hold them: their ids are
-      // frozen with the author's records, so the purge drops every staged copy.
+      // frozen with the author's records, so the purge drops every staged copy. An id that also
+      // names another author's stored record would delete that record too (#460 review): refused.
+      for (var staged : authoredStaged) {
+        if (records.stream()
+            .anyMatch(
+                r ->
+                    r.id().equals(staged)
+                        && !validated
+                            .author()
+                            .equals(
+                                r.metadata()
+                                    .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR))))
+          throw new UnsupportedOperationException(
+              "a staged note's id also names another author's stored record");
+      }
       ids.addAll(authoredStaged);
       var allIds = selectedClosure(ids, records);
       var copies = new java.util.HashSet<>(allIds);

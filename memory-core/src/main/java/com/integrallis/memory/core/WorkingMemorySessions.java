@@ -1240,10 +1240,12 @@ public final class WorkingMemorySessions {
   static final String SETTLED_BY_PREFIX = "wm.settledBy.";
 
   /**
-   * How many selected erasures the partition's ledger held when a settlement was written (#460):
-   * those after it, by its author, hide and delete it; those before it do not.
+   * The request ids of the selected erasures of its settler the partition's ledger held when a
+   * settlement was written (#460), each base64url-encoded, comma-separated: an erasure of that
+   * author the ledger holds and this set does not name came later, and hides and deletes it. A set,
+   * not a position, so no ledger order (wall clock, ties broken by request id) can misplace it.
    */
-  static final String SETTLED_AFTER_KEY = "wm.settledAfter";
+  static final String SETTLED_PRIOR_KEY = "wm.settledPriorErasures";
 
   /**
    * Metadata a promoted memory carries naming the session turns it was extracted from, by the ids
@@ -2900,16 +2902,27 @@ public final class WorkingMemorySessions {
         scope.segment(),
         () -> {
           var ids = new java.util.HashSet<String>();
+          var others = new java.util.HashSet<String>();
           for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
             var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
             for (var record : memory.staged()) {
               var by = stagedBy(record);
               if (by.isPresent()
                   && author.equals(
-                      by.get().get(com.integrallis.memory.api.provenance.Authorship.AUTHOR))
-                  && (typeId.isEmpty() || typeId.get().equals(record.typeId())))
-                ids.add(record.id());
+                      by.get().get(com.integrallis.memory.api.provenance.Authorship.AUTHOR))) {
+                // The type it is promoted as (#460 review), not the type it was staged with.
+                if (typeId.isEmpty() || typeId.get().equals(categorize(record).typeId()))
+                  ids.add(record.id());
+              } else {
+                others.add(record.id());
+              }
             }
+          }
+          // An id is erased everywhere it is staged: one another writer's memory also carries
+          // would take theirs too (#460 review).
+          if (!java.util.Collections.disjoint(ids, others)) {
+            throw new UnsupportedOperationException(
+                "a staged note's id is also staged by another writer");
           }
           return java.util.Set.copyOf(ids);
         });
@@ -3797,7 +3810,7 @@ public final class WorkingMemorySessions {
           "a settlement record holds no messages and no staged memories");
     }
     if (record.data().keySet().stream()
-        .anyMatch(key -> key.startsWith(SETTLED_BY_PREFIX) || key.equals(SETTLED_AFTER_KEY))) {
+        .anyMatch(key -> key.startsWith(SETTLED_BY_PREFIX) || key.equals(SETTLED_PRIOR_KEY))) {
       throw new IllegalArgumentException("a settlement record states keys only the engine stamps");
     }
     requireLocked(keyOf(record.scope()));
@@ -3807,8 +3820,15 @@ public final class WorkingMemorySessions {
     for (var entry : authorship.entrySet()) {
       stamped = stamped.withData(SETTLED_BY_PREFIX + entry.getKey(), entry.getValue());
     }
-    stamped =
-        stamped.withData(SETTLED_AFTER_KEY, Long.toString(longTerm.selectionCount(record.scope())));
+    var settler = authorship.get(com.integrallis.memory.api.provenance.Authorship.AUTHOR);
+    if (settler != null) {
+      var encoder = java.util.Base64.getUrlEncoder().withoutPadding();
+      var prior = new java.util.StringJoiner(",");
+      for (var requestId : longTerm.selectedErasuresOf(record.scope(), settler))
+        prior.add(
+            encoder.encodeToString(requestId.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+      stamped = stamped.withData(SETTLED_PRIOR_KEY, prior.toString());
+    }
     var generation = longTerm.selectedErasureGeneration(record.scope());
     documents.put(
         settledKeyOf(record.scope()),
@@ -3832,14 +3852,22 @@ public final class WorkingMemorySessions {
   private boolean settlementErased(MemoryScope scope, WorkingMemory record) {
     var author = settledBy(record);
     if (author.isEmpty()) return false;
-    long after;
+    var encoded = record.data().get(SETTLED_PRIOR_KEY);
+    if (encoded == null) {
+      throw new UnsupportedOperationException(
+          "stored task state has no verified selected-erasure coverage");
+    }
+    var prior = new java.util.HashSet<String>();
     try {
-      after = Long.parseLong(record.data().getOrDefault(SETTLED_AFTER_KEY, ""));
-    } catch (NumberFormatException invalid) {
+      var decoder = java.util.Base64.getUrlDecoder();
+      if (!encoded.isEmpty())
+        for (var one : encoded.split(",", -1))
+          prior.add(new String(decoder.decode(one), java.nio.charset.StandardCharsets.UTF_8));
+    } catch (IllegalArgumentException invalid) {
       throw new UnsupportedOperationException(
           "stored task state has no verified selected-erasure coverage", invalid);
     }
-    return longTerm.authorErasedSince(scope, author.get(), after);
+    return !prior.containsAll(longTerm.selectedErasuresOf(scope, author.get()));
   }
 
   /** The record {@link #recordSettled} kept for the session at {@code scope}, while it is kept. */

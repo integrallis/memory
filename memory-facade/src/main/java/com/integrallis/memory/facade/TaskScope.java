@@ -120,9 +120,14 @@ public final class TaskScope implements AutoCloseable {
       java.util.regex.Pattern.compile(
           "task-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
-  /** A stored record's id: no separator, no whitespace. */
+  /**
+   * A record id as the engine mints one ({@code mem-} and a random UUID): any other value, a
+   * caller's own id included, may be words, so a context listing it is not structural (#460
+   * review).
+   */
   private static final java.util.regex.Pattern RECORD_ID =
-      java.util.regex.Pattern.compile("[^,\\s]+");
+      java.util.regex.Pattern.compile(
+          "mem-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
   /**
    * Declares the session data a task's session holds as structural (#460): its kind, its unsettled
@@ -419,6 +424,15 @@ public final class TaskScope implements AutoCloseable {
    */
   public MemoryRecord note(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
+    // Author erasure selects a note by its id (#460 review): one naming a stored record, or
+    // another note of this task, would take that one with it.
+    if (memory.engine().get(owner.segment(), record.id()).isPresent()
+        || live()
+            .map(held -> held.staged().stream().anyMatch(s -> s.id().equals(record.id())))
+            .orElse(false)) {
+      throw new IllegalArgumentException(
+          "a note's id " + record.id() + " already names a stored record or another note");
+    }
     return stage(
         MemoryRecord.create(
             record.id(),
