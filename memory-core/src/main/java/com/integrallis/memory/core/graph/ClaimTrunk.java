@@ -269,6 +269,13 @@ public final class ClaimTrunk {
     /** Nothing cited a removed claim. */
     public static final Rederived NONE = new Rederived(List.of(), 0, List.of(), 0, 0, List.of());
 
+    /**
+     * Nothing was done because the caller's {@code ready} check refused the plan found under the
+     * lock (#656): the caller prepares again and retries. Compared by identity, never by equals.
+     */
+    public static final Rederived NOT_READY =
+        new Rederived(List.of(), 0, List.of(), 0, 0, List.of("not ready"));
+
     public Rederived {
       retired = List.copyOf(retired);
       written = List.copyOf(written);
@@ -295,62 +302,102 @@ public final class ClaimTrunk {
    * rebuild per {@code DELETE}.
    *
    * @param ids the memories just closed; the ones not removed are ignored
-   * @param at when the removal happened: the retirement's time and the narration's "now"
+   * @param at read under the lock: the retirement's time and the narration's "now", so a trunk is
+   *     never narrated as of an instant before the claims it read (#656)
    * @param writerId who the retirement claims name
    * @param mayWrite whether the caller may write a re-derived trunk; one it may not is left out and
    *     counted as not admitted (review 2 of #630)
    * @param admit how a re-derived trunk is stored (the facade's secured admission)
+   * @param ready asked under the lock, before anything is retired or admitted, with every
+   *     replacement the re-derivation would admit; false leaves everything as it was and returns
+   *     {@link Rederived#NOT_READY} (#656)
    */
   public static Rederived rederiveCiting(
       MemoryStore store,
       MemoryScope scope,
       java.util.Collection<String> ids,
-      Instant at,
+      java.util.function.Supplier<Instant> at,
       String writerId,
       java.util.function.Predicate<MemoryRecord> mayWrite,
       java.util.function.Function<
               MemoryRecord, com.integrallis.memory.api.admission.AdmissionDecision>
-          admit) {
+          admit,
+      java.util.function.Predicate<List<MemoryRecord>> ready) {
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(ids, "ids");
     Objects.requireNonNull(at, "at");
     Objects.requireNonNull(admit, "admit");
     Objects.requireNonNull(mayWrite, "mayWrite");
+    Objects.requireNonNull(ready, "ready");
     return underSegmentLock(
         scope,
         () -> {
-          var removedIds = new ArrayList<String>();
-          for (var id : ids) {
-            store.get(scope, id).filter(ClaimTrunk::removed).ifPresent(r -> removedIds.add(r.id()));
-          }
-          if (removedIds.isEmpty()) {
+          var targets = citingTargets(store, scope, ids);
+          if (targets == null) {
             return Rederived.NONE;
           }
-          var targets = new LinkedHashMap<String, String>();
-          citing(
+          return rederive(
               store,
               scope,
-              removedIds,
-              targets,
-              source -> "compacted claim " + source + " was removed");
-          var undated = new LinkedHashSet<String>();
-          for (var id : removedIds) {
-            for (var closed : closedBy(store, store.get(scope, id).orElseThrow())) {
-              undated.add(closed.id());
-            }
-          }
-          var cited = new LinkedHashSet<>(targets.keySet());
-          citing(
-              store,
-              scope,
-              undated,
-              targets,
-              source -> "compacted claim " + source + " lost the end time a removed claim gave it");
-          var forEndTime = new LinkedHashSet<>(targets.keySet());
-          forEndTime.removeAll(cited);
-          return rederive(store, scope, targets, forEndTime, true, at, writerId, mayWrite, admit);
+              targets.targets(),
+              targets.forEndTime(),
+              true,
+              at.get(),
+              writerId,
+              mayWrite,
+              admit,
+              ready);
         });
+  }
+
+  /**
+   * The replacements {@link #rederiveCiting} would admit for {@code ids} as the store stands now,
+   * read without the lock and changing nothing (#656): what a caller embeds outside the lock.
+   */
+  public static List<MemoryRecord> planCiting(
+      MemoryStore store,
+      MemoryScope scope,
+      java.util.Collection<String> ids,
+      Instant at,
+      java.util.function.Predicate<MemoryRecord> mayWrite) {
+    var targets = citingTargets(store, scope, ids);
+    return targets == null
+        ? List.of()
+        : planned(store, scope, targets.targets(), true, at, mayWrite);
+  }
+
+  /** The trunks a removal re-derives, and which of them only for an end time; null for none. */
+  private record Targets(Map<String, String> targets, Set<String> forEndTime) {}
+
+  private static Targets citingTargets(
+      MemoryStore store, MemoryScope scope, java.util.Collection<String> ids) {
+    var removedIds = new ArrayList<String>();
+    for (var id : ids) {
+      store.get(scope, id).filter(ClaimTrunk::removed).ifPresent(r -> removedIds.add(r.id()));
+    }
+    if (removedIds.isEmpty()) {
+      return null;
+    }
+    var targets = new LinkedHashMap<String, String>();
+    citing(
+        store, scope, removedIds, targets, source -> "compacted claim " + source + " was removed");
+    var undated = new LinkedHashSet<String>();
+    for (var id : removedIds) {
+      for (var closed : closedBy(store, store.get(scope, id).orElseThrow())) {
+        undated.add(closed.id());
+      }
+    }
+    var cited = new LinkedHashSet<>(targets.keySet());
+    citing(
+        store,
+        scope,
+        undated,
+        targets,
+        source -> "compacted claim " + source + " lost the end time a removed claim gave it");
+    var forEndTime = new LinkedHashSet<>(targets.keySet());
+    forEndTime.removeAll(cited);
+    return new Targets(targets, forEndTime);
   }
 
   /**
@@ -368,50 +415,109 @@ public final class ClaimTrunk {
    * {@link Rederived#leftOut}, never retired part way (review of #645).
    *
    * @param ids the memories just closed by a supersession; the others are ignored
-   * @param at when the supersession happened: the retirement's time and the narration's "now"
+   * @param at read under the lock, as for {@link #rederiveCiting}
    * @param writerId who the retirement claims name
    * @param mayWrite whether the caller may write a re-derived trunk
    * @param admit how a re-derived trunk is stored (the facade's secured admission)
+   * @param ready as for {@link #rederiveCiting}
    */
   public static Rederived rederiveSuperseded(
       MemoryStore store,
       MemoryScope scope,
       java.util.Collection<String> ids,
-      Instant at,
+      java.util.function.Supplier<Instant> at,
       String writerId,
       java.util.function.Predicate<MemoryRecord> mayWrite,
       java.util.function.Function<
               MemoryRecord, com.integrallis.memory.api.admission.AdmissionDecision>
-          admit) {
+          admit,
+      java.util.function.Predicate<List<MemoryRecord>> ready) {
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(ids, "ids");
     Objects.requireNonNull(at, "at");
     Objects.requireNonNull(mayWrite, "mayWrite");
     Objects.requireNonNull(admit, "admit");
+    Objects.requireNonNull(ready, "ready");
     return underSegmentLock(
         scope,
         () -> {
-          var closed = new ArrayList<String>();
-          for (var id : ids) {
-            store
-                .get(scope, id)
-                .filter(ClaimTrunk::notRemoved)
-                .filter(record -> !current(record))
-                .ifPresent(record -> closed.add(record.id()));
-          }
-          if (closed.isEmpty()) {
+          var targets = supersededTargets(store, scope, ids);
+          if (targets == null) {
             return Rederived.NONE;
           }
-          var targets = new LinkedHashMap<String, String>();
-          citing(
-              store,
-              scope,
-              closed,
-              targets,
-              source -> "compacted claim " + source + " was superseded");
-          return rederive(store, scope, targets, Set.of(), false, at, writerId, mayWrite, admit);
+          return rederive(
+              store, scope, targets, Set.of(), false, at.get(), writerId, mayWrite, admit, ready);
         });
+  }
+
+  /**
+   * The replacements {@link #rederiveSuperseded} would admit for {@code ids} as the store stands
+   * now, read without the lock and changing nothing (#656).
+   */
+  public static List<MemoryRecord> planSuperseded(
+      MemoryStore store,
+      MemoryScope scope,
+      java.util.Collection<String> ids,
+      Instant at,
+      java.util.function.Predicate<MemoryRecord> mayWrite) {
+    var targets = supersededTargets(store, scope, ids);
+    return targets == null ? List.of() : planned(store, scope, targets, false, at, mayWrite);
+  }
+
+  private static Map<String, String> supersededTargets(
+      MemoryStore store, MemoryScope scope, java.util.Collection<String> ids) {
+    var closed = new ArrayList<String>();
+    for (var id : ids) {
+      store
+          .get(scope, id)
+          .filter(ClaimTrunk::notRemoved)
+          .filter(record -> !current(record))
+          .ifPresent(record -> closed.add(record.id()));
+    }
+    if (closed.isEmpty()) {
+      return null;
+    }
+    var targets = new LinkedHashMap<String, String>();
+    citing(
+        store, scope, closed, targets, source -> "compacted claim " + source + " was superseded");
+    return targets;
+  }
+
+  /** The records {@link #rederive} would admit for {@code targets}, changing nothing. */
+  private static List<MemoryRecord> planned(
+      MemoryStore store,
+      MemoryScope scope,
+      Map<String, String> targets,
+      boolean removal,
+      Instant at,
+      java.util.function.Predicate<MemoryRecord> mayWrite) {
+    var out = new ArrayList<MemoryRecord>();
+    for (var plan : plans(store, scope, targets, at, mayWrite, new int[1]).values()) {
+      if (removal || plan.leftOut().isEmpty()) {
+        out.addAll(plan.records());
+      }
+    }
+    return out;
+  }
+
+  /** Each target trunk still current, with its replacements as the store stands now. */
+  private static LinkedHashMap<MemoryRecord, Replacements> plans(
+      MemoryStore store,
+      MemoryScope scope,
+      Map<String, String> targets,
+      Instant at,
+      java.util.function.Predicate<MemoryRecord> mayWrite,
+      int[] claimsRead) {
+    var plans = new LinkedHashMap<MemoryRecord, Replacements>();
+    for (var target : targets.keySet()) {
+      var trunk = store.get(scope, target).filter(ClaimTrunk::current);
+      if (trunk.isEmpty()) {
+        continue; // retired by a re-derivation that ran first
+      }
+      plans.put(trunk.get(), replacements(store, trunk.get(), at, mayWrite, claimsRead));
+    }
+    return plans;
   }
 
   /**
@@ -548,6 +654,24 @@ public final class ClaimTrunk {
   }
 
   /**
+   * The trunks a re-derivation would write for {@code trunk} as the store stands now, one per
+   * access group the caller may write, changing nothing (#656): its cited claims that were not
+   * removed, and the current version each closed one was superseded into, within its claim limit.
+   * For a rebuild that takes a deferred anchor under the lock, with {@code trunk} its candidate.
+   */
+  public static List<MemoryRecord> rederivedFrom(
+      MemoryStore store,
+      MemoryRecord trunk,
+      Instant at,
+      java.util.function.Predicate<MemoryRecord> mayWrite) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(trunk, "trunk");
+    Objects.requireNonNull(at, "at");
+    Objects.requireNonNull(mayWrite, "mayWrite");
+    return replacements(store, trunk, at, mayWrite, new int[1]).records();
+  }
+
+  /**
    * A trunk's replacements, one per access group, and the lines for groups the caller may not
    * write.
    */
@@ -644,32 +768,36 @@ public final class ClaimTrunk {
       java.util.function.Predicate<MemoryRecord> mayWrite,
       java.util.function.Function<
               MemoryRecord, com.integrallis.memory.api.admission.AdmissionDecision>
-          admit) {
+          admit,
+      java.util.function.Predicate<List<MemoryRecord>> ready) {
     var retired = new ArrayList<String>();
     var written = new ArrayList<String>();
     var leftOut = new ArrayList<String>();
     var notAdmitted = 0;
     var claimsRead = new int[1];
-    var trunks = new ArrayList<MemoryRecord>();
-    for (var target : targets.entrySet()) {
-      var trunk = store.get(scope, target.getKey()).filter(ClaimTrunk::current);
-      if (trunk.isEmpty()) {
-        continue; // retired by a re-derivation that ran first
-      }
-      if (removal) {
-        if (retire(store, trunk.get(), at, writerId, target.getValue())) {
-          retired.add(trunk.get().id());
-          trunks.add(trunk.get());
-        }
-      } else {
-        trunks.add(trunk.get());
+    // Every replacement is planned before anything changes (#656), so a caller whose preparation
+    // is stale is told before a trunk is retired. Retiring one target never changes another's
+    // replacements: they are read from the claims, never from other trunks.
+    var plans = plans(store, scope, targets, at, mayWrite, claimsRead);
+    var admitting = new ArrayList<MemoryRecord>();
+    for (var plan : plans.values()) {
+      if (removal || plan.leftOut().isEmpty()) {
+        admitting.addAll(plan.records());
       }
     }
-    for (var trunk : trunks) {
-      var plan = replacements(store, trunk, at, mayWrite, claimsRead);
+    if (!ready.test(List.copyOf(admitting))) {
+      return Rederived.NOT_READY;
+    }
+    for (var entry : plans.entrySet()) {
+      var trunk = entry.getKey();
+      var plan = entry.getValue();
+      if (removal && !retire(store, trunk, at, writerId, targets.get(trunk.id()))) {
+        continue;
+      }
       notAdmitted += plan.unreadable();
       leftOut.addAll(plan.leftOut());
       if (removal) {
+        retired.add(trunk.id());
         notAdmitted += plan.leftOut().size();
         for (var replacement : plan.records()) {
           if (admit.apply(replacement)

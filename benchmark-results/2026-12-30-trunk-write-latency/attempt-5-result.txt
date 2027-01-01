@@ -1,0 +1,21 @@
+host: ccx33 fsn1, 8 CPUs, source 6c69d8be216a, optimistic trunk embedding build, paged state check
+pilot: setup 204.8 s, baseline arm 18.6 s, contended arm 25.6 s; projected 2399 s against budget 79200 s: admitted
+controls: functional control, per-fork state and content checks, summaries and result.json re-derived by report.py; every fork reports trunkEmbeddingMaxAttempts = 3
+fork               method  n    p50 ms   p99 ms  overlap n  rebuilds  rebuild p50 ms
+fork-1-baseline   PUT    100     55.7  37985.4          0         0               -
+fork-1-baseline   DELETE 100     16.1   4889.3          0         0               -
+fork-2-contended  PUT    100     65.4  48116.3        100        11         15217.7
+fork-2-contended  DELETE 100     17.2   5720.6        100        11         15217.7
+fork-3-contended  PUT    100     72.8  48292.4        100         9         23593.4
+fork-3-contended  DELETE 100     17.9   6655.4        100         9         23593.4
+fork-4-baseline   PUT    100     58.4  38213.5          0         0               -
+fork-4-baseline   DELETE 100     15.6   4916.7          0         0               -
+fork-5-baseline   PUT    100     55.1  39021.7          0         0               -
+fork-5-baseline   DELETE 100     15.8   4885.2          0         0               -
+fork-6-contended  PUT    100     69.2  45077.3        100        11         19521.5
+fork-6-contended  DELETE 100     17.8   6185.2        100        11         19521.5
+rule 1, PUT: paired p99 ratios (pairs 1-2, 4-3, 5-6) 1.267, 1.264, 1.155; median 1.264; material True
+rule 1, DELETE: paired p99 ratios (pairs 1-2, 4-3, 5-6) 1.170, 1.354, 1.266; median 1.266; material True
+rule 1 verdict: material contention signal
+rule 2, PUT: R4 1.899 (attempt 4), R5 1.264; reduction bound 1.583, increase bound 2.279: materially reduces contention (cross-run comparison, two ccx33 instances)
+rule 2, DELETE: R4 6.506 (attempt 4), R5 1.266; reduction bound 5.422, increase bound 7.807: materially reduces contention (cross-run comparison, two ccx33 instances)

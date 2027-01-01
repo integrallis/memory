@@ -153,3 +153,123 @@ What this does and does not show:
   claims sit in large trunks.
 - It makes no production-traffic, SLA or answer-quality claim, and it is not combined with any
   earlier attempt.
+
+## Attempt 5: paired rerun with the optimistic trunk embedding build (frozen before its data)
+
+After attempt 4's material signal, the owner chose optimistic pre-embedding with validation and
+retry (#656). [AMENDMENT-optimistic-rerun.md](AMENDMENT-optimistic-rerun.md) reruns the unchanged
+short plan, with the paged state check, on that build, with a fresh baseline arm on the same box.
+It fixes two rules before data. The first is the within-run rule, unchanged. The second is an
+improvement rule against attempt 4's median paired ratios, using the same 1.20 threshold. The
+amendment also lists its correctness controls.
+
+### Attempt 5 result: contention reduced, at the cost of much slower rebuilds
+
+One ccx33 (server 184131985, fsn1) cloned the public repository at the freeze commit
+`6c69d8be2`, which carries the optimistic build and the amendment. It ran the pilot (projected
+2,399 s, admitted) and the qualification. It existed about 42 minutes and was deleted in the same
+run that pulled its artifacts. `attempt-5-ccx33-optimistic/` keeps every file it produced, with
+hashes. `python3 regenerate_attempt5.py` runs the frozen `report.py` on it and on attempt 4,
+checks the build identity, and applies both rules. Its output is
+[`attempt-5-result.txt`](attempt-5-result.txt).
+
+- Controls: the functional control and every fork's state and content checks passed, and every
+  fork's `/config` reports `trunkEmbeddingMaxAttempts` = `3`.
+- **Rule 1 (within run): material contention signal** for both methods. Paired p99 ratios:
+  - PUT: 1.267, 1.264, 1.155 (median 1.264).
+  - DELETE: 1.170, 1.354, 1.266 (median 1.266).
+- **Rule 2 (against attempt 4): materially reduces contention** for both methods.
+  - PUT: R5 1.264 against R4 1.899, reduction bound 1.583.
+  - DELETE: R5 1.266 against R4 6.506, reduction bound 5.422.
+
+  This is a cross-run comparison on two ccx33 instances, not a paired estimate.
+
+What the table also shows, and the rules do not weigh (wording corrected after review of #856):
+- **Rule 2 mixes two effects.** The contended arm's rebuild client is closed-loop: it calls
+  `POST /trunks` again as soon as the previous call returns. Rebuilds became much slower, so the
+  contended forks ran far fewer of them: 9 to 11 per fork at a p50 of 15.2 to 23.6 s, against
+  attempt 4's 210 at 0.73 to 0.76 s. The lower write p99 ratios therefore combine fewer rebuilds
+  with shorter lock holds, and this run cannot separate the two.
+- **p99 here rests on very few writes.** Nearest-rank p99 over 100 writes per method is the 99th
+  of 100, so each fork's p99 is set by its one or two slowest writes.
+- Every measured write overlapped a rebuild interval (100 of 100 per method). A rebuild's interval
+  now includes time it spends outside the lock, so overlap no longer implies waiting for it.
+- The owner did not accept the rebuild slowdown (2027-01-01). The cause is in the diagnostic
+  below, and attempt 5 is not the design's qualifying run.
+
+### Diagnostic, 2027-01-01: why optimistic rebuilds were slow (not a measurement of record)
+
+A ccx33 (server 184216742, about 12 minutes, deleted in the pull) ran commit `13adec599`. That
+commit adds per-rebuild phase logging. It also ran `memory-bench/harness/trunk_rebuild_diagnostic.py`:
+the native seed, then the first 60 trace commands with the same closed-loop rebuild client.
+`diagnostic-2027-01-01-rebuild-phases/` keeps the server log and the harness's JSON, and
+`python3 regenerate_diagnostic.py` re-derives
+[`diagnostic-2027-01-01-rebuild-phases.txt`](diagnostic-2027-01-01-rebuild-phases.txt). No rule
+reads it. What it shows:
+- **Validation by re-planning costs what a whole old rebuild did.** Every lock hold of an
+  optimistic attempt was 0.73 to 1.38 s, the time to plan the segment again, and almost every
+  attempt found its plan stale.
+- **Each rebuild embeds hundreds of trunk texts, not a few.** One claim is cited by many trunks,
+  so the writes during one rebuild change many trunks. Rebuilds embedded 206, 247, 485 and 94
+  texts while preparing, with preparation phases of up to 35.8 s. A longer rebuild sees more
+  writes, and a closed-loop client starts the next rebuild at once.
+- **The under-lock fallback is the worst case.** It embeds the missing texts under the lock, and
+  held it for 8.3 s and 40.5 s. The 37 to 42 s write maxima come from those holds.
+- **The suggested fix is already how the fallback works.** Prepared embeddings are already reused
+  by text across attempts, and only missing texts are embedded. Embedding only the delta under
+  the lock is the fallback, and it is what held the lock for 8 to 40 s. It does not restore the
+  rebuild's cost.
+
+## Attempt 6: rerun on the option-B build (frozen before its data)
+
+After the diagnostic, the owner chose option B with a deferral bound (#656, 2027-01-01):
+- A rebuild plans and embeds outside the segment's trunk lock once.
+- Under the lock it reads only the change log of what the writes' re-derivations changed
+  meanwhile.
+- It commits every untouched anchor and leaves touched anchors to those re-derivations.
+- An anchor deferred 3 rebuilds in a row is taken under the lock by the next one.
+
+[AMENDMENT-deferral-rerun.md](AMENDMENT-deferral-rerun.md) reruns the unchanged short plan on that
+build. It keeps both write rules and adds a rebuild-latency rule against attempt 4's retained
+contended-rebuild distribution. Contended-fork median rebuild p50 must be <= 896.9 ms and median
+p99 <= 45,718.7 ms (attempt 4's medians × 1.20). A deferral-lag report, descriptive only, comes
+from the per-rebuild log lines.
+
+### Attempt 6 result: write contention reduced, rebuild-latency rule not met
+
+One ccx33 (server 184248145, fsn1) cloned the public repository at the freeze commit `01cf944f3`
+and ran the pilot (projected 2,756 s, admitted) and the qualification. It existed about 41
+minutes and was deleted in the same run that pulled its artifacts. `attempt-6-ccx33-deferral/`
+keeps every file it produced, with hashes. `python3 regenerate_attempt6.py` runs the frozen
+`report.py` on it and on attempt 4, checks the build identity, and applies the amendment's rules.
+Its output is [`attempt-6-result.txt`](attempt-6-result.txt).
+
+- **Controls** passed. Every fork's `/config` reports `trunkRebuildMaxDeferrals` = `3`.
+- **Rule 1 (within run): material contention signal**, from DELETE alone.
+  - PUT: paired p99 ratios 1.162, 1.149, 1.154 (median 1.154), not material.
+  - DELETE: paired p99 ratios 1.344, 1.172, 1.231 (median 1.231), material.
+- **Rule 2 (against attempt 4): materially reduces contention** for both methods. PUT R6 is 1.154
+  against R4 1.899; DELETE R6 is 1.231 against R4 6.506. This is a cross-run comparison.
+- **Rebuild-latency rule: not met. The rebuilds are worse than attempt 4's.**
+  - The median contended rebuild p50 is 4,498.9 ms against a bound of 896.9 ms.
+  - The median rebuild p99 is 45,732.7 ms against a bound of 45,718.7 ms.
+  - The contended forks ran 20, 16 and 56 rebuilds, against attempt 4's 210 each.
+- **Deferral-lag report, descriptive:** the three contended forks deferred 3,015, 3,368 and 3,317
+  anchors in total, with up to 507 in one rebuild. No anchor reached the bound of 3 consecutive
+  deferrals, so none was forced.
+
+What this shows:
+- Writes contend much less with rebuilds. Under the lock, the rebuild reads only the change log,
+  and the lock holds are short.
+- Each rebuild now absorbs far more writes. Writes run freely instead of queueing behind the
+  rebuild's lock, and each write's re-derivation can rewrite hundreds of trunks, because one claim
+  is cited by many trunks. The rebuild embeds the changed candidates, most of which a write then
+  touches, so they are deferred.
+- The closed-loop client makes this visible as rebuild latency: fewer, longer rebuilds.
+- The frozen rule says the rebuild is slower than attempt 4's, and that is the result as measured.
+  The median contended rebuild p50 is 4,498.9 ms against a bound of 896.9 ms, and the p99 is
+  45,732.7 ms against 45,718.7 ms. The rule is not re-read after the fact.
+- **Owner decision, 2027-01-01, after this result:** option B is accepted, with rebuild latency
+  treated as background work. The rebuild-latency rule still failed. Accepting the build is a
+  product decision made knowing that, not a change of rule. Cutting rebuild latency under write
+  load is a follow-up with its own frozen rerun.

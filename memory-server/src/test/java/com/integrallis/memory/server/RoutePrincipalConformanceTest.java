@@ -334,6 +334,17 @@ class RoutePrincipalConformanceTest {
             + " at ConfigController#config#1",
         "the configuration report: the fingerprint of the construction a named segment was built"
             + " under, which describes the build, never a memory");
+    for (var counter :
+        java.util.List.of(
+            "trunkEmbeddingRetries",
+            "trunkEmbeddingLockFallbacks",
+            "trunkRebuildDeferrals",
+            "trunkRebuildForcedAnchors")) {
+      allowed.put(
+          "no-principal Memory#" + counter + "()J at ConfigController#config#1",
+          "the configuration report: a server-wide count of optimistic trunk preparations (#656);"
+              + " a number, reads no memory and names no segment");
+    }
     allowed.put(
         "no-principal Memory#recallPolicyVersion()Ljava/lang/String; at ConfigController#config#1",
         "the configuration report: the digest of the server-wide recall policy (retrieval settings,"

@@ -1,0 +1,10 @@
+DIAGNOSTIC (ccx33, source 13adec599, first 60 trace commands, contended closed-loop rebuild client)
+counters at end: {'trunkEmbeddingLockFallbacks': '2', 'trunkEmbeddingMaxAttempts': '3', 'trunkEmbeddingRetries': '8'}
+rebuild request ms: 24907, 8316, 37214, 49605, 1560
+writes: 60, p50 52 ms, max 42183 ms
+rebuild 1: outcome optimistic, attempts 1, embedded 2579: optimistic prepare 67107 wait 1 hold 2690 commit
+rebuild 2: outcome underLock, attempts 4, embedded 206: optimistic prepare 1252 wait 0 hold 1131 stale; optimistic prepare 5989 wait 0 hold 784 stale; optimistic prepare 6362 wait 0 hold 1041 stale; underLock prepare 0 wait 1 hold 8339 commit
+rebuild 3: outcome optimistic, attempts 3, embedded 247: optimistic prepare 798 wait 0 hold 775 stale; optimistic prepare 1476 wait 0 hold 740 stale; optimistic prepare 3427 wait 0 hold 1092 commit
+rebuild 4: outcome optimistic, attempts 1, embedded 485: optimistic prepare 35828 wait 0 hold 1382 commit
+rebuild 5: outcome underLock, attempts 4, embedded 94: optimistic prepare 1046 wait 0 hold 748 stale; optimistic prepare 4757 wait 0 hold 734 stale; optimistic prepare 958 wait 0 hold 811 stale; underLock prepare 0 wait 0 hold 40546 commit
+rebuild 6: outcome optimistic, attempts 1, embedded 0: optimistic prepare 786 wait 0 hold 770 commit

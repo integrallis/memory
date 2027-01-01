@@ -107,6 +107,39 @@ class TrunkFlowTest {
         .andExpect(status().isCreated());
   }
 
+  /**
+   * #656: the optimistic trunk embedding's counters reach {@code /config}, read from the facade
+   * that counts them, and the attempt limit beside them.
+   */
+  @Test
+  void trunkEmbeddingCountersAreOnConfig(@Autowired com.integrallis.memory.facade.Memory memory)
+      throws Exception {
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                "/api/v1/config"))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.data.trunkEmbeddingRetries")
+                .value(String.valueOf(memory.trunkEmbeddingRetries())))
+        .andExpect(
+            jsonPath("$.data.trunkEmbeddingLockFallbacks")
+                .value(String.valueOf(memory.trunkEmbeddingLockFallbacks())))
+        .andExpect(
+            jsonPath("$.data.trunkRebuildDeferrals")
+                .value(String.valueOf(memory.trunkRebuildDeferrals())))
+        .andExpect(
+            jsonPath("$.data.trunkRebuildForcedAnchors")
+                .value(String.valueOf(memory.trunkRebuildForcedAnchors())))
+        .andExpect(
+            jsonPath("$.data.trunkRebuildMaxDeferrals")
+                .value(String.valueOf(com.integrallis.memory.facade.Memory.MAX_TRUNK_DEFERRALS)))
+        .andExpect(
+            jsonPath("$.data.trunkEmbeddingMaxAttempts")
+                .value(
+                    String.valueOf(
+                        com.integrallis.memory.facade.Memory.MAX_TRUNK_EMBEDDING_ATTEMPTS)));
+  }
+
   @Test
   void claimsCompactIntoATrunkThatCarriesTheFarEndOfTheChain() throws Exception {
     store("Igor of Kiev married Olga of Kiev.");

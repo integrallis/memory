@@ -543,7 +543,7 @@ public final class TrunkForgetSafetySweep {
             p.store(),
             p.scope(),
             ids,
-            p.removeAt(),
+            p::removeAt,
             WRITER,
             // The engine itself writes here, as the facade's caller-checked admission is absent.
             record -> true,
@@ -556,7 +556,8 @@ public final class TrunkForgetSafetySweep {
                         MemoryGovernor.none(),
                         p.removeAt(),
                         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                            "benchmark: writes the engine directly")));
+                            "benchmark: writes the engine directly")),
+            plan -> true);
     e.trunksRetiredAtRemoval += done.retired().size();
     e.trunksRetiredForEndTime += done.retiredForEndTime();
     e.trunksWrittenAtRemoval += done.written().size();

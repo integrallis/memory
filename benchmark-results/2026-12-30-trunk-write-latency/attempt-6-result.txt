@@ -1,0 +1,27 @@
+host: ccx33 fsn1, 8 CPUs, source 01cf944f39ef, option-B build (deferral bound 3), paged state check
+pilot: setup 215.5 s, baseline arm 21.0 s, contended arm 30.5 s; projected 2756 s against budget 79200 s: admitted
+controls: functional control, per-fork state and content checks, summaries and result.json re-derived by report.py; every fork reports trunkRebuildMaxDeferrals = 3
+fork               method  n    p50 ms   p99 ms  overlap n  rebuilds  rebuild p50 ms  rebuild p99 ms
+fork-1-baseline   PUT    100     68.6  41103.2          0         0               -               -
+fork-1-baseline   DELETE 100     17.4   5160.2          0         0               -               -
+fork-2-contended  PUT    100     72.3  47777.7        100        20          4498.9         45732.7
+fork-2-contended  DELETE 100     20.8   6933.2        100        20          4498.9         45732.7
+fork-3-contended  PUT    100     77.2  48367.1        100        16          6797.3         44867.3
+fork-3-contended  DELETE 100     21.6   6271.5        100        16          6797.3         44867.3
+fork-4-baseline   PUT    100     73.6  42080.6          0         0               -               -
+fork-4-baseline   DELETE 100     18.6   5351.9          0         0               -               -
+fork-5-baseline   PUT    100     63.9  41470.7          0         0               -               -
+fork-5-baseline   DELETE 100     18.5   5379.8          0         0               -               -
+fork-6-contended  PUT    100     81.9  47844.5        100        56          1050.9         52797.9
+fork-6-contended  DELETE 100     22.1   6622.2        100        56          1050.9         52797.9
+rule 1, PUT: paired p99 ratios (pairs 1-2, 4-3, 5-6) 1.162, 1.149, 1.154; median 1.154; material False
+rule 1, DELETE: paired p99 ratios (pairs 1-2, 4-3, 5-6) 1.344, 1.172, 1.231; median 1.231; material True
+rule 1 verdict: material contention signal
+rule 2, PUT: R4 1.899, R6 1.154; reduction bound 1.583, increase bound 2.279: materially reduces contention (cross-run comparison, two ccx33 instances)
+rule 2, DELETE: R4 6.506, R6 1.231; reduction bound 5.422, increase bound 7.807: materially reduces contention (cross-run comparison, two ccx33 instances)
+rebuild-latency rule: median contended rebuild p50 4498.9 ms against <= 896.9 ms (not met); median rebuild p99 45732.7 ms against <= 45718.7 ms (not met); rebuilds per contended fork [20, 16, 56] (attempt 4: [210, 210, 210])
+rebuild-latency verdict: worse than attempt 4
+deferral-lag report (descriptive, no rule):
+  fork-2-contended: 20 rebuild lines; anchors deferred total 3015, p50 37.0, max 507; forced total 0, rebuilds with a forced anchor 0
+  fork-3-contended: 16 rebuild lines; anchors deferred total 3368, p50 104.5, max 507; forced total 0, rebuilds with a forced anchor 0
+  fork-6-contended: 56 rebuild lines; anchors deferred total 3317, p50 0.0, max 497; forced total 0, rebuilds with a forced anchor 0
