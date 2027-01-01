@@ -12,3 +12,6 @@
   6.506) it materially reduces contention for both methods. Contended rebuilds ran 9 to 11 times
   per fork, with a p50 of 15 to 24 s, against attempt 4's 210 at about 0.75 s.
   `regenerate_attempt5.py` re-derives it.
+- memory-server's test JVMs get a 2 GiB heap. `LocalModelsContextBoundTest` opens a real Qwen3 0.6B
+  model and ran out of Gradle's default 512 MiB in the full suite, on main locally and on #856 in
+  CI, while passing alone.
