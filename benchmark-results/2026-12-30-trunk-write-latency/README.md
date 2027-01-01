@@ -234,3 +234,37 @@ build. It keeps both write rules and adds a rebuild-latency rule against attempt
 contended-rebuild distribution. Contended-fork median rebuild p50 must be <= 896.9 ms and median
 p99 <= 45,718.7 ms (attempt 4's medians × 1.20). A deferral-lag report, descriptive only, comes
 from the per-rebuild log lines.
+
+### Attempt 6 result: write contention reduced, rebuild-latency rule not met
+
+One ccx33 (server 184248145, fsn1) cloned the public repository at the freeze commit `01cf944f3`
+and ran the pilot (projected 2,756 s, admitted) and the qualification. It existed about 41
+minutes and was deleted in the same run that pulled its artifacts. `attempt-6-ccx33-deferral/`
+keeps every file it produced, with hashes. `python3 regenerate_attempt6.py` runs the frozen
+`report.py` on it and on attempt 4, checks the build identity, and applies the amendment's rules.
+Its output is [`attempt-6-result.txt`](attempt-6-result.txt).
+
+- **Controls** passed. Every fork's `/config` reports `trunkRebuildMaxDeferrals` = `3`.
+- **Rule 1 (within run): material contention signal**, from DELETE alone.
+  - PUT: paired p99 ratios 1.162, 1.149, 1.154 (median 1.154), not material.
+  - DELETE: paired p99 ratios 1.344, 1.172, 1.231 (median 1.231), material.
+- **Rule 2 (against attempt 4): materially reduces contention** for both methods. PUT R6 is 1.154
+  against R4 1.899; DELETE R6 is 1.231 against R4 6.506. This is a cross-run comparison.
+- **Rebuild-latency rule: not met. The rebuilds are worse than attempt 4's.**
+  - The median contended rebuild p50 is 4,498.9 ms against a bound of 896.9 ms.
+  - The median rebuild p99 is 45,732.7 ms against a bound of 45,718.7 ms.
+  - The contended forks ran 20, 16 and 56 rebuilds, against attempt 4's 210 each.
+- **Deferral-lag report, descriptive:** the three contended forks deferred 3,015, 3,368 and 3,317
+  anchors in total, with up to 507 in one rebuild. No anchor reached the bound of 3 consecutive
+  deferrals, so none was forced.
+
+What this shows:
+- Writes contend much less with rebuilds. Under the lock, the rebuild reads only the change log,
+  and the lock holds are short.
+- Each rebuild now absorbs far more writes. Writes run freely instead of queueing behind the
+  rebuild's lock, and each write's re-derivation can rewrite hundreds of trunks, because one claim
+  is cited by many trunks. The rebuild embeds the changed candidates, most of which a write then
+  touches, so they are deferred.
+- The closed-loop client makes this visible as rebuild latency: fewer, longer rebuilds.
+- The frozen rule says the rebuild is slower than attempt 4's. Under the owner's requirement, this
+  build does not qualify.

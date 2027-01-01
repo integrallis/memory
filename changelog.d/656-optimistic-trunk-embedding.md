@@ -27,3 +27,8 @@
   the next one. `/config` reports `trunkRebuildDeferrals`, `trunkRebuildForcedAnchors` and
   `trunkRebuildMaxDeferrals`. A rebuild no longer retries, and the embedding retry counters now
   count write re-derivations only.
+- Trunk contention study (#656), attempt 6 on the option-B build (frozen in
+  `AMENDMENT-deferral-rerun.md`): write contention is materially reduced against attempt 4 for PUT
+  and DELETE, but the rebuild-latency rule is not met. The median contended rebuild p50 is
+  4,498.9 ms against a bound of 896.9 ms, and the median p99 is 45,732.7 ms against 45,718.7 ms.
+  `regenerate_attempt6.py` re-derives it.
