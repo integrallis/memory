@@ -2846,7 +2846,8 @@ public final class WorkingMemorySessions {
    * cannot be told.
    *
    * @param of each user turn's answers: the assistant turns linked to it ({@link #REPLY_TO_PREFIX})
-   *     or, unlinked, the one assistant turn that unambiguously follows it
+   *     and the tool results between them or, unlinked, the assistant turn that unambiguously
+   *     follows it with the tool round trip it opens
    * @param unresolved user turns followed by an assistant turn that may or may not answer them
    */
   public record Replies(
@@ -2871,12 +2872,16 @@ public final class WorkingMemorySessions {
    * answer it (#460), which an author erasure removes with the turn, since an answer restates or
    * quotes what it answers. An answer an adapter linked to its question ({@link #REPLY_TO_PREFIX})
    * is that question's, however concurrent requests interleaved. Without a link, the first
-   * assistant turn after the user turn is its answer only when nothing makes that doubtful: another
-   * speaker's (or an unattributed) user turn between them, a tool turn between them, or a second
-   * assistant turn right after (a partial answer and the final one) make the user turn unresolved,
-   * and author erasure refuses it; so does another question's linked answer standing between them,
-   * and, for a question with linked answers, an unlinked assistant turn before the next user turn.
-   * A user turn folded into a summary has no answer here: the summary is retired whole.
+   * assistant turn after the user turn and the tool round trip it opens (every tool call and tool
+   * result up to the next user turn, ending in the final answer) are its answer only when nothing
+   * makes that doubtful: another speaker's (or an unattributed) user turn between them, a tool turn
+   * before the first assistant turn, two assistant turns in a row (a partial answer and the final
+   * one), a round trip with no final answer held, or a tool result after the next user turn make
+   * the user turn unresolved, and author erasure refuses it; so does another question's linked
+   * answer standing between them or inside the round trip, and, for a question with linked answers,
+   * an unlinked assistant turn before the next user turn or a tool result that does not sit between
+   * two of its linked answers. A user turn folded into a summary has no answer here: the summary is
+   * retired whole.
    */
   public Replies replies(MemoryScope scope) {
     var stamp = TURN_AUTHOR_PREFIX + com.integrallis.memory.api.provenance.Authorship.AUTHOR + ".";
@@ -2934,13 +2939,28 @@ public final class WorkingMemorySessions {
                 for (int j = i + 1; j < turns.size(); j++) {
                   if (question.turnId().equals(linked.get(turns.get(j).turnId()))) lastAnswer = j;
                 }
+                // A tool result is part of the reply when it follows one of this question's linked
+                // answers (a tool call) and comes before its last one (the final answer); one after
+                // the last linked answer means no final answer is held, and one after anything else
+                // may be another request's: both undecidable, so refused (rr #861).
+                var trip = false;
                 for (int j = i + 1; j < turns.size(); j++) {
                   var next = turns.get(j);
                   if (next.role() == MemoryMessage.Role.USER && j > lastAnswer) break;
-                  if (next.role() == MemoryMessage.Role.ASSISTANT
-                      && !linked.containsKey(next.turnId())) {
-                    unresolved.add(ref.apply(question.turnId()));
-                    break;
+                  if (next.role() == MemoryMessage.Role.USER) trip = false;
+                  if (next.role() == MemoryMessage.Role.ASSISTANT) {
+                    if (!linked.containsKey(next.turnId())) {
+                      unresolved.add(ref.apply(question.turnId()));
+                      break;
+                    }
+                    trip = question.turnId().equals(linked.get(next.turnId()));
+                  }
+                  if (next.role() == MemoryMessage.Role.TOOL) {
+                    if (!trip || j > lastAnswer) {
+                      unresolved.add(ref.apply(question.turnId()));
+                      break;
+                    }
+                    of.get(ref.apply(question.turnId())).add(ref.apply(next.turnId()));
                   }
                 }
                 continue;
@@ -2956,15 +2976,40 @@ public final class WorkingMemorySessions {
                     doubtful = true;
                     continue;
                   }
-                  var partial =
-                      j + 1 < turns.size()
-                          && turns.get(j + 1).role() == MemoryMessage.Role.ASSISTANT
-                          && !linked.containsKey(turns.get(j + 1).turnId());
-                  if (doubtful || partial) {
+                  // The reply is this assistant turn and the tool round trip it opens, every tool
+                  // call and tool result up to the next user turn, which must end in the final
+                  // answer (rr #861). Two assistant turns in a row (a partial answer and the final
+                  // one), another question's linked answer inside it, no final answer held, or a
+                  // tool result after the next user turn that may be this round trip's make it
+                  // undecidable.
+                  var reply = new ArrayList<MemoryMessage>(List.of(next));
+                  var end = j;
+                  var decidable = true;
+                  while (end + 1 < turns.size()
+                      && turns.get(end + 1).role() != MemoryMessage.Role.USER) {
+                    var after = turns.get(end + 1);
+                    if (after.role() == MemoryMessage.Role.ASSISTANT
+                        && (turns.get(end).role() == MemoryMessage.Role.ASSISTANT
+                            || linked.containsKey(after.turnId()))) {
+                      decidable = false;
+                      break;
+                    }
+                    reply.add(after);
+                    end++;
+                  }
+                  if (turns.get(end).role() != MemoryMessage.Role.ASSISTANT) decidable = false;
+                  var beyond = end + 1;
+                  while (beyond < turns.size()
+                      && turns.get(beyond).role() == MemoryMessage.Role.USER) beyond++;
+                  if (beyond < turns.size() && turns.get(beyond).role() == MemoryMessage.Role.TOOL)
+                    decidable = false;
+                  if (doubtful || !decidable) {
                     unresolved.add(ref.apply(question.turnId()));
                   } else {
-                    of.computeIfAbsent(ref.apply(question.turnId()), q -> new java.util.HashSet<>())
-                        .add(ref.apply(next.turnId()));
+                    var answers =
+                        of.computeIfAbsent(
+                            ref.apply(question.turnId()), q -> new java.util.HashSet<>());
+                    reply.forEach(turn -> answers.add(ref.apply(turn.turnId())));
                   }
                   break;
                 }
@@ -3011,6 +3056,7 @@ public final class WorkingMemorySessions {
             requireSelectedSessionCoverage(memory);
             requireSelectedStagingCoverage(memory);
             requireStampedPersonTurns(memory);
+            requireHeldToolQuestions(memory);
             var covered = SessionSummarySources.read(memory).orElse(java.util.Set.of());
             for (var ref : selection.sourceTurns()) {
               var count =
@@ -3068,6 +3114,23 @@ public final class WorkingMemorySessions {
       }
     }
     return Optional.empty();
+  }
+
+  /**
+   * An author erasure is refused while a transcript holds a tool result with no user turn before it
+   * (rr #861): the rest of a tool round trip whose question is gone (a window the application saved
+   * shorter dropped it). It answers someone's request and may carry their words, but whose request
+   * can no longer be shown, so no certificate may say that person's words are gone.
+   */
+  private static void requireHeldToolQuestions(WorkingMemory memory) {
+    for (var turn : memory.messages()) {
+      if (turn.role() == MemoryMessage.Role.USER) return;
+      if (turn.role() == MemoryMessage.Role.TOOL) {
+        throw new UnsupportedOperationException(
+            "the partition holds a tool round trip whose question is no longer held; whose request"
+                + " it answers is unknown");
+      }
+    }
   }
 
   /**

@@ -287,6 +287,78 @@ class SourceTurnErasureTest {
     }
   }
 
+  /**
+   * rr #861: with linked answers, a tool result between two of the question's linked answers (its
+   * tool call and its final answer) is part of the reply and goes with it; Tom's exchange stays.
+   */
+  @Test
+  void aToolResultBetweenLinkedAnswersIsErasedWithTheQuestion() {
+    try (var memory = builder().build()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      var question = turnIdOf(memory, "dana-q");
+      linkedAnswer(memory, "call", "", question);
+      say(memory, MemoryMessage.Role.TOOL, "result", "lookup: Willowglass is a badge");
+      linkedAnswer(memory, "final", "Willowglass is a badge", question);
+      append(memory, "tom-q", "Tom asks about the build", "tom");
+      linkedAnswer(memory, "tom-a", "The build is green", turnIdOf(memory, "tom-q"));
+      memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard");
+      assertThat(transcriptIds(memory)).containsExactly("tom-q", "tom-a");
+    }
+  }
+
+  /**
+   * rr #861: a tool result after the question's last linked answer (no final answer held), or one
+   * after another speaker's turn, cannot be shown to be this question's: refused before mutation.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"no-final-answer", "after-another-speaker", "after-another-answer"})
+  void aToolResultNotBetweenTheQuestionsLinkedAnswersRefuses(String shape) {
+    try (var memory = builder().build()) {
+      if (shape.equals("after-another-answer")) append(memory, "tom-q", "Tom asks", "tom");
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      var question = turnIdOf(memory, "dana-q");
+      linkedAnswer(memory, "call", "", question);
+      if (shape.equals("after-another-answer")) {
+        linkedAnswer(memory, "tom-a", "The build is green", turnIdOf(memory, "tom-q"));
+        say(memory, MemoryMessage.Role.TOOL, "result", "lookup: Willowglass is a badge");
+        linkedAnswer(memory, "final", "Willowglass is a badge", question);
+      } else if (shape.equals("after-another-speaker")) {
+        append(memory, "tom-q", "Tom asks about the build", "tom");
+        say(memory, MemoryMessage.Role.TOOL, "result", "lookup: Willowglass is a badge");
+        linkedAnswer(memory, "final", "Willowglass is a badge", question);
+      } else {
+        say(memory, MemoryMessage.Role.TOOL, "result", "lookup: Willowglass is a badge");
+      }
+      var before = transcriptIds(memory);
+      assertThatThrownBy(
+              () -> memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("answer");
+      assertThat(transcriptIds(memory)).isEqualTo(before);
+    }
+  }
+
+  /**
+   * rr #861: an unlinked round trip that holds another question's linked answer may be that
+   * question's as much as this one's: refused before mutation, and Tom's answer is kept.
+   */
+  @Test
+  void anUnlinkedRoundTripHoldingAnotherQuestionsLinkedAnswerRefuses() {
+    try (var memory = builder().build()) {
+      append(memory, "tom-q", "Tom asks about the build", "tom");
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      say(memory, MemoryMessage.Role.ASSISTANT, "call", "");
+      say(memory, MemoryMessage.Role.TOOL, "result", "lookup: Willowglass is a badge");
+      linkedAnswer(memory, "tom-a", "The build is green", turnIdOf(memory, "tom-q"));
+      var before = transcriptIds(memory);
+      assertThatThrownBy(
+              () -> memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("answer");
+      assertThat(transcriptIds(memory)).isEqualTo(before);
+    }
+  }
+
   /** A link can only join an assistant turn to a user turn of the same session. */
   @Test
   void aLinkToNoQuestionOrFromANonAssistantTurnIsRefused() {
