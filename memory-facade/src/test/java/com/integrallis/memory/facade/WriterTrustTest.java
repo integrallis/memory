@@ -106,7 +106,7 @@ class WriterTrustTest {
               }
             }),
         new Path(
-            "WorkingMemorySessions.stage(MemoryScope,MemoryRecord,Instant) then promote",
+            "WorkingMemorySessions.stage(MemoryScope,MemoryRecord,Instant,Map) then promote",
             (m, r) -> {
               var session = JORDAN.withSession("s-stage");
               // A live session to stage into: a turn opens it.
@@ -115,7 +115,7 @@ class WriterTrustTest {
                   session,
                   com.integrallis.memory.api.model.MemoryMessage.of(
                       com.integrallis.memory.api.model.MemoryMessage.Role.USER, "Hello.", T0));
-              m.sessions().stage(session, r, CLOCK.instant());
+              m.sessions().stage(session, r, CLOCK.instant(), java.util.Map.of());
               m.promote(SELF, session);
             }));
   }

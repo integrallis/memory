@@ -113,10 +113,10 @@ class EngineProvenanceConformanceTest {
               }
             }),
         new Path(
-            "WorkingMemorySessions.stage(MemoryScope,MemoryRecord,Instant) then promote",
+            "WorkingMemorySessions.stage(MemoryScope,MemoryRecord,Instant,Map) then promote",
             (m, r) -> {
               var session = JORDAN.withSession("s-stage");
-              m.sessions().stage(session, r, T0);
+              m.sessions().stage(session, r, T0, java.util.Map.of());
               m.promote(SELF, session);
             }),
         new Path(

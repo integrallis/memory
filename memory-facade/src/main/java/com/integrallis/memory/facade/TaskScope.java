@@ -115,6 +115,37 @@ public final class TaskScope implements AutoCloseable {
   private static final String CHILDREN_KEY = "task.children";
   private static final String CONTEXT_KEY = "task.context";
 
+  /** A task id as {@link #open} makes one. */
+  private static final java.util.regex.Pattern TASK_ID =
+      java.util.regex.Pattern.compile(
+          "task-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+  /** A stored record's id: no separator, no whitespace. */
+  private static final java.util.regex.Pattern RECORD_ID =
+      java.util.regex.Pattern.compile("[^,\\s]+");
+
+  /**
+   * Declares the session data a task's session holds as structural (#460): its kind, its unsettled
+   * rule, and the ids of its parent, children and context records. None of it is anyone's words, so
+   * author erasure is not refused for it; a value of another shape still refuses.
+   */
+  static void registerStructuralKeys(com.integrallis.memory.core.WorkingMemorySessions sessions) {
+    sessions.registerSessionData(KIND_KEY, value -> value.equals(OPEN) || value.equals(SETTLED));
+    sessions.registerSessionData(
+        ON_UNSETTLED_KEY,
+        value ->
+            java.util.Arrays.stream(TaskOptions.OnUnsettled.values())
+                .anyMatch(rule -> rule.name().equals(value)));
+    sessions.registerSessionData(PARENT_KEY, value -> TASK_ID.matcher(value).matches());
+    sessions.registerSessionData(CHILDREN_KEY, value -> idList(value, TASK_ID));
+    sessions.registerSessionData(CONTEXT_KEY, value -> idList(value, RECORD_ID));
+  }
+
+  private static boolean idList(String value, java.util.regex.Pattern id) {
+    return value.isEmpty()
+        || java.util.Arrays.stream(value.split(",", -1)).allMatch(one -> id.matcher(one).matches());
+  }
+
   private final Memory memory;
   private final Principal who;
   private final MemoryScope owner;
@@ -405,7 +436,15 @@ public final class TaskScope implements AutoCloseable {
       // Held as its writer's source is (#651 review): a note keeps its author's trust, whoever
       // reports the task's outcome.
       var held = memory.heldAsWriter(who, record);
-      memory.sessions().stage(session, held, memory.now());
+      // Stamped with its writer (#460): promotion attributes it to them, and author erasure
+      // selects it, whoever settles the task.
+      memory
+          .sessions()
+          .stage(
+              session,
+              held,
+              memory.now(),
+              com.integrallis.memory.api.provenance.Authorship.of(who));
       return held;
     }
   }
@@ -570,7 +609,11 @@ public final class TaskScope implements AutoCloseable {
       if (parentId.isPresent()) {
         record = record.withData(PARENT_KEY, parentId.get());
       }
-      memory.sessions().recordSettled(record, SETTLED_RETENTION);
+      // Its words (a failure reason) are the settling principal's (#460).
+      memory
+          .sessions()
+          .recordSettled(
+              record, SETTLED_RETENTION, com.integrallis.memory.api.provenance.Authorship.of(who));
     }
     return result;
   }

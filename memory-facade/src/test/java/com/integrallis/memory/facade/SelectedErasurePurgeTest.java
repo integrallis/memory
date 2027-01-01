@@ -106,7 +106,8 @@ class SelectedErasurePurgeTest {
                         com.integrallis.memory.api.model.WorkingMemory.create(task, AT)
                             .withData("task", "settled")
                             .withData("task.reason", "Willowglass private"),
-                        java.time.Duration.ofHours(24));
+                        java.time.Duration.ofHours(24),
+                        java.util.Map.of());
                 return null;
               });
       assertThat(memory.sessions().settled(task).orElseThrow().data())
@@ -142,7 +143,8 @@ class SelectedErasurePurgeTest {
                                 .recordSettled(
                                     com.integrallis.memory.api.model.WorkingMemory.create(task, AT)
                                         .withData("task.reason", "attempted replacement"),
-                                    java.time.Duration.ofHours(24));
+                                    java.time.Duration.ofHours(24),
+                                    java.util.Map.of());
                             return null;
                           }))
           .isInstanceOf(UnsupportedOperationException.class);
@@ -219,7 +221,7 @@ class SelectedErasurePurgeTest {
       memory.append(OPERATOR, scope, MemoryMessage.user("new conversation", AT));
       var kept =
           MemoryRecord.create("fresh", SCOPE, MemoryType.SEMANTIC, "new candidate", Map.of(), AT);
-      memory.sessions().stage(scope, kept, AT);
+      memory.sessions().stage(scope, kept, AT, java.util.Map.of());
       var before = new java.util.TreeMap<String, String>();
       sessions.keysWithPrefix("").forEach(key -> before.put(key, sessions.get(key).orElseThrow()));
       var erased =
@@ -231,7 +233,7 @@ class SelectedErasurePurgeTest {
       assertThatThrownBy(
               () -> {
                 switch (path) {
-                  case "stage" -> memory.sessions().stage(scope, erased, AT);
+                  case "stage" -> memory.sessions().stage(scope, erased, AT, java.util.Map.of());
                   case "save" -> memory.sessions().save(replacement);
                   case "update" -> memory.sessions().update(scope, AT, previous -> replacement);
                   default -> throw new AssertionError(path);
@@ -273,8 +275,8 @@ class SelectedErasurePurgeTest {
       var kept =
           MemoryRecord.create(
               "fresh", SCOPE, MemoryType.SEMANTIC, "surviving candidate", Map.of(), AT);
-      memory.sessions().stage(scope, selected, AT);
-      memory.sessions().stage(scope, kept, AT);
+      memory.sessions().stage(scope, selected, AT, java.util.Map.of());
+      memory.sessions().stage(scope, kept, AT, java.util.Map.of());
       var backup = new java.util.TreeMap<String, String>();
       sessions
           .keysWithPrefix("wm\u001f")
@@ -386,7 +388,8 @@ class SelectedErasurePurgeTest {
               scope,
               MemoryRecord.create(
                   "selected", SCOPE, MemoryType.SEMANTIC, "Willowglass private", Map.of(), AT),
-              AT);
+              AT,
+              java.util.Map.of());
       var backup = new java.util.TreeMap<String, String>();
       documents
           .keysWithPrefix("wm\u001f")
@@ -432,8 +435,8 @@ class SelectedErasurePurgeTest {
     try (var memory = builder().persistentIn(directory).build()) {
       seed(memory);
       memory.append(OPERATOR, scope, MemoryMessage.user("surviving conversation", AT));
-      memory.sessions().stage(scope, selected, AT);
-      memory.sessions().stage(scope, kept, AT);
+      memory.sessions().stage(scope, selected, AT, java.util.Map.of());
+      memory.sessions().stage(scope, kept, AT, java.util.Map.of());
       var staged = memory.sessions().get(scope, AT).orElseThrow();
       memory
           .sessions()
@@ -463,7 +466,7 @@ class SelectedErasurePurgeTest {
       assertThat(memory.sessions().get(scope, AT).orElseThrow().staged()).containsExactly(kept);
       assertThat(memory.sessions().get(other, AT).orElseThrow().staged())
           .containsExactly(elsewhere);
-      assertThatThrownBy(() -> memory.sessions().stage(scope, selected, AT))
+      assertThatThrownBy(() -> memory.sessions().stage(scope, selected, AT, java.util.Map.of()))
           .isInstanceOf(IllegalStateException.class)
           .hasMessageContaining("erased");
       assertThat(memory.erasureStatus("acme", "request").orElseThrow().purgeStatus())

@@ -231,7 +231,8 @@ class SessionSerializationTest {
     sessions.stage(
         session,
         MemoryRecord.create("n-1", session, MemoryType.SEMANTIC, "A note.", Map.of(), T0),
-        T0);
+        T0,
+        java.util.Map.of());
 
     var updated = sessions.update(session, T0, stored -> stored.withMaxTokens(1234));
 

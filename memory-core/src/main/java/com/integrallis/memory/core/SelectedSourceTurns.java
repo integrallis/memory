@@ -58,7 +58,10 @@ final class SelectedSourceTurns {
         }
       }
     }
-    if (record.scope().sessionId().isPresent() && turns.isEmpty())
+    // A note its writer wrote (#460) has no source turns to name: it is selected by its author.
+    if (record.scope().sessionId().isPresent()
+        && turns.isEmpty()
+        && !"true".equals(record.metadata().get(WorkingMemorySessions.AUTHORED_NOTE)))
       throw new UnsupportedOperationException("session record has no exact source-turn provenance");
     return Set.copyOf(turns);
   }

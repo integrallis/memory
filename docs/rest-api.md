@@ -443,13 +443,18 @@ attachments, and restored attachments cannot be read or certified purged. These 
 additional selective coverage; a failed purge remains pending. A writer startup rechecks restored
 long-term records and their source references before serving them. Direct out-of-band mutation of
 an open store is not a supported backup restoration procedure.
-Settled-task status carries an engine-owned selected-erasure creation boundary. Restoring status
-from before a nonempty selected erasure blocks its text on reads and keeps affected certificates
-pending: the status has no exact source provenance that would make a partial cleanup truthful.
-Tasks settled after the erasure remain readable. A legacy status predates every selected erasure;
-rewriting restored status cannot move its creation boundary forward. These refusals do not
-constitute physical cleanup: the existing whole-partition erasure can remove the uncovered state,
-and its purge must finish before the certificates say `PURGED`.
+A task's state is covered too. Its structural session data (its kind, its unsettled rule, and the
+ids of its parent, children and context records) names no one's words. A note is staged stamped
+with the principal that wrote it, so the request erases the author's notes, staged or promoted
+(a promoted note is its writer's, whoever settled the task), and keeps everyone else's. A settled
+task's status is stamped with the principal that settled it, since its failure reason is theirs:
+the request deletes the statuses the author settled before it, and a status the author settles
+afterwards is a new write and stays. A restored copy of an erased status is hidden on read, reopens
+the purge, and is deleted by it. Task state an earlier build wrote names no author: an unstamped
+note or status refuses the request while it is held. Restoring an unstamped status from before a
+nonempty selected erasure blocks its text on reads and keeps affected certificates pending, as
+before. These refusals do not constitute physical cleanup: the existing whole-partition erasure
+can remove the uncovered state, and its purge must finish before the certificates say `PURGED`.
 The HTTP disk-scan/restart/restore tests and scenario `265-author-record-erasure.yaml` cover direct
 record erasure; scenario `268-author-source-turn-erasure.yaml` covers shared transcript sources
 through HTTP. `SourceTurnErasureTest` covers physical session-log cleanup, repeated backup restores,

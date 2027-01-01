@@ -117,7 +117,8 @@ class JournalVisibilityTest {
                   "Staged, then cleared.",
                   Map.of(),
                   memory.now()),
-              memory.now());
+              memory.now(),
+              java.util.Map.of());
       memory.clearSession(PLANNER, PLANNER_SESSION);
 
       // A forget the user runs over one of the planner's memories.

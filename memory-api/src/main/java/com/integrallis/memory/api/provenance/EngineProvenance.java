@@ -200,6 +200,8 @@ public final class EngineProvenance {
           "wm.sourceSession",
           // Turns of other sessions that restated a session-path memory (#72).
           "wm.sourceTurnRefs",
+          // A session memory its writer wrote (a task's note), derived from no turn (#460).
+          "wm.authoredNote",
           RESTATES_AGENTS,
           COMPACTION_SUMMARY,
           MERGED_INTO,

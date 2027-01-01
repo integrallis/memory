@@ -113,7 +113,7 @@ class MemoryErasureCoverageTest {
 
   private void stageIn(Principal who, MemoryScope session, String id, String text) {
     memory.append(who, session, MemoryMessage.user("Turn: " + text, memory.now()));
-    memory.sessions().stage(session, staged(session, id, text), memory.now());
+    memory.sessions().stage(session, staged(session, id, text), memory.now(), java.util.Map.of());
   }
 
   @Test

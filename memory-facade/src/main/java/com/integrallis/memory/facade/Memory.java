@@ -241,6 +241,8 @@ public final class Memory implements AutoCloseable {
     // Secret redaction on write (#463): the secured store's switch and count, applied to every
     // turn and staged memory the sessions tier stores.
     secured.secretRedaction(builder.secretRedaction);
+    // A task's structural session data names no one's words (#460).
+    TaskScope.registerStructuralKeys(sessions);
     var securedStore = this.secured;
     sessions.turnRedactor(
         new WorkingMemorySessions.TurnRedactor() {
@@ -2364,7 +2366,12 @@ public final class Memory implements AutoCloseable {
     erasurePurge.requireRecordErasureSupport();
     var selection =
         engine.selectForErasure(
-            scope, author, typeId, sessions.authoredTurns(scope, author), sessions.replies(scope));
+            scope,
+            author,
+            typeId,
+            sessions.authoredTurns(scope, author),
+            sessions.authoredStaged(scope, author, typeId),
+            sessions.replies(scope));
     sessions.requireSelectedErasureSupport(scope, selection);
     return selection;
   }
@@ -2413,6 +2420,10 @@ public final class Memory implements AutoCloseable {
                           fresh
                               ? sessions.authoredTurns(scope, author)
                               : java.util.Set.<ErasureCertificate.SourceTurn>of();
+                      var authoredStaged =
+                          fresh
+                              ? sessions.authoredStaged(scope, author, typeId)
+                              : java.util.Set.<String>of();
                       var replies =
                           fresh
                               ? sessions.replies(scope)
@@ -2428,6 +2439,7 @@ public final class Memory implements AutoCloseable {
                                     clock.instant(),
                                     who.id(),
                                     authoredTurns,
+                                    authoredStaged,
                                     replies,
                                     selection ->
                                         sessions.requireSelectedErasureSupport(scope, selection));

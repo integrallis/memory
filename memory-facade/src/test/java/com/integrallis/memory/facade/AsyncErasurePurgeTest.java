@@ -270,7 +270,8 @@ class AsyncErasurePurgeTest {
         .stage(
             session,
             record(memory, session, scope.scopeId() + "-s", staged, subject),
-            memory.now());
+            memory.now(),
+            java.util.Map.of());
   }
 
   private void writeBoth(Memory memory) {
