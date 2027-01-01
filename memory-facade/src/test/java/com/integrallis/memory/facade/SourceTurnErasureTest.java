@@ -440,6 +440,63 @@ class SourceTurnErasureTest {
     }
   }
 
+  /**
+   * rr3 #861, linked answers: Dana's and Tom's linked calls both carry "000000000" and are open at
+   * once. Which call each result answers cannot be told: erasing either speaker refuses.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"dana", "tom"})
+  void linkedCallsWithARepeatedIdOpenAtOnceRefuseErasingEitherSpeaker(String erased) {
+    try (var memory = withCallIds()) {
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      append(memory, "tom-q", "Tom asks about the build", "tom");
+      var dana = turnIdOf(memory, "dana-q");
+      var tom = turnIdOf(memory, "tom-q");
+      linkedAnswer(memory, "dana-call", "", dana);
+      calls(memory, "dana-call", "000000000");
+      linkedAnswer(memory, "tom-call", "", tom);
+      calls(memory, "tom-call", "000000000");
+      say(memory, MemoryMessage.Role.TOOL, "first", "lookup: the build is green");
+      calls(memory, "first", "000000000");
+      linkedAnswer(memory, "tom-final", "The build is green", tom);
+      say(memory, MemoryMessage.Role.TOOL, "second", "lookup: Willowglass is a badge");
+      calls(memory, "second", "000000000");
+      linkedAnswer(memory, "dana-final", "Willowglass is a badge", dana);
+      var before = transcriptIds(memory);
+      assertThatThrownBy(
+              () -> memory.eraseRecords(OPERATOR, SCOPE, erased, Optional.empty(), "offboard"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("answer");
+      assertThat(transcriptIds(memory)).isEqualTo(before);
+    }
+  }
+
+  /**
+   * rr3 #861, linked answers: inside Dana's trip, after her own linked call, a result bound to
+   * Tom's linked call is Tom's, not hers: erasing Dana refuses rather than take it.
+   */
+  @Test
+  void aLinkedTripHoldingAResultOfAnotherQuestionsCallRefuses() {
+    try (var memory = withCallIds()) {
+      append(memory, "tom-q", "Tom asks about the build", "tom");
+      append(memory, "dana-q", "Willowglass private question", "dana");
+      linkedAnswer(memory, "tom-call", "", turnIdOf(memory, "tom-q"));
+      calls(memory, "tom-call", "c2");
+      var dana = turnIdOf(memory, "dana-q");
+      linkedAnswer(memory, "dana-call", "", dana);
+      calls(memory, "dana-call", "c1");
+      say(memory, MemoryMessage.Role.TOOL, "result", "lookup: the build is green");
+      calls(memory, "result", "c2");
+      linkedAnswer(memory, "dana-final", "Willowglass is a badge", dana);
+      var before = transcriptIds(memory);
+      assertThatThrownBy(
+              () -> memory.eraseRecords(OPERATOR, SCOPE, "dana", Optional.empty(), "offboard"))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("answer");
+      assertThat(transcriptIds(memory)).isEqualTo(before);
+    }
+  }
+
   /** With no ids, a round trip whose result sits in its own run is still erased whole. */
   @Test
   void anUnboundToolResultInItsOwnRunIsErasedWithTheFirstQuestion() {

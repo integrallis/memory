@@ -361,7 +361,11 @@ doubtful. In a tool-using conversation the answer is the whole tool round trip: 
 turn and tool result up to the final answer, with the data the adapter keeps about each. Each tool
 result is bound to the call that opened it by its tool-call id, where the adapter keeps one (the
 LangChain4j chat memory does): a round trip owns exactly the results its own calls opened, however
-two invocations on one memory interleave. A round trip with no final answer held, a result in it
+two invocations on one memory interleave. Ids need not be unique (a local model numbers each
+response's calls from zero): a result binds to the most recent call with its id still waiting for
+one, and a binding made while two calls with that id wait is doubtful. A round trip ends at its
+final answer, the assistant turn that opens no call, and an answer after a question asked while an
+earlier call still waits for its result is doubtful too. A round trip with no final answer held, a result in it
 that answers another call, or a result of its calls outside it is doubtful; a result that names no
 call id is doubtful anywhere past an earlier question's run, in that run or in a later one. With
 linked answers, so is a tool result that does not sit between two of the question's own linked
