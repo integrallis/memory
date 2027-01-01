@@ -75,14 +75,21 @@ def verified(path, sha256):
     return Path(path)
 
 
-def journal_counts(path):
+# The frozen protocol's reading: ADMITTED rows only. Its premise, that other outcomes are decisions
+# about claims already counted, is false: these outcomes also store the candidate under its own id
+# (AdmissionJournal.Outcome; PROTOCOL.md amendment A1), and none of their ids is also ADMITTED.
+FROZEN_OUTCOMES = ('ADMITTED',)
+STORED_OUTCOMES = ('ADMITTED', 'NEAR_DUPLICATE', 'SUPERSEDED', 'SUPERSESSION_REFUSED', 'POSSIBLE_UPDATE')
+
+
+def journal_counts(path, outcomes=FROZEN_OUTCOMES):
     seen, counts = set(), {}
     for line in Path(path).read_text().splitlines():
         if not line.strip():
             continue
         row = json.loads(line)
         predicate = (row.get('predicate') or '').strip()
-        if row.get('outcome') != 'ADMITTED' or not predicate or row['recordId'] in seen:
+        if row.get('outcome') not in outcomes or not predicate or row['recordId'] in seen:
             continue
         seen.add(row['recordId'])
         counts[predicate] = counts.get(predicate, 0) + 1
@@ -109,19 +116,34 @@ def cohort_name(relative):
     return 's1-' + marker.split('.', 1)[1].split('-gguf', 1)[0]
 
 
-def run(repository):
-    pinned = json.loads((Path(__file__).resolve().parent / 'inputs.json').read_text())['artifacts']
-    cohorts = []
+def cohort(relative, counts, reading):
+    m = measure(counts)
+    m['widen'] = widen(m)
+    return {'cohort': cohort_name(relative), 'input': relative, 'reading': reading, **m}
+
+
+def decide(cohorts):
+    return 'widen' if any(c['widen'] for c in cohorts) else 'do not widen on this evidence'
+
+
+def run(repository, pinned=None):
+    if pinned is None:
+        pinned = json.loads((Path(__file__).resolve().parent / 'inputs.json').read_text())['artifacts']
+    frozen, amended = [], []
     for relative, sha in pinned.items():
         path = verified(Path(repository) / relative, sha)
-        counts = journal_counts(path) if 'a11_journal' in relative else extraction_counts(path)
-        m = measure(counts)
-        m['widen'] = widen(m)
-        cohorts.append({'cohort': cohort_name(relative), 'input': relative, **m})
+        if 'a11_journal' in relative:
+            frozen.append(cohort(relative, journal_counts(path, FROZEN_OUTCOMES), 'frozen'))
+            amended.append(cohort(relative, journal_counts(path, STORED_OUTCOMES), 'A1'))
+        else:
+            row = cohort(relative, extraction_counts(path), 'frozen')
+            frozen.append(row)
+            amended.append(row)
     return {
-        'method': 'PROTOCOL.md',
+        'method': 'PROTOCOL.md (frozen) and its amendment A1',
         'fedBack': FED_BACK,
         'tailShareFloor': TAIL_SHARE_FLOOR,
-        'cohorts': cohorts,
-        'decision': 'widen' if any(c['widen'] for c in cohorts) else 'do not widen on this evidence',
+        'cohorts': frozen + [c for c in amended if c['reading'] == 'A1'],
+        'decision': decide(frozen),
+        'decisionA1': decide(amended),
     }

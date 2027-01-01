@@ -13,8 +13,8 @@ Seven committed FactConsolidation claim sets, each reported on its own (pinned b
 [inputs.json](inputs.json)):
 
 - `a11-mh_6k`: the 2026-09-12 Conflict Resolution run on `mh_6k`, gpt-4o-mini extraction with
-  known relations fed back. This is the only cohort that ran with feedback on. Admitted claims are
-  read from its recovered admission journal.
+  known relations fed back. This is the only cohort that ran with feedback on. Claims are read
+  from its recovered admission journal, under two readings (see "Amendment A1" below).
 - six `s1-*` cohorts: the local S1/S1b extraction outputs on the first 20 chunks of the 32k
   context, extracted with no known relations (the same six files as
   [`2026-12-30-domain-agreement`](../2026-12-30-domain-agreement/README.md)).
@@ -28,7 +28,8 @@ rule and what it can and cannot see.
 
 | Cohort | Claims | Predicates | Tail predicates | Tail claim share | Head spellings/stem | Tail spellings/stem |
 |---|---:|---:|---:|---:|---:|---:|
-| a11-mh_6k | 291 | 53 | 0 | 0.000 | 1.082 | none |
+| a11-mh_6k (frozen reading) | 291 | 53 | 0 | 0.000 | 1.082 | none |
+| a11-mh_6k (A1 reading) | 478 | 54 | 0 | 0.000 | 1.080 | none |
 | s1-google-gemma-3-4b-it | 975 | 141 | 61 | 0.097 | 1.111 | 1.017 |
 | s1-smollm3-3b | 1435 | 464 | 384 | 0.311 | 1.127 | 1.003 |
 | s1-granite-4.1-3b | 252 | 53 | 0 | 0.000 | 1.152 | none |
@@ -39,8 +40,8 @@ rule and what it can and cannot see.
 These rows are copied from the generated [table.md](table.md), which also has the head claim
 counts and the tail spellings that share a head stem. `regenerate.py` writes that file.
 
-- The cohort that ran with feedback (`a11-mh_6k`) has no tail: 53 relations in all, every one
-  inside the 80 offered.
+- The cohort that ran with feedback (`a11-mh_6k`) has no tail under either reading: 53 relations
+  (frozen) or 54 (A1), every one inside the 80 offered.
 - The current default local extractor (Qwen3.5 4B, `s1-qwen3.5-4b`) has one tail relation with
   one claim, even without feedback.
 - SmolLM3, Qwen3 1.7B and Gemma 3 4B have large tails: 31%, 16% and 10% of claims. Those tails
@@ -53,6 +54,19 @@ counts and the tail spellings that share a head stem. `regenerate.py` writes tha
 Numbers checked against an earlier record: `s1-qwen3.5-4b`'s 1,424 claims across 81 relations
 match the S1 README's own count (`2026-11-03-local-extraction-s1/README.md`, "1,424 facts ...
 across 81 distinct predicates").
+
+## Amendment A1 (post hoc, from review)
+
+The frozen rule read the a11 journal's `ADMITTED` lines only. It assumed the other outcomes were
+decisions about claims already counted. They are not. `SUPERSEDED`, `NEAR_DUPLICATE`,
+`SUPERSESSION_REFUSED` and `POSSIBLE_UPDATE` each store the candidate under its own id
+(`AdmissionJournal.java:61-82`), and in this journal none of the 117 `SUPERSEDED` or 70
+`NEAR_DUPLICATE` ids is also `ADMITTED`. [PROTOCOL.md](PROTOCOL.md) keeps the frozen text and adds
+the amendment below it.
+
+Under A1's reading, a11 holds 478 claims over 54 relations, against the frozen reading's 291 over
+53. The extra relation is `current-head-of-state`. The head rate is 1.080, and there is still no
+tail. The decision is the same under both readings: do not widen.
 
 ## What this does not show
 
@@ -74,7 +88,14 @@ Regenerate without Java, inference, network or external data:
 python3 benchmark-results/regenerate_records.py --check --record 2026-12-31-predicate-fragmentation
 ```
 
-`test_fragmentation.py` checks the counter against a fixture with a known tail. The fixture covers
-the production tie-break at place 80, the stem rule, tail spellings with a head stem, an empty
-tail, the decision rule's two conditions, one count per journal record, and refusal of a changed
-input.
+`test_fragmentation.py` checks the counter against fixtures with a known tail. They cover:
+
+- the production tie-break at place 80
+- the stem rule, including a single leading auxiliary
+- tail spellings with a head stem, and an empty tail
+- the decision rule's two conditions
+- both journal readings, one count per record
+- whitespace stripping in extraction output
+- `run()`'s aggregate, where one widening cohort decides "widen", including a case where the two
+  readings decide differently
+- refusal of a changed input

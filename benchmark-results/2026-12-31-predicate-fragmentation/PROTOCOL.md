@@ -72,3 +72,21 @@ widen on this evidence", with the numbers.
   here. It is used as committed.
 
 A fixture with a known tail (`test_fragmentation.py`) checks the counter before any cohort is read.
+
+## Amendment A1 (after the result was published, from review; post hoc)
+
+The frozen claim-row rule for the a11 journal counts only `ADMITTED` lines, on the premise that
+"other outcomes are decisions about claims already counted". That premise is false.
+`SUPERSEDED`, `NEAR_DUPLICATE`, `SUPERSESSION_REFUSED` and `POSSIBLE_UPDATE` each store the
+candidate under its own id (`AdmissionJournal.Outcome`, `AdmissionJournal.java:61-82`). In this
+journal, none of the 117 `SUPERSEDED` or 70 `NEAR_DUPLICATE` record ids is also `ADMITTED`.
+`EXACT_DUPLICATE` is rejected and stores nothing.
+
+The a11 cohort is therefore reported under both readings:
+
+- **frozen**: the rule above, unchanged
+- **A1**: one claim per distinct `recordId` among lines whose outcome is one of `ADMITTED`,
+  `NEAR_DUPLICATE`, `SUPERSEDED`, `SUPERSESSION_REFUSED`, `POSSIBLE_UPDATE`
+
+The decision rule is applied under each reading. Nothing else changes: the S1 cohorts' rows,
+the stem rule and the decision rule are as frozen.
