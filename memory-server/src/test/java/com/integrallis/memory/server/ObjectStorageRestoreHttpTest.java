@@ -264,6 +264,15 @@ class ObjectStorageRestoreHttpTest {
       try {
         remember(app, "lag-user", "Jordan's bees swarmed in May.");
         awaitReadiness(app, 503);
+        // Readiness turns 503 once the lag passes max-lag, which can be before the shipper has
+        // counted its first failed commit: wait for the counter rather than read it once.
+        var deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (Long.parseLong(config(app).get("storage.commitFailures")) == 0) {
+          if (System.nanoTime() > deadline) {
+            throw new AssertionError("no commit failure was ever counted");
+          }
+          Thread.sleep(100);
+        }
         var config = config(app);
         assertThat(Long.parseLong(config.get("storage.lagMillis"))).isPositive();
         assertThat(Long.parseLong(config.get("storage.lagBytes"))).isPositive();
@@ -341,13 +350,42 @@ class ObjectStorageRestoreHttpTest {
     }
   }
 
-  /** Makes every directory under {@code root} writable or not, as a full or broken disk would. */
+  /**
+   * Makes every directory under {@code root} writable or not, as a full or broken disk would. The
+   * server is running while this walks, so a directory it removes mid-walk (a temporary upload
+   * directory) is skipped rather than failing the walk; every directory still present is changed.
+   */
   private static void writable(Path root, boolean on) throws Exception {
-    try (var paths = Files.walk(root)) {
-      for (var path : paths.filter(Files::isDirectory).toList()) {
-        assertThat(path.toFile().setWritable(on)).as("chmod " + path).isTrue();
-      }
-    }
+    Files.walkFileTree(
+        root,
+        new java.nio.file.SimpleFileVisitor<Path>() {
+          @Override
+          public java.nio.file.FileVisitResult preVisitDirectory(
+              Path dir, java.nio.file.attribute.BasicFileAttributes attributes) {
+            if (!dir.toFile().setWritable(on) && Files.exists(dir)) {
+              throw new AssertionError("chmod " + dir);
+            }
+            return java.nio.file.FileVisitResult.CONTINUE;
+          }
+
+          @Override
+          public java.nio.file.FileVisitResult postVisitDirectory(
+              Path dir, java.io.IOException failure) throws java.io.IOException {
+            if (failure == null || failure instanceof java.nio.file.NoSuchFileException) {
+              return java.nio.file.FileVisitResult.CONTINUE;
+            }
+            throw failure;
+          }
+
+          @Override
+          public java.nio.file.FileVisitResult visitFileFailed(
+              Path file, java.io.IOException failure) throws java.io.IOException {
+            if (failure instanceof java.nio.file.NoSuchFileException) {
+              return java.nio.file.FileVisitResult.CONTINUE;
+            }
+            throw failure;
+          }
+        });
   }
 
   @Test

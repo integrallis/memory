@@ -284,7 +284,8 @@ class FailedTurnTest {
         question,
         MemoryMessage.assistant("one", T2),
         T2,
-        com.integrallis.memory.api.provenance.Trust.REPORTED);
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        java.util.Map.of());
 
     assertThat(transcript()).containsExactly("USER first", "USER [failed] second", "ASSISTANT one");
   }
@@ -296,7 +297,8 @@ class FailedTurnTest {
         MemoryMessage.user("Hi.", T0),
         MemoryMessage.assistant("Hello.", T0),
         T0,
-        com.integrallis.memory.api.provenance.Trust.REPORTED);
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        java.util.Map.of());
 
     assertThat(transcript()).containsExactly("USER Hi.", "ASSISTANT Hello.");
   }
@@ -374,7 +376,12 @@ class FailedTurnTest {
     window.add(MemoryMessage.user("Book me to Porto.", T2));
     window.add(MemoryMessage.assistant("Booked.", T2));
     sessions.replaceMessages(
-        SESSION, window, T2, turns -> {}, com.integrallis.memory.api.provenance.Trust.REPORTED);
+        SESSION,
+        window,
+        T2,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        m -> java.util.Map.of());
 
     assertThat(transcript())
         .containsExactly(

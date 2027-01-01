@@ -85,7 +85,8 @@ class SecretRedactionSwitchTest {
               List.of(first),
               now,
               turns -> {},
-              com.integrallis.memory.api.provenance.Trust.REPORTED);
+              com.integrallis.memory.api.provenance.Trust.REPORTED,
+              m -> java.util.Map.of());
       memory
           .sessions()
           .replaceMessages(
@@ -93,7 +94,8 @@ class SecretRedactionSwitchTest {
               List.of(first, MemoryMessage.assistant("noted", now.plusMillis(1))),
               now,
               turns -> {},
-              com.integrallis.memory.api.provenance.Trust.REPORTED);
+              com.integrallis.memory.api.provenance.Trust.REPORTED,
+              m -> java.util.Map.of());
 
       assertThat(memory.session(SELF, session).orElseThrow().messages())
           .extracting(MemoryMessage::content)

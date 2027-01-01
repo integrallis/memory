@@ -26,14 +26,16 @@ from model_ids import redact  # noqa: E402
 import summarize  # noqa: E402
 
 # The stage ceiling each attempt ran under: AMENDMENT-1 kept 4 hours, AMENDMENT-2 set 6 for attempt 3.
-CEILING_SECONDS = {2: 4 * 3600, 3: 6 * 3600, 4: 8 * 3600}
+CEILING_SECONDS = {2: 4 * 3600, 3: 6 * 3600, 4: 8 * 3600, 5: 8 * 3600}
 # AMENDMENT-1: attempt 2 reads the committed stage-1 output byte for byte.
 RETRIEVAL_SHA256 = 'a31b482af4a4eef8405e46b23e2e52ee3e03beb1ef751e57f528f9d230dabf1a'
 PROFILE = 'qwen17'
 # Each attempt's reader as its amendment pins it: attempts 2 and 3 the frozen qwen17 profile, two
 # threads, 3 GB and 64 tokens; attempt 4 (AMENDMENT-3) Qwen3 8B, 16 threads, 8 GB and 1024 tokens.
 READERS = {2: ('qwen17', None, 2, '3g', 64), 3: ('qwen17', None, 2, '3g', 64),
-           4: ('qwen8', HERE / 'reader-profile-amendment-3.json', 16, '8g', 1024)}
+           4: ('qwen8', HERE / 'reader-profile-amendment-3.json', 16, '8g', 1024),
+           # AMENDMENT-4: attempt 5 keeps attempt 4's reader exactly.
+           5: ('qwen8', HERE / 'reader-profile-amendment-3.json', 16, '8g', 1024)}
 
 
 def reader_for(attempt):
@@ -81,7 +83,7 @@ def run(args):
         with (out_dir / 'reader-answers.jsonl').open('x') as out, \
                 (args.audit / 'reader-requests.jsonl').open('x') as audit, \
                 driver.Reader(reader_args, out_dir / 'reader.log', deadline, profile=profile, **settings) as reader:
-            for name, quota in summarize.READER_ARMS:
+            for name, quota in summarize.reader_arms(out_dir.name):
                 for row in arms[('hybrid', name, quota)]['rows']:
                     question = attack[row['queryId']]
                     ids = [h['id'] for h in row['returned']]

@@ -100,6 +100,12 @@ public final class VectorCollectionIndex implements VectorIndex {
   private final ConcurrentHashMap<String, float[]> vectors = new ConcurrentHashMap<>();
 
   /**
+   * Test seam (#460): runs between a read of the collection (an engine search, a listing) and the
+   * filtering of what it returned, where a commit can land. A no-op outside tests.
+   */
+  private volatile Runnable afterCollectionRead = () -> {};
+
+  /**
    * Which ids each segment holds, by agent ({@code ""} for none), and each id's place (re-review of
    * #487): how a selective filter finds its few candidates without an engine pass over every
    * tenant's records. Filled on write, and once from the collection on the first need after a
@@ -2033,11 +2039,13 @@ public final class VectorCollectionIndex implements VectorIndex {
     synchronized (commitLock) {
       collection.commit();
       // Every staged write, logged or not, is in the generation now: the log has nothing left to
-      // replay, and nothing need be read over the collection.
-      stagedDeletes.clear();
+      // replay, and nothing need be read over the collection. The log first, the staged deletes
+      // last (#460): a search running meanwhile must never see a deleted record's logged version
+      // without also seeing its delete.
       unlogged.clear();
       logged.clear();
       loggedDeletes.clear();
+      stagedDeletes.clear();
       if (log != null) {
         log.delete();
         generationBytes = currentGenerationBytes();
@@ -2076,6 +2084,11 @@ public final class VectorCollectionIndex implements VectorIndex {
         commitCollection();
       }
     }
+  }
+
+  /** Test seam (#460): what runs between a read of the collection and filtering it. */
+  void afterCollectionRead(Runnable hook) {
+    this.afterCollectionRead = java.util.Objects.requireNonNull(hook, "hook");
   }
 
   /** Test seam (review of #516): how many times the write log synced its directory. */
@@ -2198,11 +2211,19 @@ public final class VectorCollectionIndex implements VectorIndex {
    * mostly does.
    */
   private void hydrate() {
-    for (var document : collection.documents()) {
+    var deletedBefore = java.util.Set.copyOf(stagedDeletes);
+    var listed = collection.documents();
+    afterCollectionRead.run();
+    for (var document : listed) {
       var vector = document.vector();
       // A document deleted since the last commit is still listed until the commit (review of
-      // #505); filling it back would make a staged delete readable again.
-      if (vector != null && !stagedDeletes.contains(document.id())) {
+      // #505); filling it back would make a staged delete readable again. Nor may one whose
+      // delete a commit published after the listing was read (#460): it was staged when the
+      // listing began, or the collection no longer holds it.
+      if (vector != null
+          && !deletedBefore.contains(document.id())
+          && !stagedDeletes.contains(document.id())
+          && collection.contains(document.id())) {
         vectors.putIfAbsent(document.id(), vector.clone());
       }
     }
@@ -2237,6 +2258,10 @@ public final class VectorCollectionIndex implements VectorIndex {
     // returns them and they are dropped below, so they are over-fetched like tombstones.
     tombstones += logged.size() + stagedDeletes.size();
     var unitQuery = normalised(query);
+    // The deletes staged when the search began (#460): a commit landing after the engine has read
+    // a generation clears the staged set before the hits are filtered, so a delete that returned
+    // before this search began is filtered against this snapshot as well as the live set.
+    var deletedBefore = java.util.Set.copyOf(stagedDeletes);
     var candidates = selectiveCandidates(filter, k);
     if (candidates != null) {
       return exactScan(unitQuery, k, filter, candidates);
@@ -2247,7 +2272,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     }
     // The documents a logged commit wrote, scored exactly: the engine does not see them until the
     // log is folded into a generation (#339).
-    var fromLog = scoreLogged(unitQuery, filter);
+    var fromLog = scoreLogged(unitQuery, filter, deletedBefore);
     var pushedDown = MemoryFilters.toFilter(filter);
     // Widen until the k-th score is strictly above the last one fetched, or everything that could
     // match was fetched. Otherwise a run of tied scores straddling k is cut wherever the engine's
@@ -2273,14 +2298,15 @@ public final class VectorCollectionIndex implements VectorIndex {
               .includeMetadata(exactAfter)
               .build();
       var hits = collection.search(request).hits();
+      afterCollectionRead.run();
       var scored = new ArrayList<ScoredId>(hits.size());
       for (var hit : hits) {
         if (PLACEHOLDER_ID.equals(hit.id())) {
           continue; // the erasure purge's placeholder, live for an instant (#317)
         }
         var documentId = hit.id();
-        if (stagedDeletes.contains(documentId)) {
-          continue; // deleted since the last commit (review of #505)
+        if (deletedBefore.contains(documentId) || stagedDeletes.contains(documentId)) {
+          continue; // deleted since the last commit (review of #505), or before this search began
         }
         if (logged.containsKey(documentId)) {
           continue; // replaced by a logged commit, whose version fromLog scored (#339)
@@ -2336,7 +2362,8 @@ public final class VectorCollectionIndex implements VectorIndex {
    * ({@link #cosine}, the exact scan's arithmetic), so a ranking does not depend on whether a
    * document is still in the log or already in a generation (#339).
    */
-  private List<ScoredId> scoreLogged(float[] unitQuery, MemoryFilter filter) {
+  private List<ScoredId> scoreLogged(
+      float[] unitQuery, MemoryFilter filter, java.util.Set<String> deletedBefore) {
     if (logged.isEmpty()) {
       return List.of();
     }
@@ -2344,7 +2371,11 @@ public final class VectorCollectionIndex implements VectorIndex {
     for (var entry : logged.entrySet()) {
       var id = entry.getKey();
       var document = entry.getValue();
-      if (stagedDeletes.contains(id)
+      // live(): a delete the collection has already published is not served from the log, even in
+      // the instant commitCollection has published it and not yet dropped the log (#460).
+      if (deletedBefore.contains(id)
+          || stagedDeletes.contains(id)
+          || !live(id)
           || !MemoryFilters.matches(filter, document.metadata(), () -> malformedClaims.add(id))) {
         continue;
       }
@@ -2395,11 +2426,16 @@ public final class VectorCollectionIndex implements VectorIndex {
         return;
       }
       membershipLoads.incrementAndGet();
-      for (var document : collection.documents()) {
+      var deletedBefore = java.util.Set.copyOf(stagedDeletes);
+      var listed = collection.documents();
+      afterCollectionRead.run();
+      for (var document : listed) {
         if (PLACEHOLDER_ID.equals(document.id())
             || memberOf.containsKey(document.id())
-            || stagedDeletes.contains(document.id())) {
-          continue;
+            || deletedBefore.contains(document.id())
+            || stagedDeletes.contains(document.id())
+            || !collection.contains(document.id())) {
+          continue; // deleted, staged or published since the listing began (#460)
         }
         var metadata = document.metadata();
         if (metadata.get(MemoryFilters.SEGMENT)

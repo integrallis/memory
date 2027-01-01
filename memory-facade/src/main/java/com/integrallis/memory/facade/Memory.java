@@ -2362,7 +2362,9 @@ public final class Memory implements AutoCloseable {
       Principal who, MemoryScope scope, String author, java.util.Optional<String> typeId) {
     requireRecordErasureAuthority(who, scope, typeId);
     erasurePurge.requireRecordErasureSupport();
-    var selection = engine.selectForErasure(scope, author, typeId);
+    var selection =
+        engine.selectForErasure(
+            scope, author, typeId, sessions.authoredTurns(scope, author), sessions.replies(scope));
     sessions.requireSelectedErasureSupport(scope, selection);
     return selection;
   }
@@ -2399,11 +2401,22 @@ public final class Memory implements AutoCloseable {
                     scope.segment(),
                     () -> {
                       requireRecordErasureAuthority(who, scope, typeId);
-                      if (engine.erasureLedger().find(scope.tenantId(), requestId).isEmpty()) {
+                      var fresh =
+                          engine.erasureLedger().find(scope.tenantId(), requestId).isEmpty();
+                      if (fresh) {
                         previewRecordErasure(who, scope, author, typeId);
                       } else {
                         erasurePurge.requireRecordErasureSupport();
                       }
+                      // A retry resumes the frozen selection; only a new request reads turns.
+                      var authoredTurns =
+                          fresh
+                              ? sessions.authoredTurns(scope, author)
+                              : java.util.Set.<ErasureCertificate.SourceTurn>of();
+                      var replies =
+                          fresh
+                              ? sessions.replies(scope)
+                              : com.integrallis.memory.core.WorkingMemorySessions.Replies.none();
                       java.util.function.Supplier<ErasureCertificate> erasure =
                           () -> {
                             var certificate =
@@ -2414,6 +2427,8 @@ public final class Memory implements AutoCloseable {
                                     requestId,
                                     clock.instant(),
                                     who.id(),
+                                    authoredTurns,
+                                    replies,
                                     selection ->
                                         sessions.requireSelectedErasureSupport(scope, selection));
                             if (certificate.purgeStatus()

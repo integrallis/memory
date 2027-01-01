@@ -104,6 +104,19 @@ public final class MemoryStore implements AutoCloseable {
    */
   private static final String EPOCH_KEY_PREFIX = "erasure-epoch:";
 
+  /**
+   * Whether {@code key} is one of this store's own document keys, for a session store that shares
+   * the document store with it (#460: session-side erasure coverage skips them; records, reviews
+   * and their erasure have their own selection).
+   */
+  static boolean ownsDocumentKey(String key) {
+    return key.startsWith(RECORD_KEY_PREFIX)
+        || key.startsWith(REVIEW_KEY_PREFIX)
+        || key.equals(DREAM_SCHEDULE_KEY)
+        || key.startsWith(CONSTRUCTION_KEY_PREFIX)
+        || key.startsWith(EPOCH_KEY_PREFIX);
+  }
+
   /** Marks a stored value carrying the erasure epoch it was written under: {@code ~<epoch>~}. */
   private static final char STAMP = '~';
 
@@ -260,6 +273,19 @@ public final class MemoryStore implements AutoCloseable {
    * a setting: no surface sets it, and unset the constant applies.
    */
   static final String RECENCY_LOOKAHEAD_PROPERTY = "memory.bench.recencyLookahead";
+
+  /**
+   * How many fused places hybrid recall re-ranks by fused score when no blend applies (#844): place
+   * n takes the best fused score among the first {@code n + FUSED_RERANK_WINDOW} positions not yet
+   * placed. {@code fuseByPlace} gives place n the score summed over only the first {@code n x
+   * perPlace} entries of each ranking, so a later place can carry a higher fused score than an
+   * earlier one; this step puts it first. It was a side effect of the recency lookahead until #844
+   * and is kept as its own step because #723's record measured it to help MRR on LongMemEval-S and
+   * LoCoMo. A single channel's scores fall with position, so there it changes nothing. With a
+   * recency or importance blend, the blend's own placement (within {@link #RECENCY_LOOKAHEAD})
+   * already orders by fused relevance and this step is not applied separately.
+   */
+  public static final int FUSED_RERANK_WINDOW = 9;
 
   /**
    * The lookahead this store places with and fetches for: {@link #RECENCY_LOOKAHEAD}, or {@link
@@ -2001,7 +2027,11 @@ public final class MemoryStore implements AutoCloseable {
     private static final long serialVersionUID = 1L;
 
     private SelectedSourceErasedException() {
-      super("record or its source was physically erased");
+      this("record or its source was physically erased");
+    }
+
+    SelectedSourceErasedException(String message) {
+      super(message);
     }
   }
 
@@ -9212,7 +9242,7 @@ public final class MemoryStore implements AutoCloseable {
 
   /** The hits a recall of {@code window} places ranks: those places and the lookahead (#699). */
   private int reach(int window) {
-    return (int) Math.min((long) window + recencyLookahead, Integer.MAX_VALUE);
+    return (int) Math.min((long) window + placementWindow(), Integer.MAX_VALUE);
   }
 
   /**
@@ -9485,6 +9515,19 @@ public final class MemoryStore implements AutoCloseable {
     return new Hydrated(recalled, List.copyOf(backfill));
   }
 
+  /** Whether recall blends relevance with recency or importance. */
+  private boolean blends() {
+    return settings.recencyEnabled() || settings.importanceWeight() > 0.0;
+  }
+
+  /**
+   * The window each place is chosen from: the recency lookahead when a blend applies, otherwise the
+   * fused-score re-rank's own window (#844), so with no blend the lookahead changes nothing.
+   */
+  private int placementWindow() {
+    return blends() ? recencyLookahead : FUSED_RERANK_WINDOW;
+  }
+
   /** A hydrated hit in retrieval order, before recency and importance are blended. */
   private record RankedHit(MemoryRecord memory, int position, double raw) {}
 
@@ -9497,12 +9540,37 @@ public final class MemoryStore implements AutoCloseable {
    */
   private List<MemoryRecord> placeByLookahead(
       List<RankedHit> inPositionOrder, int window, Instant now) {
-    var waiting = new ArrayList<RankedHit>(recencyLookahead + 1);
+    // With no blend, scoreOf is the normalised fused score: this is the fused-score re-rank (#844)
+    // over its own window; with a blend, the blended score over the recency lookahead.
+    return blends()
+        ? placeWithin(inPositionOrder, window, recencyLookahead, now)
+        : rerankByFusedScore(inPositionOrder, window);
+  }
+
+  /**
+   * The fused-score re-rank (#844): place n is the best fused score among the first {@code n +}
+   * {@link #FUSED_RERANK_WINDOW} positions not yet placed, ties by id. The same construction as the
+   * blend's placement, with relevance alone as the key, so results are those recall gave before the
+   * step was named (pinned by {@code FusedScoreRerankTest}).
+   */
+  private List<MemoryRecord> rerankByFusedScore(List<RankedHit> inPositionOrder, int window) {
+    return placeWithin(inPositionOrder, window, FUSED_RERANK_WINDOW, null);
+  }
+
+  /**
+   * Places {@code window} records, each the best-scored of the hits whose position is below {@code
+   * places + 1 + lookahead} and not yet placed; the score is {@link #scoreOf} at {@code now} of the
+   * relevance normalised by the hits reached so far, or that relevance alone when {@code now} is
+   * {@code null}.
+   */
+  private List<MemoryRecord> placeWithin(
+      List<RankedHit> inPositionOrder, int window, int lookahead, Instant now) {
+    var waiting = new ArrayList<RankedHit>(lookahead + 1);
     var placed = new ArrayList<MemoryRecord>(Math.min(window, inPositionOrder.size()));
     var next = 0;
     double maxScore = 0.0;
     while (placed.size() < window && (next < inPositionOrder.size() || !waiting.isEmpty())) {
-      var bound = (long) placed.size() + 1 + recencyLookahead;
+      var bound = (long) placed.size() + 1 + lookahead;
       while (next < inPositionOrder.size() && inPositionOrder.get(next).position() < bound) {
         var hit = inPositionOrder.get(next++);
         waiting.add(hit);
@@ -9516,8 +9584,10 @@ public final class MemoryStore implements AutoCloseable {
       var scale = maxScore;
       var better =
           Comparator.comparingDouble(
-                  (RankedHit hit) ->
-                      scoreOf(scale > 0.0 ? hit.raw() / scale : hit.raw(), hit.memory(), now))
+                  (RankedHit hit) -> {
+                    var relevance = scale > 0.0 ? hit.raw() / scale : hit.raw();
+                    return now == null ? relevance : scoreOf(relevance, hit.memory(), now);
+                  })
               .reversed()
               .thenComparing(hit -> hit.memory().id());
       var best = waiting.stream().min(better).orElseThrow();
@@ -11316,10 +11386,22 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * Freezes all historical and current records by this author and optional type, plus their
    * transitive derived copies. The requested records and copies remain separate in the ledger.
-   * Unknown review/journal provenance still refuses before the durable write-ahead step.
+   * Unknown review/journal provenance still refuses before the durable write-ahead step. Also
+   * selects {@code authoredTurns}: session turns stamped as the author's, which are the author's
+   * own content whether or not a record was extracted from them (#460). A typed selection leaves
+   * out an authored turn whose only retained citers are the author's own records, since the turn is
+   * their evidence; a turn that any other retained record cites refuses the request. The assistant
+   * turn {@code replies} names as directly answering a selected user turn is selected with it,
+   * under the same rule.
    */
   public ErasureCertificate.Selection selectForErasure(
-      MemoryScope scope, String author, Optional<String> typeId) {
+      MemoryScope scope,
+      String author,
+      Optional<String> typeId,
+      java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
+      WorkingMemorySessions.Replies replies) {
+    Objects.requireNonNull(authoredTurns, "authoredTurns");
+    Objects.requireNonNull(replies, "replies");
     synchronized (writeLock) {
       var validated = new ErasureCertificate.Selection(author, typeId, java.util.Set.of());
       var records = records(scope.segment());
@@ -11348,6 +11430,59 @@ public final class MemoryStore implements AutoCloseable {
                   r -> !java.util.Collections.disjoint(sourceTurns, SelectedSourceTurns.of(r)))) {
         throw new UnsupportedOperationException(
             "selected source turn also supports a retained record");
+      }
+      // Which retained records cite each turn, and whether every one of them is the author's own.
+      var citedOnlyByOwn = new java.util.HashMap<ErasureCertificate.SourceTurn, Boolean>();
+      if (!authoredTurns.isEmpty() || !replies.of().isEmpty()) {
+        records.stream()
+            .filter(r -> !allIds.contains(r.id()))
+            .forEach(
+                r -> {
+                  var own =
+                      validated
+                          .author()
+                          .equals(
+                              r.metadata()
+                                  .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR));
+                  for (var turn : SelectedSourceTurns.of(r)) {
+                    citedOnlyByOwn.merge(turn, own, Boolean::logicalAnd);
+                  }
+                });
+      }
+      if (!authoredTurns.isEmpty()) {
+        // An authored turn a retained record cites stays only as the evidence of the author's own
+        // retained record (a typed request keeping the author's decision). Cited by anyone
+        // else's record (a restatement merge adds the author's turn to another author's
+        // record), deleting the turn would remove that record's evidence and keeping it would
+        // leave the author's words: refused, as for a record's own source turn above.
+        for (var turn : authoredTurns) {
+          var own = citedOnlyByOwn.get(turn);
+          if (own == null) {
+            sourceTurns.add(turn);
+          } else if (!own) {
+            throw new UnsupportedOperationException(
+                "the author's session turn also supports another author's retained record");
+          }
+        }
+      }
+      // The assistant turn that directly answers each selected user turn goes with it (#460): a
+      // reply restates or quotes what it answers. It is frozen with the selection, as a source
+      // turn, under the same retained-citation rule.
+      for (var turn : java.util.List.copyOf(sourceTurns)) {
+        if (replies.unresolved().contains(turn)) {
+          throw new UnsupportedOperationException(
+              "the answer to the author's turn cannot be told from the transcript");
+        }
+        for (var reply : replies.of().getOrDefault(turn, java.util.Set.of())) {
+          if (sourceTurns.contains(reply)) continue;
+          var own = citedOnlyByOwn.get(reply);
+          if (own == null) {
+            sourceTurns.add(reply);
+          } else if (!own) {
+            throw new UnsupportedOperationException(
+                "the reply to the author's turn also supports another author's retained record");
+          }
+        }
       }
       if (!ids.isEmpty()) {
         for (var key :
@@ -11383,6 +11518,8 @@ public final class MemoryStore implements AutoCloseable {
         requestId,
         at,
         issuedBy,
+        java.util.Set.of(),
+        WorkingMemorySessions.Replies.none(),
         selection -> {
           if (!selection.sourceTurns().isEmpty())
             throw new UnsupportedOperationException(
@@ -11391,7 +11528,8 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Freezes a selection only after its coordinated session coverage passes under the write lock.
+   * Freezes a selection, with {@code authoredTurns} (see {@link #selectForErasure}), only after its
+   * coordinated session coverage passes under the write lock; nothing is deleted before then.
    */
   public ErasureCertificate eraseRecords(
       MemoryScope scope,
@@ -11400,8 +11538,12 @@ public final class MemoryStore implements AutoCloseable {
       String requestId,
       Instant at,
       String issuedBy,
+      java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
+      WorkingMemorySessions.Replies replies,
       java.util.function.Consumer<ErasureCertificate.Selection> validateSources) {
     Objects.requireNonNull(validateSources, "validateSources");
+    Objects.requireNonNull(authoredTurns, "authoredTurns");
+    Objects.requireNonNull(replies, "replies");
     synchronized (writeLock) {
       var segment = scope.segment();
       var previous = erasureLedger.find(segment.tenantId(), requestId);
@@ -11418,7 +11560,7 @@ public final class MemoryStore implements AutoCloseable {
         }
         return finishRecordErasure(entry);
       }
-      var selection = selectForErasure(segment, author, typeId);
+      var selection = selectForErasure(segment, author, typeId, authoredTurns, replies);
       validateSources.accept(selection);
       var begun =
           new ErasureCertificate(

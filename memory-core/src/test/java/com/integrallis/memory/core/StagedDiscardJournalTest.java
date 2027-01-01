@@ -370,7 +370,8 @@ class StagedDiscardJournalTest {
             List.of(MemoryMessage.user("Book me to Porto.", at)),
             at,
             turns -> {},
-            com.integrallis.memory.api.provenance.Trust.REPORTED);
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
+            m -> java.util.Map.of());
 
     assertThat(stored.messages())
         .extracting(MemoryMessage::content)
@@ -402,7 +403,8 @@ class StagedDiscardJournalTest {
                 MemoryMessage.user("I moved to Lisbon.", at)),
             at,
             turns -> {},
-            com.integrallis.memory.api.provenance.Trust.REPORTED);
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
+            m -> java.util.Map.of());
 
     // Matched one for one: the first copy is the stored, consumed turn; the second is new.
     assertThat(stored.messages().get(0)).isEqualTo(consumed);
@@ -423,7 +425,8 @@ class StagedDiscardJournalTest {
             List.of(MemoryMessage.user("Hello again.", later)),
             later,
             turns -> {},
-            com.integrallis.memory.api.provenance.Trust.REPORTED);
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
+            m -> java.util.Map.of());
 
     assertThat(stored.staged()).isEmpty();
     assertThat(stored.createdAt()).isEqualTo(later);

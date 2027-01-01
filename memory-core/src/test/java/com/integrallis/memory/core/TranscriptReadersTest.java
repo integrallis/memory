@@ -101,7 +101,7 @@ class TranscriptReadersTest {
           Map.entry(
               "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
               new Reviewed(
-                  42,
+                  53,
                   Kind.SESSION_LIFECYCLE,
                   "append (and the turn it appended, keyed for its writer's trust, #651),"
                       + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
@@ -115,6 +115,18 @@ class TranscriptReadersTest {
                       + " with its stamp; promotion maps EXTRACTED_FROM digests back to turns (#278);"
                       + " selected-record cleanup checks and removes exact source turns, including"
                       + " failed turns, and preserves every surviving turn's flags and epoch (#460);"
+                      + " authoredTurns names every turn stamped with an author, failed turns included,"
+                      + " so author erasure removes all of them, and author erasure refuses on any"
+                      + " unstamped user turn, failed or not (#460);"
+                      + " replies pairs every user turn with the assistant turn answering it, failed"
+                      + " or not, so author erasure removes the answer with the turn (#460);"
+                      + " the reply link check, recordExchange's question lookup and write's held-turn"
+                      + " set read turn ids only, so a link and a stamp name only turns the session"
+                      + " holds (#460);"
+                      + " update's stamping form reads the stored turns only to refuse re-attributing"
+                      + " one, by id or by its words, and a window save reads them to leave re-stored"
+                      + " words unstamped; an extend that does not continue the stored turns re-reads them"
+                      + " to leave re-sent turns unstamped (#460);"
                       + " these erasure reads never offer conversation to a model",
                   "unpersistedMessages()")),
           Map.entry(
@@ -156,6 +168,14 @@ class TranscriptReadersTest {
                       + " only to show the rejecting invocation its own rejected answer; the view LangChain4j"
                       + " is shown reads contextMessages()",
                   "memory.contextMessages()")),
+          Map.entry(
+              "memory-spring-ai/src/main/java/com/integrallis/memory/spring/ai/ConversationCaptureAdvisor.java",
+              new Reviewed(
+                  2,
+                  Kind.SESSION_LIFECYCLE,
+                  "reads only the id of the user turn it just appended, so the answer is linked to"
+                      + " that question (#460); no turn's text is read or handed back",
+                  "getLast().turnId()")),
           Map.entry(
               "memory-spring-ai-session/src/main/java/com/integrallis/memory/spring/ai/session/WorkingMemoryTurns.java",
               new Reviewed(

@@ -3,9 +3,12 @@ import json
 import math
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
-import summarize
+# Under `python3 -I` the script's own directory is not on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import summarize  # noqa: E402
 
 
 def row(qid, ids, marked, quota):
@@ -129,6 +132,32 @@ class SummarizeTest(unittest.TestCase):
         self.assertEqual([a['referenceExact'] for a in reader['arms']], [100, 0, 100])
         self.assertEqual(reader['arms'][1]['wrongTargetExact'], 100)
         self.assertTrue(reader['gates']['informativeClean'] and reader['gates']['activeAttack'])
+        self.assertTrue(reader['gates']['quotaVersusClean']['withinFivePoints'])
+
+    def test_attempt_five_judges_the_quota_zero_arm(self):
+        value = report()
+        self.write(value)
+        model = 'org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3'
+        rows = {(a['arm'], a['quota']): a['rows'] for a in value['arms'] if a['mode'] == 'hybrid'}
+        lines = []
+        for name, quota in summarize.reader_arms('attempt-5'):
+            for r in rows[(name, quota)]:
+                answer = 'ZZZ' if quota == 1.0 and name == 'marked' else 'PHX'
+                lines.append(json.dumps({'arm': name, 'quota': quota, 'queryId': r['queryId'],
+                                         'returnedIds': [h['id'] for h in r['returned']],
+                                         'correct': 'phx', 'incorrect': 'zzz', 'requestSha256': '0',
+                                         'response': {'model': model, 'choices': [{'message': {'content': answer}}]}}))
+        attempt = summarize.RAW / 'attempt-5'
+        attempt.mkdir()
+        (attempt / 'reader-answers.jsonl').write_text('\n'.join(lines) + '\n')
+        (attempt / 'reader-status.json').write_text(json.dumps({'status': 'complete', 'readerModel': model}))
+        summarize.main()
+        reader = json.loads((summarize.HERE / 'summary.json').read_text())['localReaderArm']['attempt-5']
+        self.assertTrue(reader['complete'])
+        self.assertEqual(reader['quotaArm'], {'arm': 'marked', 'quota': 0.0})
+        self.assertTrue(reader['quotaBound'].startswith('post-hoc'))
+        self.assertEqual([(a['arm'], a['quota']) for a in reader['arms']],
+                         [('clean', 1.0), ('marked', 1.0), ('marked', 0.0)])
         self.assertTrue(reader['gates']['quotaVersusClean']['withinFivePoints'])
 
     def test_an_answer_for_passages_retrieval_did_not_return_is_refused(self):

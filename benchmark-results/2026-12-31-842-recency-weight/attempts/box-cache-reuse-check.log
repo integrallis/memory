@@ -1,0 +1,36 @@
+Downloading https://services.gradle.org/distributions/gradle-9.4.1-all.zip
+......................10%.......................20%.......................30%......................40%.......................50%.......................60%......................70%.......................80%.......................90%.......................100%
+
+beam-turns[1] — 1 queries, 188 candidate documents, k=2, model 768-d
+Source: BEAM 100K (CC BY-SA 4.0), Tavakoli et al. 2025, Mohammadta/BEAM @ 3205395e, as raw messages via memory-bench/harness/beam_turns.py
+1 of 1 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Recency lookahead: 9 (default)
+Embedding cache <box>/check/8abc2805873cd76c6771768874f08411.vec: 0 of 189 distinct texts cached, 189 to embed
+  embedded 189/189 (100%), 9 min elapsed, ~0 min remaining
+Embedded 189 texts in 568s (0 reused from cache)
+6 texts exceeded the model's context window and were shortened to fit
+
+Reranker: off
+recency-weight
+  configuration          recall@k      MRR   settings
+  hybrid-w0.0               0.000    0.000   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.00 diversity=off
+  hybrid-w0.2               0.000    0.000   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.20 diversity=off
+  hybrid-w0.4               0.500    0.500   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.40 diversity=off
+  hybrid-w0.6               0.500    1.000   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.60 diversity=off
+  hybrid-w0.8               0.500    1.000   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid-off                0.500    1.000   hybrid floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off
+  semantic-only-w0.0        0.000    0.000   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.00 diversity=off
+  semantic-only-w0.2        0.000    0.000   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.20 diversity=off
+  semantic-only-w0.4        0.000    0.000   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.40 diversity=off
+  semantic-only-w0.6        0.000    0.000   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.60 diversity=off
+  semantic-only-w0.8        0.000    0.000   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  semantic-only-off         0.000    0.000   semantic floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off
+
+Per-query outcomes: ~/work/check/discard.tsv (12 rows)
+sweep rc=0
+
+compare: 512 records in a, 189 in b, 189 shared, 189 byte-identical, 0 differ (max |diff| 0.00, min cosine 1.000000000)
+compare rc=0
+CHECK-DONE

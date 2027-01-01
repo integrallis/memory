@@ -622,7 +622,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.retrieval.mode:hybrid}") String mode,
       @Value("${memory.server.retrieval.graph-hops:0}") int graphHops,
       @Value("${memory.server.retrieval.narrate-expansion:true}") boolean narrateExpansion,
-      @Value("${memory.server.retrieval.recency:0.80}") String recency,
+      @Value("${memory.server.retrieval.recency:off}") String recency,
       @Value("${memory.server.retrieval.source-channel:false}") boolean sourceChannel,
       @Value("${memory.server.retrieval.fusion:rrf}") String fusion,
       @Value("${memory.server.retrieval.temporal-window:false}") boolean temporalWindow,

@@ -118,6 +118,31 @@ public final class WorkingMemorySessions {
   /** Legacy attachments are raw caller text, never an internal epoch header. */
   private static final String LEGACY_ATTACHMENT_KIND = "wm-attachment";
 
+  /**
+   * How a selected-record (author) erasure treats each kind of document this class writes (#460).
+   * Every {@code *_KIND} and {@code *_MARKER} constant above must be listed:
+   * SelectedErasureCoverageTest fails for one that is not, so a new kind of session state cannot be
+   * added without deciding what author erasure does with it. {@link #requireSelectedErasureSupport}
+   * refuses, before anything is mutated, a partition holding any document of a {@code REFUSED}
+   * kind.
+   */
+  enum SelectedErasureCoverage {
+    /** Rewritten by the selection: the author's turns, their summaries and staged derivatives. */
+    SELECTED,
+    /** Holds no caller content. */
+    NO_CONTENT,
+    /** Holds caller content with no provenance naming its author: refused before mutation. */
+    REFUSED
+  }
+
+  static final Map<String, SelectedErasureCoverage> SELECTED_ERASURE_COVERAGE =
+      Map.of(
+          KEY_KIND, SelectedErasureCoverage.SELECTED,
+          MIGRATION_MARKER, SelectedErasureCoverage.NO_CONTENT,
+          SETTLED_KIND, SelectedErasureCoverage.REFUSED,
+          ATTACHMENT_KIND, SelectedErasureCoverage.REFUSED,
+          LEGACY_ATTACHMENT_KIND, SelectedErasureCoverage.REFUSED);
+
   /** How many locks the sessions share; two sessions on one stripe wait for each other. */
   private static final int STRIPES = 64;
 
@@ -308,7 +333,9 @@ public final class WorkingMemorySessions {
    * found}: counted by {@link #saveWindow} for the turns the save actually adds.
    */
   private List<MemoryMessage> windowed(
-      List<MemoryMessage> messages, Map<MemoryMessage, Integer> found) {
+      List<MemoryMessage> messages,
+      Map<MemoryMessage, Integer> found,
+      Map<MemoryMessage, MemoryMessage> given) {
     var out = new ArrayList<MemoryMessage>(messages.size());
     for (var message : messages) {
       var redacted = turnRedactor.redact(message.content());
@@ -317,10 +344,19 @@ public final class WorkingMemorySessions {
       } else {
         var stored = withContent(message, redacted.text());
         found.put(stored, redacted.secrets());
+        given.put(stored, message);
         out.add(stored);
       }
     }
     return out;
+  }
+
+  /** {@code authorship}, asked about the message the caller passed in, not its redacted copy. */
+  private static java.util.function.Function<MemoryMessage, Map<String, String>> asGiven(
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship,
+      Map<MemoryMessage, MemoryMessage> given) {
+    Objects.requireNonNull(authorship, "authorship");
+    return message -> authorship.apply(given.getOrDefault(message, message));
   }
 
   /**
@@ -687,6 +723,25 @@ public final class WorkingMemorySessions {
       Instant now,
       com.integrallis.memory.api.provenance.Trust writerTrust,
       Map<String, String> authorship) {
+    return append(session, given, now, writerTrust, authorship, null);
+  }
+
+  /**
+   * As {@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust, Map)}, recording that the appended assistant turn
+   * answers the user turn {@code answers} names ({@link #REPLY_TO_PREFIX}, #460): how an adapter
+   * that captured the question links the answer to it. {@code answers} null records no link.
+   *
+   * @throws IllegalArgumentException when {@code answers} is given for a turn that is not an
+   *     assistant's, or names no user turn of the session
+   */
+  public WorkingMemory append(
+      MemoryScope session,
+      MemoryMessage given,
+      Instant now,
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      Map<String, String> authorship,
+      String answers) {
     Objects.requireNonNull(session, "session");
     Objects.requireNonNull(writerTrust, "writerTrust");
     Objects.requireNonNull(authorship, "authorship");
@@ -702,10 +757,36 @@ public final class WorkingMemorySessions {
           for (var entry : authorship.entrySet()) {
             authors.put(turnAuthorKey(entry.getKey(), turn.turnId()), entry.getValue());
           }
+          if (answers != null) {
+            var asked =
+                current.messages().stream()
+                    .anyMatch(
+                        held ->
+                            held.turnId().equals(answers)
+                                && held.role() == MemoryMessage.Role.USER);
+            if (turn.role() != MemoryMessage.Role.ASSISTANT || !asked) {
+              throw new IllegalArgumentException(
+                  "only an assistant turn can answer, and only a user turn of this session");
+            }
+            authors.put(REPLY_TO_PREFIX + turn.turnId(), answers);
+          }
           updated = writeAuthored(updated, authors);
           announce(() -> listener.messageAppended(session, message));
           return updated;
         });
+  }
+
+  /** Whether {@code key} is an engine-owned per-turn key: an authorship stamp or a reply link. */
+  private static boolean isEngineTurnKey(String key) {
+    return key.startsWith(TURN_AUTHOR_PREFIX) || key.startsWith(REPLY_TO_PREFIX);
+  }
+
+  /** The turn an engine-owned per-turn key ({@link #isEngineTurnKey}) is recorded for. */
+  private static String engineKeyTurnId(String key) {
+    if (key.startsWith(REPLY_TO_PREFIX)) return key.substring(REPLY_TO_PREFIX.length());
+    var rest = key.substring(TURN_AUTHOR_PREFIX.length());
+    var dot = rest.indexOf('.');
+    return dot < 0 ? "" : rest.substring(dot + 1);
   }
 
   /** The session data key {@code key}, an authorship key, is recorded under for turn {@code id}. */
@@ -760,7 +841,7 @@ public final class WorkingMemorySessions {
       Instant now,
       java.util.function.BiFunction<MemoryMessage, WorkingMemory, Map<String, String>> data) {
     return appendTurn(
-        session, given, now, data, com.integrallis.memory.api.provenance.Trust.REPORTED);
+        session, given, now, data, com.integrallis.memory.api.provenance.Trust.REPORTED, Map.of());
   }
 
   /**
@@ -768,18 +849,22 @@ public final class WorkingMemorySessions {
    * recording {@code writerTrust} against the stored turn as {@link #append(MemoryScope,
    * MemoryMessage, Instant, com.integrallis.memory.api.provenance.Trust)} does (#658): the path a
    * framework adapter whose writer's source is held appends through. What {@code data} answers
-   * cannot drop or raise it ({@link #TURN_TRUST_PREFIX}).
+   * cannot drop or raise it ({@link #TURN_TRUST_PREFIX}). Records {@code authorship} (authorship
+   * keys, #460) against the stored turn as {@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust, Map)} does; empty records nothing.
    */
   public MemoryMessage appendTurn(
       MemoryScope session,
       MemoryMessage given,
       Instant now,
       java.util.function.BiFunction<MemoryMessage, WorkingMemory, Map<String, String>> data,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      Map<String, String> authorship) {
     Objects.requireNonNull(session, "session");
     var message = written(Objects.requireNonNull(given, "message"));
     Objects.requireNonNull(data, "data");
     Objects.requireNonNull(writerTrust, "writerTrust");
+    Objects.requireNonNull(authorship, "authorship");
     return serialized(
         session,
         () -> {
@@ -802,9 +887,17 @@ public final class WorkingMemorySessions {
           var appended = current.append(stored);
           var withId = appended.messages().getLast();
           var nextData = Objects.requireNonNull(data.apply(withId, current), "data");
-          write(
+          var next =
               withTurnTrust(withData(appended, nextData), List.of(withId), writerTrust)
-                  .touched(now));
+                  .touched(now);
+          if (authorship.isEmpty()) {
+            write(next);
+          } else {
+            var authors = new HashMap<String, String>();
+            authorship.forEach(
+                (key, value) -> authors.put(turnAuthorKey(key, withId.turnId()), value));
+            writeAuthored(next, authors);
+          }
           announce(() -> listener.messageAppended(session, withId));
           return withId;
         });
@@ -1220,6 +1313,15 @@ public final class WorkingMemorySessions {
   public static final String TURN_AUTHOR_PREFIX = "wm.turnAuthor.";
 
   /**
+   * Session data key, followed by an assistant turn's id, naming the user turn it answers (#460):
+   * recorded by the engine when an adapter appends an answer to the question it captured, so author
+   * erasure removes exactly that answer with the question, however the turns of concurrent requests
+   * interleave. Engine-owned, as {@link #TURN_AUTHOR_PREFIX} is: a caller's save or an adapter's
+   * data cannot set or change it.
+   */
+  public static final String REPLY_TO_PREFIX = "wm.replyTo.";
+
+  /**
    * Session data: the ids of the turns forgotten in this incarnation of the session, separated by
    * commas (#278). A turn not listed still supports what was promoted from it, whether it is in the
    * transcript or compaction folded it out; a turn listed can be forgotten again, which runs the
@@ -1617,15 +1719,18 @@ public final class WorkingMemorySessions {
    * are announced to the listener as {@link #append} announces them.
    *
    * <p>Records {@code writerTrust} against each turn it appends as {@link #append} does (#658). A
-   * failed copy it unmarks keeps the trust recorded when it was appended.
+   * failed copy it unmarks keeps the trust recorded when it was appended. Records {@code askedBy}
+   * (authorship keys, #460) against the user's turn when it appends it; the answer is not stamped.
    */
   public WorkingMemory recordExchange(
       MemoryScope session,
       MemoryMessage asked,
       MemoryMessage answered,
       Instant now,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      Map<String, String> askedBy) {
     Objects.requireNonNull(writerTrust, "writerTrust");
+    Objects.requireNonNull(askedBy, "askedBy");
     var question = written(Objects.requireNonNull(asked, "question"));
     var answer = answered == null ? null : written(answered);
     return serialized(
@@ -1653,12 +1758,31 @@ public final class WorkingMemorySessions {
               }
             }
           }
-          if (!revived) {
-            append(session, question, now, writerTrust);
+          String askedId = null;
+          if (current != null) {
+            var messages = new ArrayList<>(current.messages());
+            for (var i = messages.size() - 1; i >= 0 && revived; i--) {
+              if (messages.get(i).isSameTurnAs(question)) {
+                askedId = messages.get(i).turnId();
+                break;
+              }
+            }
           }
+          if (!revived) {
+            askedId =
+                append(session, question, now, writerTrust, askedBy).messages().getLast().turnId();
+          }
+          // The answer is linked to the question it answers (#460), so author erasure takes
+          // exactly it, whatever another request appended between them.
           return answer == null
               ? get(session, now).orElseThrow()
-              : append(session, answer, now, writerTrust);
+              : append(
+                  session,
+                  answer,
+                  now,
+                  writerTrust,
+                  Map.of(),
+                  answer.role() == MemoryMessage.Role.ASSISTANT ? askedId : null);
         });
   }
 
@@ -1845,7 +1969,25 @@ public final class WorkingMemorySessions {
    */
   public Optional<WorkingMemory> update(
       MemoryScope scope, Instant now, UnaryOperator<WorkingMemory> change) {
+    return update(scope, now, change, changed -> Map.of());
+  }
+
+  /**
+   * As {@link #update(MemoryScope, Instant, UnaryOperator)}, then records the authorship keys
+   * {@code authors} answers for the changed session, by turn id, against those turns (#460), in the
+   * same step: how a framework adapter that inserts a turn stamps it. Only a turn the change added
+   * can be stamped; naming one the session already held is refused, so an update cannot
+   * re-attribute a stored turn.
+   *
+   * @throws IllegalArgumentException when {@code authors} names a turn the session already held
+   */
+  public Optional<WorkingMemory> update(
+      MemoryScope scope,
+      Instant now,
+      UnaryOperator<WorkingMemory> change,
+      java.util.function.Function<WorkingMemory, Map<String, Map<String, String>>> authors) {
     Objects.requireNonNull(change, "change");
+    Objects.requireNonNull(authors, "authors");
     return serialized(
         scope,
         () -> {
@@ -1858,7 +2000,42 @@ public final class WorkingMemorySessions {
             throw new IllegalArgumentException(
                 "an update must keep the session's scope, not move it to " + changed.scope());
           }
+          var stamps = Objects.requireNonNull(authors.apply(changed), "authors");
+          var held = new java.util.HashSet<String>();
+          current.get().messages().forEach(turn -> held.add(turn.turnId()));
+          // The words of turns this change removes: re-added under a new id, they could carry an
+          // earlier speaker's words to a new stamp (a rename), so such a turn is left unstamped.
+          var kept = new java.util.HashSet<String>();
+          changed.messages().forEach(turn -> kept.add(turn.turnId()));
+          var removedWords = new java.util.HashSet<String>();
+          current.get().messages().stream()
+              .filter(turn -> !kept.contains(turn.turnId()))
+              .forEach(turn -> removedWords.add(identityOf(turn)));
+          var turnAuthors = new HashMap<String, String>();
+          stamps.forEach(
+              (turnId, keys) -> {
+                if (held.contains(turnId)) {
+                  throw new IllegalArgumentException(
+                      "an update cannot re-attribute turn " + turnId + " the session already held");
+                }
+                var added =
+                    changed.messages().stream()
+                        .filter(turn -> turn.turnId().equals(turnId))
+                        .findFirst();
+                if (added.isEmpty()) {
+                  // Checked before anything is written: a stamp must name a turn the change holds.
+                  throw new IllegalArgumentException(
+                      "a stamp names turn " + turnId + " not in the session");
+                }
+                if (removedWords.contains(identityOf(added.get()))) {
+                  return; // not stamped: author erasure then refuses rather than misattribute
+                }
+                keys.forEach((key, value) -> turnAuthors.put(turnAuthorKey(key, turnId), value));
+              });
           replace(changed);
+          if (!turnAuthors.isEmpty()) {
+            return Optional.of(writeAuthored(changed, turnAuthors));
+          }
           return Optional.of(changed);
         });
   }
@@ -1941,7 +2118,10 @@ public final class WorkingMemorySessions {
    * not new and is not handed over.
    *
    * <p>Records {@code writerTrust} against each new turn as {@link #append} does (#658). A turn
-   * matched to a stored one keeps what was recorded when it was stored.
+   * matched to a stored one keeps what was recorded when it was stored. Records the authorship keys
+   * {@code authorship} gives for each new turn (given the message as passed in) against it (#460),
+   * as {@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust, Map)} does; an empty map records nothing.
    *
    * @return the session as stored
    */
@@ -1950,15 +2130,18 @@ public final class WorkingMemorySessions {
       List<MemoryMessage> messages,
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship) {
     Objects.requireNonNull(messages, "messages");
     var found = new IdentityHashMap<MemoryMessage, Integer>();
-    var incoming = windowed(messages, found);
+    var given = new IdentityHashMap<MemoryMessage, MemoryMessage>();
+    var incoming = windowed(messages, found, given);
     return saveWindow(
         scope,
         now,
         beforeWrite,
         writerTrust,
+        asGiven(authorship, given),
         found,
         (current, transcript) -> {
           // A failed (#296) or hidden (#349) turn is never in a framework's window, so no message
@@ -2012,6 +2195,9 @@ public final class WorkingMemorySessions {
    * evicted is kept: no window carries it.
    *
    * <p>Records {@code writerTrust} against each turn it adds as {@link #append} does (#658).
+   * Records the authorship keys {@code authorship} gives for each new turn (given the message as
+   * passed in) against it (#460), as {@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust, Map)} does; an empty map records nothing.
    *
    * @return the session as stored
    */
@@ -2021,15 +2207,18 @@ public final class WorkingMemorySessions {
       List<MemoryMessage> added,
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship) {
     var gone = java.util.Set.copyOf(Objects.requireNonNull(evicted, "evicted"));
     var found = new IdentityHashMap<MemoryMessage, Integer>();
-    var incoming = windowed(Objects.requireNonNull(added, "added"), found);
+    var given = new IdentityHashMap<MemoryMessage, MemoryMessage>();
+    var incoming = windowed(Objects.requireNonNull(added, "added"), found, given);
     return saveWindow(
         scope,
         now,
         beforeWrite,
         writerTrust,
+        asGiven(authorship, given),
         found,
         (current, transcript) -> {
           var next = new ArrayList<MemoryMessage>(transcript.size() + incoming.size());
@@ -2089,14 +2278,17 @@ public final class WorkingMemorySessions {
       List<MemoryMessage> messages,
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
-      com.integrallis.memory.api.provenance.Trust writerTrust) {
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship) {
     var found = new IdentityHashMap<MemoryMessage, Integer>();
-    var incoming = windowed(Objects.requireNonNull(messages, "messages"), found);
+    var given = new IdentityHashMap<MemoryMessage, MemoryMessage>();
+    var incoming = windowed(Objects.requireNonNull(messages, "messages"), found, given);
     return saveWindow(
         scope,
         now,
         beforeWrite,
         writerTrust,
+        asGiven(authorship, given),
         found,
         (current, transcript) -> {
           var stored =
@@ -2151,7 +2343,46 @@ public final class WorkingMemorySessions {
               next.add(message);
             }
           }
-          return new WindowPlan(next, dropped, List.copyOf(fresh));
+          // Turns a window may re-send, which may be an earlier speaker's (#460 rr4-rr6), are not
+          // stamped with the speaker now configured; they stay unstamped and author erasure refuses
+          // rather than misattribute them.
+          var unstamped = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
+          if (!continued) {
+            // A window that does not continue what is stored is appended whole, and any of its
+            // turns may be re-sent, including one already erased (no longer stored at all). Only
+            // its tail after the last turn it shares with the stored transcript (failed and hidden
+            // turns included) is new: everything up to that turn is left unstamped. A window that
+            // shares no turn, or arrives once compaction has folded turns that no longer show,
+            // cannot be told apart from a re-send: none of it is stamped.
+            var storedIds = new java.util.HashSet<String>();
+            conversationTurns(transcript).forEach(turn -> storedIds.add(identityOf(turn)));
+            var lastShared = -1;
+            for (var k = 0; k < windowTurns.size(); k++) {
+              if (storedIds.contains(identityOf(windowTurns.get(k)))) lastShared = k;
+            }
+            var folded = current.summary().filter(text -> !text.isBlank()).isPresent();
+            for (var k = 0; k < windowTurns.size(); k++) {
+              if (folded || lastShared < 0 || k <= lastShared) unstamped.add(windowTurns.get(k));
+            }
+          } else {
+            // A continuing window's new turns may re-send a stored failed or hidden turn, which the
+            // continuation check leaves out and a framework's window never shows (rr5): matched as
+            // a multiset, so only as many copies as were stored count as re-sent.
+            var resent = new HashMap<String, Integer>();
+            for (var turn : conversationTurns(transcript)) {
+              if (turn.isFailed() || current.isHidden(turn)) {
+                resent.merge(identityOf(turn), 1, Integer::sum);
+              }
+            }
+            for (var message : windowTurns.subList(storedTurns.size(), windowTurns.size())) {
+              var left = resent.getOrDefault(identityOf(message), 0);
+              if (left > 0) {
+                unstamped.add(message);
+                resent.put(identityOf(message), left - 1);
+              }
+            }
+          }
+          return new WindowPlan(next, dropped, List.copyOf(fresh), unstamped);
         });
   }
 
@@ -2162,7 +2393,14 @@ public final class WorkingMemorySessions {
 
   /** A save's outcome: the transcript, the turns it retires and the new turns among it. */
   private record WindowPlan(
-      List<MemoryMessage> next, List<MemoryMessage> dropped, List<MemoryMessage> fresh) {}
+      List<MemoryMessage> next,
+      List<MemoryMessage> dropped,
+      List<MemoryMessage> fresh,
+      java.util.Set<MemoryMessage> unstamped) {
+    WindowPlan(List<MemoryMessage> next, List<MemoryMessage> dropped, List<MemoryMessage> fresh) {
+      this(next, dropped, fresh, java.util.Set.of());
+    }
+  }
 
   /**
    * One save of a window, under the session's lock: {@code plan} reads the transcript once and
@@ -2174,10 +2412,12 @@ public final class WorkingMemorySessions {
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
       com.integrallis.memory.api.provenance.Trust writerTrust,
+      java.util.function.Function<MemoryMessage, Map<String, String>> authorship,
       Map<MemoryMessage, Integer> found,
       java.util.function.BiFunction<WorkingMemory, List<MemoryMessage>, WindowPlan> plan) {
     Objects.requireNonNull(beforeWrite, "beforeWrite");
     Objects.requireNonNull(writerTrust, "writerTrust");
+    Objects.requireNonNull(authorship, "authorship");
     return serialized(
         scope,
         () -> {
@@ -2189,14 +2429,28 @@ public final class WorkingMemorySessions {
           freshSet.addAll(planned.fresh());
           var stored = saved.messages();
           var freshStored = new ArrayList<MemoryMessage>(planned.fresh().size());
+          var authors = new HashMap<String, String>();
           for (var i = 0; i < planned.next().size(); i++) {
             if (freshSet.contains(planned.next().get(i))) {
               freshStored.add(stored.get(i));
+              if (planned.unstamped().contains(planned.next().get(i))) {
+                continue;
+              }
+              // Only a new turn is stamped (#460), from what the adapter's configured principal
+              // says, never from the turn; a turn matched to a stored one keeps its stamp.
+              for (var entry : authorship.apply(planned.next().get(i)).entrySet()) {
+                authors.put(
+                    turnAuthorKey(entry.getKey(), stored.get(i).turnId()), entry.getValue());
+              }
             }
           }
           var updated = withTurnTrust(saved, freshStored, writerTrust);
           beforeWrite.accept(List.copyOf(freshStored));
-          write(updated);
+          if (authors.isEmpty()) {
+            write(updated);
+          } else {
+            updated = writeAuthored(updated, authors);
+          }
           // Secrets are counted for the turns this save adds (#463), not for a window's old turns.
           var secrets = 0;
           for (var message : planned.fresh()) {
@@ -2541,6 +2795,192 @@ public final class WorkingMemorySessions {
         });
   }
 
+  /**
+   * Every session turn of {@code scope}'s partition stamped as {@code author}'s, whether it is
+   * still in the transcript or folded into an engine-traced summary (#460). These are the author's
+   * own content even when no record was extracted from them. Sessions that have expired but are
+   * still stored are included: their bytes are still on disk. A turn without an author stamp is not
+   * attributed to anyone, as a record without one is not.
+   *
+   * @throws UnsupportedOperationException when a session holding such a turn has no incarnation, so
+   *     the turn cannot be named exactly
+   */
+  public java.util.Set<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>
+      authoredTurns(MemoryScope scope, String author) {
+    Objects.requireNonNull(author, "author");
+    var prefix = TURN_AUTHOR_PREFIX + com.integrallis.memory.api.provenance.Authorship.AUTHOR + ".";
+    return exclusive(
+        scope.segment(),
+        () -> {
+          var turns =
+              new java.util.HashSet<
+                  com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>();
+          for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
+            var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
+            var present = new java.util.HashSet<String>();
+            memory.messages().forEach(turn -> present.add(turn.turnId()));
+            if (memory.data().containsKey(SessionSummarySources.KEY)) {
+              present.addAll(SessionSummarySources.read(memory).orElse(java.util.Set.of()));
+            }
+            for (var entry : memory.data().entrySet()) {
+              if (!entry.getKey().startsWith(prefix) || !author.equals(entry.getValue())) continue;
+              var turnId = entry.getKey().substring(prefix.length());
+              // Orphaned stamps (their turn already forgotten) name no content.
+              if (turnId.isBlank() || !present.contains(turnId)) continue;
+              var incarnation = memory.data().get(INCARNATION_KEY);
+              if (incarnation == null || incarnation.isBlank()) {
+                throw new UnsupportedOperationException(
+                    "a session holding this author's turns has no exact incarnation");
+              }
+              turns.add(
+                  new com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn(
+                      memory.scope().sessionId().orElseThrow(), incarnation, turnId));
+            }
+          }
+          return java.util.Set.copyOf(turns);
+        });
+  }
+
+  /**
+   * The assistant answers of a partition's user turns (#460), and the user turns whose answer
+   * cannot be told.
+   *
+   * @param of each user turn's answers: the assistant turns linked to it ({@link #REPLY_TO_PREFIX})
+   *     or, unlinked, the one assistant turn that unambiguously follows it
+   * @param unresolved user turns followed by an assistant turn that may or may not answer them
+   */
+  public record Replies(
+      Map<
+              com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn,
+              java.util.Set<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>>
+          of,
+      java.util.Set<com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn> unresolved) {
+    /** No answers and nothing unresolved. */
+    public static Replies none() {
+      return new Replies(Map.of(), java.util.Set.of());
+    }
+
+    public Replies {
+      of = Map.copyOf(of);
+      unresolved = java.util.Set.copyOf(unresolved);
+    }
+  }
+
+  /**
+   * For every user turn in the transcripts of {@code scope}'s partition, the assistant turns that
+   * answer it (#460), which an author erasure removes with the turn, since an answer restates or
+   * quotes what it answers. An answer an adapter linked to its question ({@link #REPLY_TO_PREFIX})
+   * is that question's, however concurrent requests interleaved. Without a link, the first
+   * assistant turn after the user turn is its answer only when nothing makes that doubtful: another
+   * speaker's (or an unattributed) user turn between them, a tool turn between them, or a second
+   * assistant turn right after (a partial answer and the final one) make the user turn unresolved,
+   * and author erasure refuses it; so does another question's linked answer standing between them,
+   * and, for a question with linked answers, an unlinked assistant turn before the next user turn.
+   * A user turn folded into a summary has no answer here: the summary is retired whole.
+   */
+  public Replies replies(MemoryScope scope) {
+    var stamp = TURN_AUTHOR_PREFIX + com.integrallis.memory.api.provenance.Authorship.AUTHOR + ".";
+    return exclusive(
+        scope.segment(),
+        () -> {
+          var of =
+              new HashMap<
+                  com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn,
+                  java.util.Set<
+                      com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>>();
+          var unresolved =
+              new java.util.HashSet<
+                  com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>();
+          for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
+            var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
+            var incarnation = memory.data().get(INCARNATION_KEY);
+            if (incarnation == null || incarnation.isBlank()) continue;
+            var session = memory.scope().sessionId().orElseThrow();
+            var turns = memory.messages();
+            var ids = new java.util.HashSet<String>();
+            turns.forEach(turn -> ids.add(turn.turnId()));
+            var linked = new HashMap<String, String>();
+            memory
+                .data()
+                .forEach(
+                    (dataKey, value) -> {
+                      if (dataKey.startsWith(REPLY_TO_PREFIX))
+                        linked.put(dataKey.substring(REPLY_TO_PREFIX.length()), value);
+                    });
+            java.util.function.Function<
+                    String, com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn>
+                ref =
+                    id ->
+                        new com.integrallis.memory.api.erasure.ErasureCertificate.SourceTurn(
+                            session, incarnation, id);
+            var asked = new java.util.HashSet<String>();
+            linked.forEach(
+                (reply, question) -> {
+                  if (ids.contains(reply) && ids.contains(question)) {
+                    of.computeIfAbsent(ref.apply(question), q -> new java.util.HashSet<>())
+                        .add(ref.apply(reply));
+                    asked.add(question);
+                  }
+                });
+            for (int i = 0; i < turns.size(); i++) {
+              var question = turns.get(i);
+              if (question.role() != MemoryMessage.Role.USER) continue;
+              if (asked.contains(question.turnId())) {
+                // Linked answers are this question's; an unlinked assistant turn between the
+                // question and the next user turn after its last linked answer may be one more of
+                // them, or not: undecidable, so refused (rr4, rr6: the last linked answer may come
+                // after another speaker's question when requests interleave).
+                var lastAnswer = i;
+                for (int j = i + 1; j < turns.size(); j++) {
+                  if (question.turnId().equals(linked.get(turns.get(j).turnId()))) lastAnswer = j;
+                }
+                for (int j = i + 1; j < turns.size(); j++) {
+                  var next = turns.get(j);
+                  if (next.role() == MemoryMessage.Role.USER && j > lastAnswer) break;
+                  if (next.role() == MemoryMessage.Role.ASSISTANT
+                      && !linked.containsKey(next.turnId())) {
+                    unresolved.add(ref.apply(question.turnId()));
+                    break;
+                  }
+                }
+                continue;
+              }
+              var author = memory.data().get(stamp + question.turnId());
+              var doubtful = false;
+              for (int j = i + 1; j < turns.size(); j++) {
+                var next = turns.get(j);
+                if (next.role() == MemoryMessage.Role.ASSISTANT) {
+                  if (linked.containsKey(next.turnId())) {
+                    // Another question's linked answer stands between this question and any
+                    // answer of its own: whether a later assistant turn answers it is undecidable.
+                    doubtful = true;
+                    continue;
+                  }
+                  var partial =
+                      j + 1 < turns.size()
+                          && turns.get(j + 1).role() == MemoryMessage.Role.ASSISTANT
+                          && !linked.containsKey(turns.get(j + 1).turnId());
+                  if (doubtful || partial) {
+                    unresolved.add(ref.apply(question.turnId()));
+                  } else {
+                    of.computeIfAbsent(ref.apply(question.turnId()), q -> new java.util.HashSet<>())
+                        .add(ref.apply(next.turnId()));
+                  }
+                  break;
+                }
+                if (next.role() == MemoryMessage.Role.TOOL) doubtful = true;
+                if (next.role() == MemoryMessage.Role.USER
+                    && (author == null
+                        || !author.equals(memory.data().get(stamp + next.turnId())))) {
+                  doubtful = true;
+                }
+              }
+            }
+          }
+          return new Replies(of, unresolved);
+        });
+  }
+
   /** Validates complete plain-text session coverage before a selected erasure mutates any store. */
   public void requireSelectedErasureSupport(
       MemoryScope scope,
@@ -2548,21 +2988,29 @@ public final class WorkingMemorySessions {
     exclusive(
         scope.segment(),
         () -> {
-          if (selection.sourceTurns().isEmpty()) {
-            if (hasStoredState(scope))
+          // Every session is checked, whether or not the selection names turns in it: the author's
+          // own turns are selected by authorship (authoredTurns), and what a session holds beyond
+          // stamped turns and traced summaries has no provenance that would show it is not theirs.
+          // Fails closed: a stored key of a kind nobody classified refuses, wherever it is, since
+          // nothing says whose content it holds or whether it belongs to this partition.
+          for (var key : documents.keysWithPrefix("")) {
+            if (MemoryStore.ownsDocumentKey(key)) continue;
+            var coverage = selectedErasureCoverageOf(key);
+            if (coverage.isEmpty()) {
               throw new UnsupportedOperationException(
-                  "partition has session state without exact selected source provenance");
-            return null;
-          }
-          for (var kind : List.of(SETTLED_KIND, ATTACHMENT_KIND, LEGACY_ATTACHMENT_KIND)) {
-            if (!documents.keysWithPrefix(kind + SEP + scope.segmentKey() + SEP).isEmpty())
+                  "the session store holds state of a kind author erasure does not classify");
+            }
+            if (coverage.get() == SelectedErasureCoverage.REFUSED
+                && key.contains(SEP + scope.segmentKey() + SEP)) {
               throw new UnsupportedOperationException(
                   "session attachments or task state require selective-erasure support");
+            }
           }
           for (var key : documents.keysWithPrefix(segmentPrefix(scope))) {
             var memory = decodeStamped(documents.get(key).orElseThrow()).memory();
             requireSelectedSessionCoverage(memory);
             requireSelectedStagingCoverage(memory);
+            requireStampedPersonTurns(memory);
             var covered = SessionSummarySources.read(memory).orElse(java.util.Set.of());
             for (var ref : selection.sourceTurns()) {
               var count =
@@ -2592,7 +3040,9 @@ public final class WorkingMemorySessions {
                     "selected summary source authorship differs");
             }
             for (var turn : memory.messages()) {
-              if (matchesTurn(memory, turn, selection.sourceTurns())) {
+              // An assistant turn in the selection is the reply to a selected user turn.
+              if (turn.role() == MemoryMessage.Role.USER
+                  && matchesTurn(memory, turn, selection.sourceTurns())) {
                 var author =
                     memory
                         .data()
@@ -2608,6 +3058,42 @@ public final class WorkingMemorySessions {
           }
           return null;
         });
+  }
+
+  /** The classification of the kind {@code key} is stored under, empty when it has none. */
+  static Optional<SelectedErasureCoverage> selectedErasureCoverageOf(String key) {
+    for (var entry : SELECTED_ERASURE_COVERAGE.entrySet()) {
+      if (key.equals(entry.getKey()) || key.startsWith(entry.getKey() + SEP)) {
+        return Optional.of(entry.getValue());
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Owner decision (#460): an author erasure is refused while the partition holds a person's turn
+   * with no author stamp, raw or folded into a traced summary, so a certificate never says complete
+   * while that person's words may remain. A folded turn's role is no longer known, so every
+   * unstamped folded turn counts.
+   */
+  private static void requireStampedPersonTurns(WorkingMemory memory) {
+    var stamp = TURN_AUTHOR_PREFIX + com.integrallis.memory.api.provenance.Authorship.AUTHOR + ".";
+    for (var turn : memory.messages()) {
+      if (turn.role() == MemoryMessage.Role.USER
+          && memory.data().get(stamp + turn.turnId()) == null) {
+        throw new UnsupportedOperationException(
+            "the partition holds user turns with no author stamp; whose words they are is unknown");
+      }
+    }
+    if (memory.data().containsKey(SessionSummarySources.KEY)) {
+      for (var turnId : SessionSummarySources.read(memory).orElse(java.util.Set.of())) {
+        if (memory.data().get(stamp + turnId) == null) {
+          throw new UnsupportedOperationException(
+              "a session summary folds turns with no author stamp; whose words they are is"
+                  + " unknown");
+        }
+      }
+    }
   }
 
   /**
@@ -2668,6 +3154,14 @@ public final class WorkingMemorySessions {
       } catch (NumberFormatException invalid) {
         return false;
       }
+    }
+    // A reply link (#460) names two turns and holds no content.
+    if (key.startsWith(REPLY_TO_PREFIX)) {
+      return !key.substring(REPLY_TO_PREFIX.length()).isBlank() && !value.isBlank();
+    }
+    // A hidden-turn mark (#349) names a turn and holds no content.
+    if (key.startsWith(WorkingMemory.HIDDEN_PREFIX)) {
+      return "1".equals(value) && !key.substring(WorkingMemory.HIDDEN_PREFIX.length()).isBlank();
     }
     if (key.startsWith(TURN_TRUST_PREFIX)) {
       return !key.substring(TURN_TRUST_PREFIX.length()).isBlank()
@@ -2779,6 +3273,8 @@ public final class WorkingMemorySessions {
     var data = new java.util.LinkedHashMap<>(memory.data());
     for (var id : removed) {
       data.remove(TURN_TRUST_PREFIX + id);
+      data.remove(REPLY_TO_PREFIX + id);
+      data.remove(WorkingMemory.HIDDEN_PREFIX + id);
       for (var authorKey : com.integrallis.memory.api.provenance.Authorship.KEYS)
         data.remove(turnAuthorKey(authorKey, id));
     }
@@ -3115,7 +3611,7 @@ public final class WorkingMemorySessions {
    * As {@link #write(WorkingMemory)}, recording {@code turnAuthors} ({@link #TURN_AUTHOR_PREFIX}
    * keys of turns just appended) beside what is already recorded; the session as stored.
    */
-  private WorkingMemory writeAuthored(WorkingMemory memory, Map<String, String> turnAuthors) {
+  WorkingMemory writeAuthored(WorkingMemory memory, Map<String, String> turnAuthors) {
     return write(memory, java.util.Map.of(), null, null, turnAuthors);
   }
 
@@ -3287,18 +3783,43 @@ public final class WorkingMemorySessions {
             written == null ? entry.getValue() : weakerLevel(entry.getValue(), written));
       }
     }
-    // A turn's authorship (#460) is the engine's: what the stored session records, and what the
-    // append that wrote this turn records, never what a caller's save or an adapter's data says.
-    data.keySet().removeIf(dataKey -> dataKey.startsWith(TURN_AUTHOR_PREFIX));
+    // A turn's authorship and the question an answer answers (#460) are the engine's: what the
+    // stored session records, and what the write that added the turn records, never what a
+    // caller's save or an adapter's data says.
+    data.keySet().removeIf(WorkingMemorySessions::isEngineTurnKey);
+    var present = new java.util.HashSet<String>();
+    memory.messages().forEach(turn -> present.add(turn.turnId()));
+    // A stamp of a turn no longer held names no content: a turn retired or forgotten takes its
+    // stamp with it. A turn folded into an engine-traced summary is still held there. An
+    // unreadable proof keeps every stamp (erasure refuses that session anyway).
+    java.util.Set<String> covered = new java.util.HashSet<>(present);
+    if (data.containsKey(SessionSummarySources.KEY)) {
+      try {
+        covered.addAll(
+            SessionSummarySources.read(withData(memory, data)).orElse(java.util.Set.of()));
+      } catch (UnsupportedOperationException opaque) {
+        covered = null;
+      }
+    }
     for (var entry : prior.entrySet()) {
-      if (entry.getKey().startsWith(TURN_AUTHOR_PREFIX)) {
+      if (isEngineTurnKey(entry.getKey())
+          && (covered == null || covered.contains(engineKeyTurnId(entry.getKey())))) {
         data.put(entry.getKey(), entry.getValue());
       }
     }
     for (var entry : turnAuthors.entrySet()) {
-      if (entry.getKey().startsWith(TURN_AUTHOR_PREFIX)) {
-        data.putIfAbsent(entry.getKey(), entry.getValue());
+      if (!isEngineTurnKey(entry.getKey())) continue;
+      var turnId = engineKeyTurnId(entry.getKey());
+      // Only a turn this write holds can be stamped, and only once: a stamp cannot name a turn
+      // that is not in the transcript, nor re-attribute one the stored session already stamped.
+      if (!present.contains(turnId)) {
+        throw new IllegalArgumentException("a stamp names turn " + turnId + " not in the session");
       }
+      var held = data.get(entry.getKey());
+      if (held != null && !held.equals(entry.getValue())) {
+        throw new IllegalArgumentException("turn " + turnId + " is already attributed");
+      }
+      data.put(entry.getKey(), entry.getValue());
     }
     if (marked == null || marked.isEmpty()) {
       data.remove(FORGOTTEN_TURNS_KEY);
@@ -3453,7 +3974,8 @@ public final class WorkingMemorySessions {
     if (selectedTurns.stream().anyMatch(ref -> matchesIncarnation(memory, ref))) {
       requireSelectedSessionCoverage(memory);
       if (!observedErasedTurns(memory).isEmpty())
-        throw new IllegalStateException("source turn was physically erased");
+        throw new MemoryStore.SelectedSourceErasedException(
+            "a turn of this session reuses the identity of a physically erased turn");
     }
     observeStoredSourceTurns(memory.scope());
     if (memory.staged().isEmpty()
@@ -3474,7 +3996,8 @@ public final class WorkingMemorySessions {
           var erased = longTerm.selectedCopyIds(memory.scope(), candidates);
           if (memory.staged().stream()
               .anyMatch(record -> !MemoryStore.selectedSourcesLive(record, erased))) {
-            throw new IllegalStateException("record or its source was physically erased");
+            throw new MemoryStore.SelectedSourceErasedException(
+                "record or its source was physically erased");
           }
           if (selectedTurns.stream().anyMatch(ref -> matchesIncarnation(memory, ref)))
             requireSelectedStagingCoverage(memory);
@@ -3603,16 +4126,6 @@ public final class WorkingMemorySessions {
           List.of(), () -> longTerm.rememberErasedCopies(scope, storedStaged(scope)));
     }
     return documents.delete(key);
-  }
-
-  /** Whether a partition has session, task or attachment state not covered by record erasure. */
-  public boolean hasStoredState(MemoryScope scope) {
-    for (var kind : List.of(KEY_KIND, SETTLED_KIND, ATTACHMENT_KIND, LEGACY_ATTACHMENT_KIND)) {
-      if (!documents.keysWithPrefix(kind + SEP + scope.segmentKey() + SEP).isEmpty()) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /**

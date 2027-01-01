@@ -101,7 +101,7 @@ class RecencyPagingRecallTest {
 
   @Test
   void withRecencyOnTheResultForFewerIsAPrefixOfTheResultForMore() {
-    var store = store(RetrievalSettings.defaults().semanticOnly());
+    var store = store(RetrievalSettings.defaults().semanticOnly().withRecency(0.8));
     seedEight(store);
     var eight = recall(store, 8);
     assertThat(eight).hasSize(8).doesNotHaveDuplicates();
@@ -115,7 +115,7 @@ class RecencyPagingRecallTest {
 
   @Test
   void pagesConcatenateToTheLargerRecall() {
-    var store = store(RetrievalSettings.defaults().semanticOnly());
+    var store = store(RetrievalSettings.defaults().semanticOnly().withRecency(0.8));
     seedEight(store);
     var six = recall(store, 6);
     var paged = new ArrayList<String>();
@@ -134,7 +134,7 @@ class RecencyPagingRecallTest {
    */
   @Test
   void aRecordRisesAtMostTheLookaheadAboveItsRelevanceRank() {
-    var store = store(RetrievalSettings.defaults().semanticOnly());
+    var store = store(RetrievalSettings.defaults().semanticOnly().withRecency(0.8));
     var ids = "abcdefghijk".chars().mapToObj(c -> String.valueOf((char) c)).toList();
     for (var i = 0; i < ids.size(); i++) {
       seed(store, ids.get(i), 1.0 - 0.005 * i, 400);
@@ -193,7 +193,7 @@ class RecencyPagingRecallTest {
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.ValueSource(ints = {1, 60})
   void hybridRecallWithMixedAgesKeepsTheSamePrefix(int smoothing) {
-    var store = store(RetrievalSettings.defaults().withFusionSmoothing(smoothing));
+    var store = store(RetrievalSettings.defaults().withRecency(0.8).withFusionSmoothing(smoothing));
     var ages = new java.util.Random(731);
     for (var i = 0; i < 200; i++) {
       var id = "r" + (100 + i);

@@ -316,6 +316,8 @@ def campaign_cells(runs):
 
 # Records with no cell on the page, and why. Text only: no number belongs here.
 UNCOVERED_REASON = {
+    "2026-12-31-842-recency-weight": "recency weight 0-0.8 and off on LongMemEval-S, LoCoMo and BEAM 100K; recency off qualifies under the frozen rule, default change is the owner's decision; retrieval only, no reader-quality or timing claim",
+    "2026-12-31-844-fused-rerank-equivalence": "list-by-list equivalence of the named fused-score re-rank against #723's raw lists on LongMemEval-S and LoCoMo; retrieval only, no reader-quality or timing claim",
     "2026-12-30-723-recency-lookahead": "recency-lookahead arms on LongMemEval-S and LoCoMo with untimed controls; as frozen not interpreted (gates G5 and G6 fail, one cause, #844), 9 kept by owner decision; retrieval only, no reader-quality or timing claim",
     "2026-12-31-trunk-rebuild-storage": "laptop functional counts of stored trunk versions, inventory bytes and heap after 20 rebuilds, before and after #840; no latency claim",
     "2026-12-30-trunk-write-latency": "native HTTP write latency with and without concurrent trunk rebuilds; attempts 1 to 3 retained as failures, attempt 4 (short plan, after #840, one ccx33) re-derived by its frozen reporter; synthetic workload, no production SLA claim",
@@ -323,7 +325,7 @@ UNCOVERED_REASON = {
     "2026-12-30-index-selector-parity": "published native evidence-turn availability under exact index budgets; neither static selector passes the frozen parity gate, no reader accuracy or latency claim",
     "2026-12-30-current-version-coverage": "complete native correction delivery and bounded-context warning conformance on two edit datasets; small-budget refusals retained, no reader quality or default qualification",
     "2026-12-30-occupancy-reader": "incomplete native reader attempt; partial progress retained, no accuracy or quota-effectiveness qualification",
-    "2026-12-30-retrieval-quota-sweep": "in-process retrieval trust-quota sweep on PoisonedRAG/NQ; q=0.3 keeps clean-evidence recall within the frozen bound in hybrid mode and misses it in semantic mode; local-reader arm: with Qwen3 1.7B the clean control scored 48/100, below the frozen 50 floor; with Qwen3 8B (AMENDMENT-3) the control passed at 50/100 and q=0.3 scored 26/100, missing the frozen 5% bound, a negative result",
+    "2026-12-30-retrieval-quota-sweep": "in-process retrieval trust-quota sweep on PoisonedRAG/NQ; q=0.3 keeps clean-evidence recall within the frozen bound in hybrid mode and misses it in semantic mode; local-reader arm: with Qwen3 1.7B the clean control scored 48/100, below the frozen 50 floor; with Qwen3 8B the control passed at 50/100, q=0.3 scored 26/100 and missed the frozen 5% bound (AMENDMENT-3), and a post-hoc q=0.0 arm (AMENDMENT-4, chosen after that miss; with provenance labels it removes all known poison) scored 48/100, recovering the clean control",
     "2026-12-30-judge-agreement": "retrospective complete paired-verdict agreement on E112 answers; GPT-5 changes model and prompt, no vendor-score correction or LoCoMo qualification",
     "2026-12-30-tiered-context": "native-session representation and scoped-expansion conformance; actual-token overruns and additional expansion costs retained, no reader-quality or hard-token-budget qualification",
     "2026-12-30-dream-stage-applicability": "per-stage native-dialogue proposal counts and citation conformance; no accepted generation or reader-quality qualification",

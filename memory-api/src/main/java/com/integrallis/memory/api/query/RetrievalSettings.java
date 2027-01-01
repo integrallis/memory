@@ -200,6 +200,14 @@ public record RetrievalSettings(
    * MuSiQue, HotpotQA and 2WikiMultihopQA, k=1 was better than or equal to k=60 on both recall@5
    * and MRR on every dataset, and worse on none.
    *
+   * <p>Recency is off (#842, owner decision 2026-12-31). Measured on LongMemEval-S, LoCoMo and BEAM
+   * 100K ({@code benchmark-results/2026-12-31-842-recency-weight}), recall with recency off was
+   * better than the previous default (on, 0.80 weight on relevance) beyond noise on hybrid
+   * recall@10 or MRR@10 on two of the three datasets and worse beyond noise on none; every lower
+   * weight was worse on all three. Recency stays available with {@link #withRecency(double)}, whose
+   * weight is kept at 0.80 here so that {@code withRecency} on these defaults restores the old
+   * blend.
+   *
    * <p>The remaining values are starting points that measurement has not yet moved.
    */
   public static RetrievalSettings defaults() {
@@ -209,7 +217,7 @@ public record RetrievalSettings(
         0.0f,
         4,
         1,
-        true,
+        false,
         0.8,
         false,
         0.7,

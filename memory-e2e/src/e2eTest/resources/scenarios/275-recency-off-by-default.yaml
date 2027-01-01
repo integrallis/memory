@@ -1,0 +1,17 @@
+name: recency-off-by-default
+source: "#842 (owner decision 2026-12-31): recency is off by default; benchmark-results/2026-12-31-842-recency-weight"
+story: >-
+  Started with no retrieval settings, the server ranks by relevance alone: /config reports recency
+  off on the default hybrid route, and a recall still answers.
+server:
+  config:
+    facts: "false"
+    rerank: "false"
+    retrieval: "hybrid floor=0.00 overFetch=4 rrfK=1 recency=off *"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "The release train leaves every second Tuesday."}
+  - remember: {userId: dana, authority: HUMAN, text: "Dana's ginger cat is called Marmalade."}
+  - note: relevance alone, so the memory about the release train answers a question about it
+    recall: {userId: dana, query: "when does the release train leave", limit: 1}
+    expect:
+      top: {k: 1, text: "The release train leaves every second Tuesday."}
