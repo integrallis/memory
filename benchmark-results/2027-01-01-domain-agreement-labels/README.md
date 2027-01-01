@@ -49,6 +49,24 @@ are mixed in this way. Each predicate's domain is still the set of objects it wa
 in whichever direction. So #812's overlaps are what the production signal would see, but its
 labels describe only the forward half of each predicate.
 
+## Correction to A1 (from review)
+
+"Gives that predicate an object domain of people and religions at once" holds for relations whose
+direction matters. It does not hold for spouse: `{S} is married to {O}` is symmetric (Wikidata P26
+carries a symmetric constraint), so a predicate mixed only through it keeps one domain, people.
+
+| Cohort | Orientation-mixed | Through an asymmetric relation | Only through spouse |
+|---|---:|---:|---:|
+| google-gemma-3-4b-it | 20 | 18 | 2 (`married`, `spouse`) |
+| smollm3-3b | 4 | 4 | 0 |
+| granite-4.1-3b | 2 | 2 | 0 |
+| qwen3-1.7b | 15 | 14 | 1 (`married`) |
+| qwen3.5-2b | 0 | 0 | 0 |
+| qwen3.5-4b | 22 | 21 | 1 (`spouse`) |
+
+These rows are from [table.md](table.md). So the Gemma figure above is 18 of the 24 predicates
+behind #812's pass whose object domains mix two sides, not 20.
+
 ## What this does not show
 
 - One dataset, one sample (the first 20 chunks of the 32k context), and extraction without

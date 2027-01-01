@@ -4,6 +4,7 @@
       "amendmentA1": [
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "religion",
           "orientationMixed": true,
           "predicate": "affiliated-with",
@@ -11,6 +12,7 @@
         },
         {
           "ambiguousFacts": 2,
+          "asymmetricMixed": false,
           "label812": "religion",
           "orientationMixed": false,
           "predicate": "affiliated-with-the-religion",
@@ -18,6 +20,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "sport",
           "orientationMixed": true,
           "predicate": "associated-with",
@@ -25,6 +28,7 @@
         },
         {
           "ambiguousFacts": 3,
+          "asymmetricMixed": false,
           "label812": "sport",
           "orientationMixed": false,
           "predicate": "associated-with-the-sport",
@@ -32,6 +36,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "author",
           "orientationMixed": true,
           "predicate": "author",
@@ -39,6 +44,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "birth-city",
           "orientationMixed": true,
           "predicate": "born-in",
@@ -46,6 +52,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "capital",
           "orientationMixed": true,
           "predicate": "capital",
@@ -53,6 +60,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "ceo",
           "orientationMixed": true,
           "predicate": "chief-executive-officer",
@@ -60,6 +68,7 @@
         },
         {
           "ambiguousFacts": 5,
+          "asymmetricMixed": true,
           "label812": "citizen",
           "orientationMixed": true,
           "predicate": "citizen",
@@ -67,6 +76,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "continent",
           "orientationMixed": true,
           "predicate": "continent",
@@ -74,6 +84,7 @@
         },
         {
           "ambiguousFacts": 12,
+          "asymmetricMixed": true,
           "label812": "created-country",
           "orientationMixed": true,
           "predicate": "country",
@@ -81,6 +92,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "created-country",
           "orientationMixed": true,
           "predicate": "created-in",
@@ -88,6 +100,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "educated-at",
           "orientationMixed": false,
           "predicate": "educated-at",
@@ -95,6 +108,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "famous-for",
           "orientationMixed": true,
           "predicate": "famous-for",
@@ -102,6 +116,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "founded-by",
           "orientationMixed": true,
           "predicate": "founded-by",
@@ -109,6 +124,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "continent",
           "orientationMixed": true,
           "predicate": "located-in",
@@ -116,6 +132,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "spouse",
           "orientationMixed": true,
           "predicate": "married",
@@ -123,6 +140,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "official-language",
           "orientationMixed": true,
           "predicate": "official-language",
@@ -130,6 +148,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "performed-by",
           "orientationMixed": true,
           "predicate": "performed-by",
@@ -137,6 +156,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "position",
           "orientationMixed": false,
           "predicate": "plays-the-position",
@@ -144,6 +164,7 @@
         },
         {
           "ambiguousFacts": 2,
+          "asymmetricMixed": true,
           "label812": "position",
           "orientationMixed": true,
           "predicate": "position",
@@ -151,6 +172,7 @@
         },
         {
           "ambiguousFacts": 3,
+          "asymmetricMixed": true,
           "label812": "religion",
           "orientationMixed": true,
           "predicate": "religion",
@@ -158,6 +180,7 @@
         },
         {
           "ambiguousFacts": 4,
+          "asymmetricMixed": true,
           "label812": "sport",
           "orientationMixed": true,
           "predicate": "sport",
@@ -165,6 +188,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "spouse",
           "orientationMixed": true,
           "predicate": "spouse",
@@ -2309,6 +2333,7 @@
       "amendmentA1": [
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "religion",
           "orientationMixed": true,
           "predicate": "affiliated-with",
@@ -2316,6 +2341,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "citizen",
           "orientationMixed": true,
           "predicate": "citizen",
@@ -2323,6 +2349,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "employer",
           "orientationMixed": true,
           "predicate": "employed-by",
@@ -2330,6 +2357,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "founded-by",
           "orientationMixed": false,
           "predicate": "founded-by",
@@ -2337,6 +2365,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "continent",
           "orientationMixed": false,
           "predicate": "located-in",
@@ -2344,6 +2373,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "spouse",
           "orientationMixed": false,
           "predicate": "married",
@@ -2351,6 +2381,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "performed-by",
           "orientationMixed": true,
           "predicate": "performed-by",
@@ -6621,6 +6652,7 @@
       "amendmentA1": [
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "religion",
           "orientationMixed": false,
           "predicate": "affiliated",
@@ -6628,6 +6660,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "religion",
           "orientationMixed": false,
           "predicate": "affiliated-with",
@@ -6635,6 +6668,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "sport",
           "orientationMixed": false,
           "predicate": "associated",
@@ -6642,6 +6676,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "sport",
           "orientationMixed": true,
           "predicate": "associated-with",
@@ -6649,6 +6684,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "birth-city",
           "orientationMixed": false,
           "predicate": "born-in",
@@ -6656,6 +6692,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "citizen",
           "orientationMixed": false,
           "predicate": "citizen",
@@ -6663,6 +6700,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "created-country",
           "orientationMixed": false,
           "predicate": "created-in",
@@ -6670,6 +6708,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "employer",
           "orientationMixed": false,
           "predicate": "employed-by",
@@ -6677,6 +6716,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "famous-for",
           "orientationMixed": false,
           "predicate": "famous-for",
@@ -6684,6 +6724,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "founded-by",
           "orientationMixed": false,
           "predicate": "founded-by",
@@ -6691,6 +6732,7 @@
         },
         {
           "ambiguousFacts": 3,
+          "asymmetricMixed": false,
           "label812": "continent",
           "orientationMixed": false,
           "predicate": "located-in",
@@ -6698,6 +6740,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "performed-by",
           "orientationMixed": false,
           "predicate": "performed-by",
@@ -6705,6 +6748,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "position",
           "orientationMixed": false,
           "predicate": "plays",
@@ -6712,6 +6756,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "position",
           "orientationMixed": false,
           "predicate": "plays-position",
@@ -6719,6 +6764,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "language",
           "orientationMixed": true,
           "predicate": "speaks",
@@ -8123,6 +8169,7 @@
       "amendmentA1": [
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "religion",
           "orientationMixed": true,
           "predicate": "affiliated-with",
@@ -8130,6 +8177,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "religion",
           "orientationMixed": false,
           "predicate": "affiliated-with-the-religion-of-catholic-church",
@@ -8137,6 +8185,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "sport",
           "orientationMixed": true,
           "predicate": "associated-with",
@@ -8144,6 +8193,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "sport",
           "orientationMixed": false,
           "predicate": "associated-with-the-sport-of-association-football",
@@ -8151,6 +8201,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "author",
           "orientationMixed": true,
           "predicate": "author",
@@ -8158,6 +8209,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "birth-city",
           "orientationMixed": false,
           "predicate": "birthplace",
@@ -8165,6 +8217,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "birth-city",
           "orientationMixed": true,
           "predicate": "born-in",
@@ -8172,6 +8225,7 @@
         },
         {
           "ambiguousFacts": 1,
+          "asymmetricMixed": true,
           "label812": "capital",
           "orientationMixed": true,
           "predicate": "capital",
@@ -8179,6 +8233,7 @@
         },
         {
           "ambiguousFacts": 1,
+          "asymmetricMixed": true,
           "label812": "citizen",
           "orientationMixed": true,
           "predicate": "citizen",
@@ -8186,6 +8241,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "citizen",
           "orientationMixed": false,
           "predicate": "citizen-of-united-states-of-america",
@@ -8193,6 +8249,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "citizen",
           "orientationMixed": false,
           "predicate": "citizenship",
@@ -8200,6 +8257,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "created-country",
           "orientationMixed": true,
           "predicate": "created-in",
@@ -8207,6 +8265,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "death-city",
           "orientationMixed": false,
           "predicate": "died-in",
@@ -8214,6 +8273,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "employer",
           "orientationMixed": true,
           "predicate": "employed-by",
@@ -8221,6 +8281,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "famous-for",
           "orientationMixed": true,
           "predicate": "famous-for",
@@ -8228,6 +8289,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "founded-by",
           "orientationMixed": false,
           "predicate": "founded-by",
@@ -8235,6 +8297,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "founded-city",
           "orientationMixed": true,
           "predicate": "founded-in",
@@ -8242,6 +8305,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "continent",
           "orientationMixed": false,
           "predicate": "located-in",
@@ -8249,6 +8313,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "continent",
           "orientationMixed": false,
           "predicate": "located-in-the-continent-of-europe",
@@ -8256,6 +8321,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "spouse",
           "orientationMixed": true,
           "predicate": "married",
@@ -8263,6 +8329,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "official-language",
           "orientationMixed": true,
           "predicate": "official-language",
@@ -8270,6 +8337,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "performed-by",
           "orientationMixed": true,
           "predicate": "performed-by",
@@ -8277,6 +8345,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "position",
           "orientationMixed": false,
           "predicate": "plays",
@@ -8284,6 +8353,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "position",
           "orientationMixed": false,
           "predicate": "plays-the-position",
@@ -8291,6 +8361,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "language",
           "orientationMixed": true,
           "predicate": "speaks",
@@ -8298,6 +8369,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "language",
           "orientationMixed": false,
           "predicate": "speaks-the-language",
@@ -8305,6 +8377,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "work-city",
           "orientationMixed": true,
           "predicate": "worked-in",
@@ -12344,6 +12417,7 @@
       "amendmentA1": [
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "religion",
           "orientationMixed": false,
           "predicate": "affiliated-with",
@@ -12351,6 +12425,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "sport",
           "orientationMixed": false,
           "predicate": "associated-with",
@@ -12358,6 +12433,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "author",
           "orientationMixed": true,
           "predicate": "author",
@@ -12365,6 +12441,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "birth-city",
           "orientationMixed": true,
           "predicate": "birthplace",
@@ -12372,6 +12449,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "birth-city",
           "orientationMixed": false,
           "predicate": "born-in",
@@ -12379,6 +12457,7 @@
         },
         {
           "ambiguousFacts": 1,
+          "asymmetricMixed": true,
           "label812": "capital",
           "orientationMixed": true,
           "predicate": "capital",
@@ -12386,6 +12465,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "ceo",
           "orientationMixed": true,
           "predicate": "chief-executive-officer",
@@ -12393,6 +12473,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "citizen",
           "orientationMixed": true,
           "predicate": "citizen",
@@ -12400,6 +12481,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "continent",
           "orientationMixed": true,
           "predicate": "continent",
@@ -12407,6 +12489,7 @@
         },
         {
           "ambiguousFacts": 9,
+          "asymmetricMixed": true,
           "label812": "created-country",
           "orientationMixed": true,
           "predicate": "country",
@@ -12414,6 +12497,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "created-country",
           "orientationMixed": true,
           "predicate": "created-in",
@@ -12421,6 +12505,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "death-city",
           "orientationMixed": true,
           "predicate": "deathplace",
@@ -12428,6 +12513,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "death-city",
           "orientationMixed": false,
           "predicate": "died-in",
@@ -12435,6 +12521,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "director",
           "orientationMixed": true,
           "predicate": "director",
@@ -12442,6 +12529,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "educated-at",
           "orientationMixed": false,
           "predicate": "educated-at",
@@ -12449,6 +12537,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "employer",
           "orientationMixed": false,
           "predicate": "employed-by",
@@ -12456,6 +12545,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "employer",
           "orientationMixed": true,
           "predicate": "employer",
@@ -12463,6 +12553,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "famous-for",
           "orientationMixed": true,
           "predicate": "famous-for",
@@ -12470,6 +12561,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "founded-by",
           "orientationMixed": true,
           "predicate": "founded-by",
@@ -12477,6 +12569,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "founded-city",
           "orientationMixed": false,
           "predicate": "founded-in",
@@ -12484,6 +12577,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "founded-by",
           "orientationMixed": true,
           "predicate": "founder",
@@ -12491,6 +12585,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "continent",
           "orientationMixed": false,
           "predicate": "located-in",
@@ -12498,6 +12593,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "spouse",
           "orientationMixed": false,
           "predicate": "married",
@@ -12505,6 +12601,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "official-language",
           "orientationMixed": true,
           "predicate": "official-language",
@@ -12512,6 +12609,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "performed-by",
           "orientationMixed": true,
           "predicate": "performed-by",
@@ -12519,6 +12617,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "performed-by",
           "orientationMixed": true,
           "predicate": "performer",
@@ -12526,6 +12625,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "position",
           "orientationMixed": false,
           "predicate": "plays",
@@ -12533,6 +12633,7 @@
         },
         {
           "ambiguousFacts": 2,
+          "asymmetricMixed": true,
           "label812": "position",
           "orientationMixed": true,
           "predicate": "position",
@@ -12540,6 +12641,7 @@
         },
         {
           "ambiguousFacts": 2,
+          "asymmetricMixed": true,
           "label812": "religion",
           "orientationMixed": true,
           "predicate": "religion",
@@ -12547,6 +12649,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "language",
           "orientationMixed": false,
           "predicate": "speaks",
@@ -12554,6 +12657,7 @@
         },
         {
           "ambiguousFacts": 4,
+          "asymmetricMixed": true,
           "label812": "sport",
           "orientationMixed": true,
           "predicate": "sport",
@@ -12561,6 +12665,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "spouse",
           "orientationMixed": true,
           "predicate": "spouse",
@@ -12568,6 +12673,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": true,
           "label812": "educated-at",
           "orientationMixed": true,
           "predicate": "university",
@@ -12575,6 +12681,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "work-city",
           "orientationMixed": false,
           "predicate": "worked-in",
@@ -12582,6 +12689,7 @@
         },
         {
           "ambiguousFacts": 0,
+          "asymmetricMixed": false,
           "label812": "work-city",
           "orientationMixed": false,
           "predicate": "workplace",

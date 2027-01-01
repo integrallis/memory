@@ -131,6 +131,32 @@ class OrientationTest(unittest.TestCase):
         self.assertFalse(L.orientation_mixed(['{S} was founded by {O}']))
 
 
+class SymmetricTest(unittest.TestCase):
+    def test_spouse_mixing_keeps_one_domain_but_founded_by_does_not(self):
+        self.assertFalse(L.asymmetric_mixed(['{S} is married to {O}', '{O} is married to {S}']))
+        self.assertTrue(L.orientation_mixed(['{S} is married to {O}', '{O} is married to {S}']))
+        self.assertTrue(L.asymmetric_mixed(['{S} was founded by {O}', '{O} was founded by {S}']))
+        self.assertTrue(L.asymmetric_mixed(['{S} is married to {O}', '{O} is married to {S}',
+                                            '{S} was founded by {O}', '{O} was founded by {S}']))
+
+
+class SpanAndCountTest(unittest.TestCase):
+    def test_overlapping_subject_and_object_spans_are_no_support(self):
+        self.assertIsNone(L.template('New York is in New York State', 'new york', 'new york state'))
+        self.assertIsNone(L.template('Paris is Paris', 'paris', 'paris'))
+        # Each span occurs once, and they overlap on "york".
+        self.assertIsNone(L.template('New York State is large', 'new york', 'york state'))
+        self.assertEqual(L.template('Paris is in France', 'paris', 'france'), '{S} is in {O}')
+
+    def test_supported_facts_count_facts_with_any_support(self):
+        facts = [fact('paris', 'capital-of', 'France'), fact('rome', 'capital-of', 'Italy'),
+                 fact('nobody', 'capital-of', 'Nowhere'), fact('L. Ron Hubbard', 'founder', 'Scientology')]
+        result = L.labels([{'chunk': 0, 'extracted': facts}], [CHUNK])
+        self.assertEqual(result['coverage']['supportedFacts'], 3)
+        self.assertEqual(result['coverage']['facts'], 4)
+        self.assertEqual(result['coverage']['unsupportedFacts'], 1)
+
+
 class CoverageRuleTest(unittest.TestCase):
     def test_a_pass_needs_eighty_percent_of_moving_claims_labelled(self):
         self.assertTrue(L.covered(moves=10, unlabelled=2))
