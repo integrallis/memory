@@ -330,6 +330,7 @@ UNCOVERED_REASON = {
     "2026-12-30-tiered-context": "native-session representation and scoped-expansion conformance; actual-token overruns and additional expansion costs retained, no reader-quality or hard-token-budget qualification",
     "2026-12-30-dream-stage-applicability": "per-stage native-dialogue proposal counts and citation conformance; no accepted generation or reader-quality qualification",
     "2026-12-31-predicate-fragmentation": "retrospective count of predicate spellings inside and outside the fed-back top 80 on the committed CR claim sets; two of eight samples, no gold-answer dependence or accuracy claim",
+    "2026-12-31-predicate-consolidation-dry-run": "listing of the production dry-run plans #812 retained, with evidence counts and fragmentation before and after; nothing applied, one dataset, no CR accuracy claim",
     "2026-12-30-domain-agreement": "retrospective source-grounded predicate safety screen and production dry-run evidence counts; incomplete label coverage, no applied-pass CR accuracy or cross-dataset qualification",
     "2026-12-30-recipe-rebuild": "full equal-dimension embedding-recipe rebuild, real-model parity and descriptive component cost on one native scope; no retrieval-quality or deployment latency claim",
     "2026-12-30-claim-neighbourhood": "same-host indexed claim-graph preparation comparison with ordered walk oracle; no scope-union, retrieval-quality or server latency claim",

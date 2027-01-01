@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
@@ -29,7 +30,10 @@ import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
 import com.jayway.jsonpath.JsonPath;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +43,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -51,6 +57,15 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class PredicateConsolidationReviewHttpTest {
+
+  /** A readable journal, so a test can read back what applying a plan wrote (#53). */
+  @DynamicPropertySource
+  static void journal(DynamicPropertyRegistry registry) throws IOException {
+    var file = Files.createTempDirectory("consolidation-review-").resolve("journal.ndjson");
+    file.toFile().deleteOnExit();
+    file.getParent().toFile().deleteOnExit();
+    registry.add("memory.server.audit.journal", file::toString);
+  }
 
   @TestConfiguration
   static class Toys {
@@ -274,5 +289,39 @@ class PredicateConsolidationReviewHttpTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"userId\":\"da-dov\"}"))
         .andExpect(status().isBadRequest());
+  }
+
+  /**
+   * #53 over REST: a domain-agreement plan accepted through its review item journals, on every line
+   * the application writes, the gate that decided the merge and the evidence it decided on, and the
+   * journal route returns those lines to the user.
+   */
+  @Test
+  void acceptingADomainAgreementPlanJournalsTheGateAndItsEvidence() throws Exception {
+    claim("da-gil", "p1", "porto", "location", "Portugal");
+    claim("da-gil", "b1", "braga", "located-in", "Portugal");
+    String item = JsonPath.read(queue("da-gil"), "$.data.item.id");
+
+    resolve("da-gil", item, "ACCEPT_CANDIDATE", 200);
+
+    var body =
+        mvc.perform(get("/api/v1/journal").param("userId", "da-gil"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    List<String> lines = JsonPath.read(body, "$.data");
+    var applied =
+        lines.stream()
+            .map(AdmissionJournal.Entry::parse)
+            .filter(e -> e.detail().startsWith("re-keyed by predicate consolidation"))
+            .toList();
+    assertThat(applied).isNotEmpty();
+    assertThat(applied)
+        .allSatisfy(
+            e ->
+                assertThat(e.detail())
+                    .contains("signal domain-agreement threshold=0.5")
+                    .contains("objects located-in ~ location 1/1 shared (Jaccard 1.000)"));
   }
 }

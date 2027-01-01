@@ -6062,13 +6062,21 @@ public final class MemoryStore implements AutoCloseable {
             "predicate consolidation plan is stale: expected "
                 + plan.fingerprint()
                 + ", current "
-                + fingerprint,
+                + fingerprint
+                + "; signal "
+                + plan.signal(),
             authority,
             now,
             List.of());
         throw new StaleWriteException(plan.id(), plan.fingerprint(), fingerprint, null);
       }
       requireMayRekey(scope, plan.id(), authority, now);
+      // The gate's decision and its evidence, from the read the fingerprint just matched (#53).
+      var evidence =
+          com.integrallis.memory.core.consolidation.PredicateConsolidation.mergeEvidence(
+              plan,
+              com.integrallis.memory.core.consolidation.PredicateConsolidation.objectDomains(
+                  records));
       var byId = new java.util.HashMap<String, MemoryRecord>();
       records.forEach(r -> byId.put(r.id(), r));
       var targets = new java.util.HashMap<String, String>();
@@ -6148,7 +6156,8 @@ public final class MemoryStore implements AutoCloseable {
                 + ": "
                 + old.metadata().get("predicate")
                 + " -> "
-                + replacement.metadata().get("predicate");
+                + replacement.metadata().get("predicate")
+                + evidenceOf(evidence, old.metadata().get("predicate"));
         journalConsolidation(
             old,
             AdmissionJournal.Outcome.RETIRED,
@@ -6173,7 +6182,8 @@ public final class MemoryStore implements AutoCloseable {
             pair[1].id(),
             "predicate consolidation "
                 + plan.id()
-                + ": later claim bounded the earlier one under the merged key",
+                + ": later claim bounded the earlier one under the merged key"
+                + evidenceOf(evidence, pair[0].metadata().get("predicate")),
             authority,
             now,
             List.of());
@@ -6181,6 +6191,12 @@ public final class MemoryStore implements AutoCloseable {
       return new com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome(
           plan.id(), versions, fired.size());
     }
+  }
+
+  /** {@code "; <evidence>"} for a predicate in one of the plan's merges, else nothing. */
+  private static String evidenceOf(java.util.Map<String, String> evidence, String predicate) {
+    var line = predicate == null ? null : evidence.get(predicate);
+    return line == null ? "" : "; " + line;
   }
 
   /**
