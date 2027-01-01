@@ -374,6 +374,30 @@ class OptimisticTrunkEmbeddingTest {
     }
   }
 
+  /**
+   * A preparation that throws is no lost race (review of #856): the rebuild commits under the lock
+   * as before #656, and the lock-fallback counter, which counts only exhausted attempts, stays 0.
+   */
+  @Test
+  void aPreparationThatThrowsRunsUnderTheLockWithoutCountingAFallback() {
+    var embedder = new Staged();
+    try (var memory = memory(embedder)) {
+      igor(memory);
+      var once = new AtomicBoolean();
+      embedder.when.set(text -> text.contains(" — ") && once.compareAndSet(false, true));
+      embedder.hook.set(
+          () -> {
+            throw new IllegalStateException("embedder down once");
+          });
+      rebuild(memory);
+      assertThat(once.get()).isTrue();
+      assertThat(memory.trunkEmbeddingLockFallbacks()).isZero();
+      assertThat(memory.trunkEmbeddingRetries()).isZero();
+      assertThat(currentTrunks(memory)).anyMatch(t -> t.content().contains("Kyiv"));
+      assertNoStaleEmbedding(memory);
+    }
+  }
+
   /** Nothing racing: one preparation, no retry, no fallback, and nothing embedded twice. */
   @Test
   void anUncontendedRebuildEmbedsEachChangedTrunkOnce() {

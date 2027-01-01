@@ -1694,6 +1694,7 @@ public final class Memory implements AutoCloseable {
               ClaimTrunk.Rederived>
           locked) {
     var prepared = new java.util.concurrent.ConcurrentHashMap<String, float[]>();
+    var unprepared = false;
     for (var attempt = 1; attempt <= MAX_TRUNK_EMBEDDING_ATTEMPTS; attempt++) {
       try {
         for (var record : plan.get()) {
@@ -1702,10 +1703,11 @@ public final class Memory implements AutoCloseable {
             prepared.computeIfAbsent(text, embedder::embed);
           }
         }
-      } catch (RuntimeException unprepared) {
+      } catch (RuntimeException failedPreparation) {
         // A preparation that fails (the embedder down, say) changes nothing; the work runs under
         // the lock as before #656, so a removal still retires the trunk narrating what was removed
         // before the same failure reaches deriveTrunks.
+        unprepared = true;
         break;
       }
       var done =
@@ -1720,7 +1722,9 @@ public final class Memory implements AutoCloseable {
       }
       trunkEmbeddingRetries.incrementAndGet();
     }
-    trunkEmbeddingLockFallbacks.incrementAndGet();
+    if (!unprepared) {
+      trunkEmbeddingLockFallbacks.incrementAndGet();
+    }
     return locked.apply(planned -> true, text -> preparedOrEmbedded(prepared, text));
   }
 
@@ -1782,7 +1786,8 @@ public final class Memory implements AutoCloseable {
 
   /**
    * Trunk operations that committed under the lock, embedding there, after {@link
-   * #MAX_TRUNK_EMBEDDING_ATTEMPTS} stale preparations (#656).
+   * #MAX_TRUNK_EMBEDDING_ATTEMPTS} stale preparations (#656). A preparation that threw (the
+   * embedder down) also runs under the lock, but is not counted here: it is no lost race.
    */
   public long trunkEmbeddingLockFallbacks() {
     return trunkEmbeddingLockFallbacks.get();
@@ -2033,39 +2038,143 @@ public final class Memory implements AutoCloseable {
     // refused if the segment is erased while the rebuild runs.
     var readEpoch = engine.erasureEpoch(scope);
     var prepared = new java.util.HashMap<String, float[]>();
+    var timing = new RebuildTiming(scope);
+    try {
+      return rebuildOptimistically(
+          who, scope, strategy, maxHops, maxClaims, now, readEpoch, prepared, timing);
+    } finally {
+      timing.log();
+    }
+  }
+
+  /**
+   * One rebuild's phases (#656 diagnostics): per attempt, the time preparing outside the lock,
+   * waiting for the lock and holding it, and whether the attempt committed; logged at INFO once per
+   * rebuild so a benchmark's server log carries them beside its request intervals.
+   */
+  private static final class RebuildTiming {
+    private final MemoryScope scope;
+    private final StringBuilder attempts = new StringBuilder();
+    private int count;
+    private int embedded;
+    private String outcome = "failed";
+
+    RebuildTiming(MemoryScope scope) {
+      this.scope = scope;
+    }
+
+    void attempt(String kind, long prepareNs, long waitNs, long holdNs, boolean committed) {
+      count++;
+      attempts
+          .append(count == 1 ? "" : ",")
+          .append(kind)
+          .append('(')
+          .append(prepareNs / 1_000_000)
+          .append('/')
+          .append(waitNs / 1_000_000)
+          .append('/')
+          .append(holdNs / 1_000_000)
+          .append(committed ? "/commit" : "/stale")
+          .append(')');
+      if (committed) {
+        outcome = kind;
+      }
+    }
+
+    void embedded(int n) {
+      embedded += n;
+    }
+
+    void log() {
+      System.getLogger(Memory.class.getName())
+          .log(
+              System.Logger.Level.INFO,
+              "trunk rebuild {0}: outcome={1} attempts={2} embedded={3}"
+                  + " phases(prepare/lockWait/lockHold ms)=[{4}]",
+              scope.segmentKey(),
+              outcome,
+              String.valueOf(count),
+              String.valueOf(embedded),
+              attempts.toString());
+    }
+  }
+
+  private List<String> rebuildOptimistically(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.core.graph.TrunkStrategy strategy,
+      int maxHops,
+      int maxClaims,
+      Instant now,
+      long readEpoch,
+      java.util.Map<String, float[]> prepared,
+      RebuildTiming timing) {
+    var unprepared = false;
     for (var attempt = 1; attempt <= MAX_TRUNK_EMBEDDING_ATTEMPTS; attempt++) {
       // The instant asked for, unless a write changed the trunks while this rebuild prepared: then
       // the instant the write is not before (laterOf), as the write's own re-derivation already
       // ran and this commit replaces it. Before #656 the write waited for the rebuild instead.
       var at = attempt == 1 ? now : laterOf(now);
+      var started = System.nanoTime();
       try {
         for (var text : rebuildPlan(who, scope, strategy, maxHops, maxClaims, at).textsToEmbed()) {
-          prepared.computeIfAbsent(text, embedder::embed);
+          if (!prepared.containsKey(text)) {
+            prepared.put(text, embedder.embed(text));
+            timing.embedded(1);
+          }
         }
-      } catch (RuntimeException unprepared) {
+      } catch (RuntimeException failedPreparation) {
         // The rebuild runs under the lock as before #656, and meets the same failure there.
+        timing.attempt("unprepared", System.nanoTime() - started, 0, 0, false);
+        unprepared = true;
         break;
       }
+      var preparedAt = System.nanoTime();
+      var held = new long[1];
       var written =
           ClaimTrunk.underSegmentLock(
               scope,
-              () ->
-                  rebuildTrunksLocked(
-                      who, scope, strategy, maxHops, maxClaims, at, readEpoch, prepared));
+              () -> {
+                held[0] = System.nanoTime();
+                return rebuildTrunksLocked(
+                    who, scope, strategy, maxHops, maxClaims, at, readEpoch, prepared);
+              });
+      var done = System.nanoTime();
+      timing.attempt(
+          "optimistic",
+          preparedAt - started,
+          held[0] - preparedAt,
+          done - held[0],
+          written != null);
       if (written != null) {
         return written;
       }
       trunkEmbeddingRetries.incrementAndGet();
     }
-    trunkEmbeddingLockFallbacks.incrementAndGet();
-    return ClaimTrunk.underSegmentLock(
-        scope,
-        () -> {
-          var at = laterOf(now);
-          var plan = rebuildPlan(who, scope, strategy, maxHops, maxClaims, at);
-          return commitRebuild(
-              who, scope, at, plan, readEpoch, text -> preparedOrEmbedded(prepared, text));
-        });
+    if (!unprepared) {
+      trunkEmbeddingLockFallbacks.incrementAndGet();
+    }
+    var waiting = System.nanoTime();
+    var held = new long[1];
+    try {
+      return ClaimTrunk.underSegmentLock(
+          scope,
+          () -> {
+            held[0] = System.nanoTime();
+            var at = laterOf(now);
+            var plan = rebuildPlan(who, scope, strategy, maxHops, maxClaims, at);
+            return commitRebuild(
+                who, scope, at, plan, readEpoch, text -> preparedOrEmbedded(prepared, text));
+          });
+    } finally {
+      var done = System.nanoTime();
+      timing.attempt(
+          "underLock",
+          0,
+          (held[0] == 0 ? done : held[0]) - waiting,
+          held[0] == 0 ? 0 : done - held[0],
+          true);
+    }
   }
 
   /**

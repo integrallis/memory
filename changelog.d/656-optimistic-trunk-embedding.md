@@ -15,3 +15,7 @@
 - memory-server's test JVMs get a 2 GiB heap. `LocalModelsContextBoundTest` opens a real Qwen3 0.6B
   model and ran out of Gradle's default 512 MiB in the full suite, on main locally and on #856 in
   CI, while passing alone.
+- A trunk rebuild logs one INFO line with its outcome, attempts, texts embedded and, per attempt,
+  milliseconds preparing, waiting for the segment lock and holding it (#656 diagnostics).
+  `trunkEmbeddingLockFallbacks` no longer counts a preparation that threw. The diagnostic harness
+  `trunk_rebuild_diagnostic.py` collects those lines under the contended rebuild loop.
