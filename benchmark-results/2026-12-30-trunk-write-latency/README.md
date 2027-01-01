@@ -184,17 +184,38 @@ checks the build identity, and applies both rules. Its output is
 
   This is a cross-run comparison on two ccx33 instances, not a paired estimate.
 
-What the table also shows, and the rules do not weigh:
-- **Rebuilds became much slower and much rarer under contention.** A contended fork completed
-  9 to 11 rebuilds with a p50 of 15.2 to 23.6 s. Attempt 4's contended forks completed 210 each,
-  with a p50 of 0.73 to 0.76 s.
-- The likely reason is that each write during a rebuild's preparation makes the plan stale, so the
-  rebuild prepares again and, after three attempts, commits under the lock. This run did not
-  capture the retry and fallback counts per fork (the amendment says so), so that explanation is
-  believed, not measured.
-- Part of the lower write contention may therefore come from fewer rebuilds holding the lock, not
-  only from shorter holds.
-- Both contended arms ran a client calling `POST /trunks` continuously, and every measured write
-  overlapped a rebuild (100 of 100 per method).
-- The trade is fresher writes for slower trunk rebuilds under write load. Whether that is
-  acceptable is a design decision, not something the frozen rule decides.
+What the table also shows, and the rules do not weigh (wording corrected after review of #856):
+- **Rule 2 mixes two effects.** The contended arm's rebuild client is closed-loop: it calls
+  `POST /trunks` again as soon as the previous call returns. Rebuilds became much slower, so the
+  contended forks ran far fewer of them: 9 to 11 per fork at a p50 of 15.2 to 23.6 s, against
+  attempt 4's 210 at 0.73 to 0.76 s. The lower write p99 ratios therefore combine fewer rebuilds
+  with shorter lock holds, and this run cannot separate the two.
+- **p99 here rests on very few writes.** Nearest-rank p99 over 100 writes per method is the 99th
+  of 100, so each fork's p99 is set by its one or two slowest writes.
+- Every measured write overlapped a rebuild interval (100 of 100 per method). A rebuild's interval
+  now includes time it spends outside the lock, so overlap no longer implies waiting for it.
+- The owner did not accept the rebuild slowdown (2027-01-01). The cause is in the diagnostic
+  below, and attempt 5 is not the design's qualifying run.
+
+### Diagnostic, 2027-01-01: why optimistic rebuilds were slow (not a measurement of record)
+
+A ccx33 (server 184216742, about 12 minutes, deleted in the pull) ran commit `13adec599`. That
+commit adds per-rebuild phase logging. It also ran `memory-bench/harness/trunk_rebuild_diagnostic.py`:
+the native seed, then the first 60 trace commands with the same closed-loop rebuild client.
+`diagnostic-2027-01-01-rebuild-phases/` keeps the server log and the harness's JSON, and
+`python3 regenerate_diagnostic.py` re-derives
+[`diagnostic-2027-01-01-rebuild-phases.txt`](diagnostic-2027-01-01-rebuild-phases.txt). No rule
+reads it. What it shows:
+- **Validation by re-planning costs what a whole old rebuild did.** Every lock hold of an
+  optimistic attempt was 0.73 to 1.38 s, the time to plan the segment again, and almost every
+  attempt found its plan stale.
+- **Each rebuild embeds hundreds of trunk texts, not a few.** One claim is cited by many trunks,
+  so the writes during one rebuild change many trunks. Rebuilds embedded 206, 247, 485 and 94
+  texts while preparing, with preparation phases of up to 35.8 s. A longer rebuild sees more
+  writes, and a closed-loop client starts the next rebuild at once.
+- **The under-lock fallback is the worst case.** It embeds the missing texts under the lock, and
+  held it for 8.3 s and 40.5 s. The 37 to 42 s write maxima come from those holds.
+- **The suggested fix is already how the fallback works.** Prepared embeddings are already reused
+  by text across attempts, and only missing texts are embedded. Embedding only the delta under
+  the lock is the fallback, and it is what held the lock for 8 to 40 s. It does not restore the
+  rebuild's cost.

@@ -19,3 +19,7 @@
   milliseconds preparing, waiting for the segment lock and holding it (#656 diagnostics).
   `trunkEmbeddingLockFallbacks` no longer counts a preparation that threw. The diagnostic harness
   `trunk_rebuild_diagnostic.py` collects those lines under the contended rebuild loop.
+- Trunk contention study (#656): a diagnostic ccx33 run shows what made optimistic rebuilds slow.
+  Re-planning under the lock cost what a whole earlier rebuild did. Each rebuild embedded hundreds
+  of trunk texts, because one claim is cited by many trunks. The under-lock fallback held the lock
+  for 8 to 40 s. `regenerate_diagnostic.py` re-derives it (diagnostic only, no rule).

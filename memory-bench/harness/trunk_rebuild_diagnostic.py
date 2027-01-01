@@ -19,7 +19,7 @@ import trunk_latency as driver
 import trunk_workload
 
 LINE = re.compile(
-    r'trunk rebuild (?P<segment>\S+): outcome=(?P<outcome>\S+) attempts=(?P<attempts>\d+)'
+    r'trunk rebuild (?P<segment>.+?): outcome=(?P<outcome>\S+) attempts=(?P<attempts>\d+)'
     r' embedded=(?P<embedded>\d+) phases\(prepare/lockWait/lockHold ms\)=\[(?P<phases>[^\]]*)\]')
 PHASE = re.compile(r'(?P<kind>\w+)\((?P<prepare>\d+)/(?P<wait>\d+)/(?P<hold>\d+)/(?P<end>\w+)\)')
 
