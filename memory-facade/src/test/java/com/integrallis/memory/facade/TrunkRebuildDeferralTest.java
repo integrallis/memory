@@ -707,6 +707,68 @@ class TrunkRebuildDeferralTest {
     }
   }
 
+  /**
+   * Review of #856's under-lock rebuild probe: as {@link
+   * #anOlderRebuildDoesNotCommitBesideATrunkANewerOneWroteForANewAnchor}, but the newer rebuild's
+   * preparation throws once, so it rebuilds under the lock as before #656. What that path writes
+   * reaches the change log too, so the older rebuild defers the anchors it touched.
+   */
+  @Test
+  void anOlderRebuildDoesNotCommitBesideAnUnderLockRebuild() throws Exception {
+    var embedder = new Staged();
+    try (var memory = memory(embedder)) {
+      memory.remember(SELF, claim("spouse", "igor-of-kiev", "spouse", "Olga of Kiev", 1));
+      memory.remember(SELF, claim("o1", "olga-of-kiev", "title", "Regent", 2));
+      var parked = new CountDownLatch(1);
+      var release = new CountDownLatch(1);
+      var once = new AtomicBoolean();
+      var failOnce = new AtomicBoolean();
+      embedder.when.set(
+          text ->
+              text.contains(" — ")
+                  && ((text.contains("Christian") && !failOnce.get())
+                      || (text.contains("olga") && !once.get())));
+      embedder.hook.set(
+          () -> {
+            if (parked.getCount() == 0 && failOnce.compareAndSet(false, true)) {
+              throw new IllegalStateException("embedder down once");
+            }
+            if (once.compareAndSet(false, true)) {
+              parked.countDown();
+              try {
+                release.await(30, TimeUnit.SECONDS);
+              } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+              }
+            }
+          });
+      var pool = Executors.newFixedThreadPool(2);
+      try {
+        var older =
+            pool.submit(
+                () -> memory.rebuildTrunks(SELF, JORDAN, TrunkStrategy.fixed(1), 1, 40, LATER));
+        assertThat(parked.await(30, TimeUnit.SECONDS)).isTrue();
+        memory.remember(SELF, claim("o2", "olga-of-kiev", "faith", "Christian", 3));
+        pool.submit(() -> memory.rebuildTrunks(SELF, JORDAN, TrunkStrategy.fixed(1), 1, 40, LATER))
+            .get(30, TimeUnit.SECONDS);
+        release.countDown();
+        older.get(30, TimeUnit.SECONDS);
+      } finally {
+        release.countDown();
+        pool.shutdownNow();
+      }
+      assertThat(failOnce.get()).as("the newer rebuild's preparation threw").isTrue();
+      var byAnchor = new java.util.HashMap<String, Integer>();
+      currentTrunks(memory)
+          .forEach(t -> byAnchor.merge(t.metadata().get(ClaimTrunk.ANCHOR_KEY), 1, Integer::sum));
+      assertThat(byAnchor.values())
+          .as("one current trunk per anchor " + byAnchor)
+          .allMatch(n -> n == 1);
+      assertThat(currentTrunks(memory)).anyMatch(t -> t.content().contains("Christian"));
+      assertNoStaleEmbedding(memory);
+    }
+  }
+
   /** Nothing racing: nothing is deferred or forced, and every changed trunk is committed. */
   @Test
   void anUncontendedRebuildDefersNothing() throws ExecutionException, InterruptedException {

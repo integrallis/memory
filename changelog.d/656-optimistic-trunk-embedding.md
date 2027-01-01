@@ -22,3 +22,9 @@
   contended rebuild p50 was 4,498.9 ms against a bound of 896.9 ms, and the p99 was 45,732.7 ms
   against 45,718.7 ms. The owner accepted the build, treating rebuild latency as background work;
   cutting it under write load is #870.
+- Breaking, `memory-core` (#656): `ClaimTrunk.rederiveCiting` and `ClaimTrunk.rederiveSuperseded`
+  now take the re-derivation's instant as a `Supplier<Instant>`, read under the segment lock, and a
+  `ready` predicate asked before anything changes. The new `ClaimTrunk.planCiting`,
+  `ClaimTrunk.planSuperseded` and `ClaimTrunk.rederivedFrom` compute replacements without changing
+  anything, and `ClaimTrunk.Rederived.NOT_READY` is what a refused `ready` returns. The earlier
+  signatures of both, which took an `Instant` and no `ready`, are removed.
