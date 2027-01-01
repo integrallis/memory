@@ -97,6 +97,22 @@ final class ToolCalls {
     return ChatMessages.toChatMessage(turn);
   }
 
+  /**
+   * The tool-call ids {@code kept} names (#460): an AI message's request ids, or the id a tool
+   * result answers. Registered with working memory so author erasure binds each result to its call.
+   */
+  static java.util.Set<String> callIds(String kept) {
+    var fields = split(kept);
+    var ids = new java.util.LinkedHashSet<String>();
+    if (!fields.isEmpty() && fields.getFirst().equals("ai")) {
+      for (var i = 1; i + 2 < fields.size(); i += 3) ids.add(fields.get(i));
+    } else if (fields.size() == 3 && fields.getFirst().equals("tool")) {
+      ids.add(fields.get(1));
+    }
+    ids.remove("");
+    return ids;
+  }
+
   /** Whether {@code turn} is an AI message that requested tools. */
   static boolean requestsTools(MemoryMessage turn, Map<String, String> data) {
     var kept = data.get(keyOf(turn));

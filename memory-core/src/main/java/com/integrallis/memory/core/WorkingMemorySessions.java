@@ -206,6 +206,10 @@ public final class WorkingMemorySessions {
   private final Map<String, java.util.function.Predicate<String>> structuralKeys =
       new java.util.concurrent.ConcurrentHashMap<>();
 
+  /** Turn data an adapter registered as naming tool-call ids ({@link #registerToolCallIds}). */
+  private final Map<String, java.util.function.Function<String, java.util.Set<String>>>
+      toolCallIds = new java.util.concurrent.ConcurrentHashMap<>();
+
   /**
    * What working memory has dropped without promoting since this instance started (#294).
    *
@@ -1035,6 +1039,36 @@ public final class WorkingMemorySessions {
   private boolean isStructural(String key, String value) {
     var rule = structuralKeys.get(key);
     return rule != null && value != null && rule.test(value);
+  }
+
+  /**
+   * Registers turn data under {@code prefix} (followed by the turn's id, as {@link
+   * #registerTurnData}) as naming tool-call ids (#460): {@code callIds} answers, for the value kept
+   * about an assistant turn, the ids of the tool calls it made, and for a tool turn, the ids of the
+   * calls it answers. Author erasure binds each tool result to the call that opened it, so a reply
+   * takes exactly its own tool results however invocations interleave. A tool turn with no id named
+   * is bound to nothing, and a reply near one is refused rather than guessed.
+   */
+  public void registerToolCallIds(
+      String prefix, java.util.function.Function<String, java.util.Set<String>> callIds) {
+    toolCallIds.putIfAbsent(
+        Objects.requireNonNull(prefix, "prefix"), Objects.requireNonNull(callIds, "callIds"));
+  }
+
+  /** The tool-call ids {@code turn}'s registered data names; empty when none can be read. */
+  private java.util.Set<String> callIdsOf(MemoryMessage turn, Map<String, String> data) {
+    var out = new java.util.HashSet<String>();
+    toolCallIds.forEach(
+        (prefix, decode) -> {
+          var value = data.get(prefix + turn.turnId());
+          if (value == null) return;
+          try {
+            for (var id : decode.apply(value)) if (id != null && !id.isBlank()) out.add(id);
+          } catch (RuntimeException malformed) {
+            // Unreadable: bound to nothing, so a reply near it refuses.
+          }
+        });
+    return out;
   }
 
   /**
@@ -3076,25 +3110,42 @@ public final class WorkingMemorySessions {
                 // answers (a tool call) and comes before its last one (the final answer); one after
                 // the last linked answer means no final answer is held, and one after anything else
                 // may be another request's: both undecidable, so refused (rr #861).
+                // With call ids (rr2 #861), a tool result is this question's only when its ids were
+                // opened by the question's own linked calls.
+                var opened = new java.util.HashSet<String>();
+                for (var turn : turns) {
+                  if (question.turnId().equals(linked.get(turn.turnId())))
+                    opened.addAll(callIdsOf(turn, memory.data()));
+                }
+                var taken = new java.util.HashSet<String>();
                 var trip = false;
+                var decided = true;
                 for (int j = i + 1; j < turns.size(); j++) {
                   var next = turns.get(j);
                   if (next.role() == MemoryMessage.Role.USER && j > lastAnswer) break;
                   if (next.role() == MemoryMessage.Role.USER) trip = false;
                   if (next.role() == MemoryMessage.Role.ASSISTANT) {
                     if (!linked.containsKey(next.turnId())) {
-                      unresolved.add(ref.apply(question.turnId()));
+                      decided = false;
                       break;
                     }
                     trip = question.turnId().equals(linked.get(next.turnId()));
                   }
                   if (next.role() == MemoryMessage.Role.TOOL) {
-                    if (!trip || j > lastAnswer) {
-                      unresolved.add(ref.apply(question.turnId()));
+                    var answers = callIdsOf(next, memory.data());
+                    if (!trip || j > lastAnswer || !opened.containsAll(answers)) {
+                      decided = false;
                       break;
                     }
-                    of.get(ref.apply(question.turnId())).add(ref.apply(next.turnId()));
+                    taken.add(next.turnId());
                   }
+                }
+                if (decided && toolResultMayBeOurs(turns, i + 1, taken, opened, memory.data()))
+                  decided = false;
+                if (decided) {
+                  taken.forEach(id -> of.get(ref.apply(question.turnId())).add(ref.apply(id)));
+                } else {
+                  unresolved.add(ref.apply(question.turnId()));
                 }
                 continue;
               }
@@ -3131,10 +3182,27 @@ public final class WorkingMemorySessions {
                     end++;
                   }
                   if (turns.get(end).role() != MemoryMessage.Role.ASSISTANT) decidable = false;
-                  var beyond = end + 1;
-                  while (beyond < turns.size()
-                      && turns.get(beyond).role() == MemoryMessage.Role.USER) beyond++;
-                  if (beyond < turns.size() && turns.get(beyond).role() == MemoryMessage.Role.TOOL)
+                  // Tool results bind to calls by id (rr2 #861): one in the run must answer a call
+                  // of the run; one with no id in it is this run's only when no earlier question
+                  // could have opened it. Outside the run, one bound to this run's calls, or bound
+                  // to nothing, may be this round trip's.
+                  var opened = new java.util.HashSet<String>();
+                  var taken = new java.util.HashSet<String>();
+                  for (var turn : reply) {
+                    if (turn.role() == MemoryMessage.Role.ASSISTANT)
+                      opened.addAll(callIdsOf(turn, memory.data()));
+                    taken.add(turn.turnId());
+                  }
+                  var earlierQuestion = false;
+                  for (int k = 0; k < i; k++)
+                    if (turns.get(k).role() == MemoryMessage.Role.USER) earlierQuestion = true;
+                  for (var turn : reply) {
+                    if (turn.role() != MemoryMessage.Role.TOOL) continue;
+                    var answers = callIdsOf(turn, memory.data());
+                    if (answers.isEmpty() ? earlierQuestion : !opened.containsAll(answers))
+                      decidable = false;
+                  }
+                  if (toolResultMayBeOurs(turns, i + 1, taken, opened, memory.data()))
                     decidable = false;
                   if (doubtful || !decidable) {
                     unresolved.add(ref.apply(question.turnId()));
@@ -3157,6 +3225,26 @@ public final class WorkingMemorySessions {
           }
           return new Replies(of, unresolved);
         });
+  }
+
+  /**
+   * Whether a tool result at or after {@code from}, outside {@code taken}, may belong to a round
+   * trip whose calls opened {@code opened} (rr2 #861): one bound to any of those ids, or one bound
+   * to no id at all, since then nothing shows whose call it answers.
+   */
+  private boolean toolResultMayBeOurs(
+      List<MemoryMessage> turns,
+      int from,
+      java.util.Set<String> taken,
+      java.util.Set<String> opened,
+      Map<String, String> data) {
+    for (int k = from; k < turns.size(); k++) {
+      var turn = turns.get(k);
+      if (turn.role() != MemoryMessage.Role.TOOL || taken.contains(turn.turnId())) continue;
+      var answers = callIdsOf(turn, data);
+      if (answers.isEmpty() || !java.util.Collections.disjoint(answers, opened)) return true;
+    }
+    return false;
   }
 
   /** Validates complete plain-text session coverage before a selected erasure mutates any store. */

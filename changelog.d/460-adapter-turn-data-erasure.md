@@ -10,3 +10,8 @@
   tool result and their turn data up to the final answer, not only the first assistant turn. A round
   trip with no final answer held, or one another speaker's turn interrupts, refuses; so does a
   transcript holding a tool result with no question before it.
+- Tool results are bound to their calls by tool-call id when author erasure takes a round trip
+  (#460): `WorkingMemorySessions.registerToolCallIds` (new) lets an adapter name the ids its turn
+  data holds, and the LangChain4j chat memory registers them. A round trip takes exactly the results
+  its own calls opened; an interleaving of two invocations, or a result with no id past an earlier
+  question, refuses.

@@ -88,6 +88,7 @@ final class SessionProviders {
           });
       sessions.onSessionGone(registry::gone);
       sessions.registerTurnData(ToolCalls.PREFIX);
+      sessions.registerToolCallIds(ToolCalls.PREFIX, ToolCalls::callIds);
       sessions.registerTurnData(ContentParts.PREFIX);
     }
     return registry;
