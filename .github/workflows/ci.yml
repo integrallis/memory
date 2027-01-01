@@ -89,7 +89,9 @@ jobs:
           python3 - <<'PY'
           import glob, re
           tests = fails = skipped = 0
-          for f in glob.glob("**/build/test-results/test/*.xml", recursive=True):
+          # Every Test task's results, not only `test`'s: dedicated tasks (realWeightsTest,
+          # contextBoundTest) run real-weights tests in their own JVMs and write their own dirs.
+          for f in glob.glob("**/build/test-results/*/*.xml", recursive=True):
               m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', open(f).read(600))
               if m:
                   tests += int(m[1]); skipped += int(m[2]); fails += int(m[3]) + int(m[4])
@@ -103,7 +105,7 @@ jobs:
           path: |
             build/ci/
             build/consumer-staging/
-            **/build/test-results/test/
+            **/build/test-results/
             **/build/reports/tests/
             memory-server/build/s3-floor-qualification/
           retention-days: 30
