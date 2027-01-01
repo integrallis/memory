@@ -44,6 +44,8 @@ package com.integrallis.memory.api.query;
  * @param sourceChannel whether the source layer is searched as its own ranking (#266)
  * @param temporalWindow whether the question's time window adds a ranking (#68)
  * @param entityBoost whether the entities the query names add a ranking (#71)
+ * @param fusedRerankWindow how many fused places hybrid recall re-ranks by fused score when no
+ *     blend applies (#844); {@code 0} is off
  */
 public record RetrievalSettings(
     boolean semanticEnabled,
@@ -65,7 +67,61 @@ public record RetrievalSettings(
     int profileCadence,
     boolean sourceChannel,
     boolean temporalWindow,
-    boolean entityBoost) {
+    boolean entityBoost,
+    int fusedRerankWindow) {
+
+  /**
+   * The default {@link #fusedRerankWindow()} (#844): 9, the reach the re-rank had while it was a
+   * side effect of the recency lookahead, measured in #723's record to help MRR on LongMemEval-S
+   * and LoCoMo.
+   */
+  public static final int DEFAULT_FUSED_RERANK_WINDOW = 9;
+
+  /** The settings before #844 named the fused-score re-rank: its window is the default, 9. */
+  public RetrievalSettings(
+      boolean semanticEnabled,
+      boolean lexicalEnabled,
+      float similarityFloor,
+      int overFetch,
+      int fusionSmoothing,
+      boolean recencyEnabled,
+      double semanticWeight,
+      boolean diversityEnabled,
+      double diversityLambda,
+      double importanceWeight,
+      int graphHops,
+      boolean narrateExpansion,
+      float difficultyGateThreshold,
+      double trustQuota,
+      FusionType fusionType,
+      int profileCapTokens,
+      int profileCadence,
+      boolean sourceChannel,
+      boolean temporalWindow,
+      boolean entityBoost) {
+    this(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        profileCadence,
+        sourceChannel,
+        temporalWindow,
+        entityBoost,
+        DEFAULT_FUSED_RERANK_WINDOW);
+  }
 
   /** The eighteen-component form, for callers written before the fusion lists (#68, #71). */
   public RetrievalSettings(
@@ -188,6 +244,10 @@ public record RetrievalSettings(
     if (profileCadence < 0) {
       throw new IllegalArgumentException("profileCadence must not be negative: " + profileCadence);
     }
+    if (fusedRerankWindow < 0) {
+      throw new IllegalArgumentException(
+          "fusedRerankWindow must not be negative: " + fusedRerankWindow);
+    }
   }
 
   /**
@@ -269,7 +329,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /**
@@ -306,7 +367,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /**
@@ -338,7 +400,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -372,7 +435,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -406,7 +470,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /** The same settings with a different similarity floor. */
@@ -431,7 +496,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -456,7 +522,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -481,7 +548,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /**
@@ -512,7 +580,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /**
@@ -543,7 +612,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /**
@@ -572,7 +642,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /**
@@ -601,7 +672,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   public RetrievalSettings withProfileCapTokens(int tokens) {
@@ -625,7 +697,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   public RetrievalSettings withProfileCadence(int admissions) {
@@ -649,7 +722,8 @@ public record RetrievalSettings(
         admissions,
         sourceChannel,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /**
@@ -678,7 +752,8 @@ public record RetrievalSettings(
         profileCadence,
         enabled,
         temporalWindow,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /**
@@ -708,7 +783,8 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         enabled,
-        entityBoost);
+        entityBoost,
+        fusedRerankWindow);
   }
 
   /**
@@ -737,7 +813,42 @@ public record RetrievalSettings(
         profileCadence,
         sourceChannel,
         temporalWindow,
-        enabled);
+        enabled,
+        fusedRerankWindow);
+  }
+
+  /**
+   * The fused-score re-rank's window (#844): with no recency or importance blend, hybrid recall's
+   * place n is the best fused score among the first {@code n + window} fused places not yet placed,
+   * because {@code fuseByPlace} scores are not monotone in place. {@code 0} turns the re-rank off,
+   * leaving fused place order; the default is {@link #DEFAULT_FUSED_RERANK_WINDOW}. A single
+   * channel's scores fall with position, so there any window gives the same order.
+   *
+   * @throws IllegalArgumentException if {@code window} is negative
+   */
+  public RetrievalSettings withFusedRerankWindow(int window) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        profileCadence,
+        sourceChannel,
+        temporalWindow,
+        entityBoost,
+        window);
   }
 
   /**
@@ -785,7 +896,10 @@ public record RetrievalSettings(
         + profile
         + (sourceChannel ? " source" : "")
         + (temporalWindow ? " temporalWindow" : "")
-        + (entityBoost ? " entityBoost" : "");
+        + (entityBoost ? " entityBoost" : "")
+        + (fusedRerankWindow == DEFAULT_FUSED_RERANK_WINDOW
+            ? ""
+            : " fusedRerank=" + fusedRerankWindow);
   }
 
   private static void requireUnitInterval(double value, String name) {

@@ -1,17 +1,23 @@
 name: recency-off-by-default
 source: "#842 (owner decision 2026-12-31): recency is off by default; benchmark-results/2026-12-31-842-recency-weight"
 story: >-
-  Started with no retrieval settings, the server ranks by relevance alone: /config reports recency
-  off on the default hybrid route, and a recall still answers.
+  Started with no recency setting, the server ranks by relevance alone: /config reports recency
+  off, and of two memories about the release train the more relevant one leads although it is more
+  than a year old. 276-recency-opt-in is the same corpus with recency switched on, where the fresh
+  one leads.
+# Semantic retrieval, so relevance is one cosine and a recency blend could overturn it; recency
+# itself is left at its default. The old memory is backdated with occurredAt.
 server:
+  env:
+    MEMORY_RETRIEVAL: semantic
   config:
     facts: "false"
     rerank: "false"
-    retrieval: "hybrid floor=0.00 overFetch=4 rrfK=1 recency=off *"
+    retrieval: "semantic floor=0.00 overFetch=4 rrfK=1 recency=off *"
 steps:
-  - remember: {userId: dana, authority: HUMAN, text: "The release train leaves every second Tuesday."}
-  - remember: {userId: dana, authority: HUMAN, text: "Dana's ginger cat is called Marmalade."}
-  - note: relevance alone, so the memory about the release train answers a question about it
-    recall: {userId: dana, query: "when does the release train leave", limit: 1}
+  - remember: {userId: dana, authority: HUMAN, text: "The release train leaves every Tuesday.", occurredAt: "2025-06-01T00:00:00Z"}
+  - remember: {userId: dana, authority: HUMAN, text: "The release train departs on Thursdays now."}
+  - note: relevance alone, so the old memory that answers the question best leads
+    recall: {userId: dana, query: "When does the release train leave?", limit: 2}
     expect:
-      top: {k: 1, text: "The release train leaves every second Tuesday."}
+      top: {k: 1, text: "The release train leaves every Tuesday."}

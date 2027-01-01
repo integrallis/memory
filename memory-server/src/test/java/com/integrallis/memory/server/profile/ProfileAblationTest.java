@@ -271,7 +271,7 @@ class ProfileAblationTest {
                 base,
                 "retrieval",
                 java.util.Optional.of(
-                    new MemoryProfile.Retrieval("lexical", 0, true, "0.80", false, "rrf"))),
+                    new MemoryProfile.Retrieval("lexical", 0, true, "off", false, "rrf"))),
             m -> {
               m.remember(SELF, record(JORDAN, "a", "Apples are red.", Map.of(), T0));
               m.remember(SELF, record(JORDAN, "b", "The sky is blue.", Map.of(), T0));

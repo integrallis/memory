@@ -60,4 +60,4 @@ Gate failures: 0
 | LongMemEval-S (0-499) | 479 | 0.6825 | 0.6945 | +0.0120 | 0.0098 |
 | LoCoMo-10 turns | 1535 | 0.4571 | 0.4630 | +0.0059 | 0.0039 |
 
-**Equivalent: every list matches, so the gain above is retained.**
+**Equivalent: every compared list (L9 at k = 2, 5, 10; L0 at k = 10) matches, so the gain above is retained.**

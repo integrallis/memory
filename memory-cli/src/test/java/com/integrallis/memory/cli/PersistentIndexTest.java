@@ -147,6 +147,16 @@ class PersistentIndexTest {
     return "note " + i + " about topic" + (i % 37) + " and item" + i;
   }
 
+  /** The embedded store the CLI opens ranks without recency, the library default since #842. */
+  @Test
+  void theEmbeddedStoreRanksWithoutRecency() throws IOException {
+    var embedder = new Counting("test:recency-default:1");
+    try (var backend =
+        backend(source(embedder, new AtomicInteger()), sink(new ByteArrayOutputStream()))) {
+      assertThat(backend.openForServing().engine().settings().describe()).contains(" recency=off ");
+    }
+  }
+
   @Test
   void deferredNewIndexStillPurgesItsBytesAfterTheFirstWrite() throws IOException {
     var embedder = new Counting("test:deferred:1");

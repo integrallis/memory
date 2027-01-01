@@ -644,7 +644,7 @@ public record MemoryProfile(
 
     /** The server's defaults, as {@code application.yml} sets them. */
     public static Retrieval defaults() {
-      return new Retrieval("hybrid", 0, true, "0.80", false, "rrf");
+      return new Retrieval("hybrid", 0, true, "off", false, "rrf");
     }
 
     /** The settings these defaults build; the server builds its {@code RetrievalSettings} here. */
@@ -708,7 +708,7 @@ public record MemoryProfile(
 
     /** {@code off}, or the weight as a canonical decimal; refused outside [0, 1]. */
     private static String recency(String value) {
-      var v = lower(value, "0.80");
+      var v = lower(value, "off");
       if (v.equals("off")) {
         return v;
       }

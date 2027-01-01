@@ -137,6 +137,15 @@ class MemoryAutoConfigurationRetrievalTest {
     return memory.recall(WHO, SCOPE, query, 1, MemoryFilter.any(), false).getFirst().content();
   }
 
+  /** The auto-configured memory ranks without recency, the library default since #842. */
+  @Test
+  void theAutoConfiguredMemoryRanksWithoutRecency() {
+    runner.run(
+        context ->
+            assertThat(context.getBean(Memory.class).engine().settings().describe())
+                .contains(" recency=off "));
+  }
+
   @Test
   void fusionChangesWhichMemoryLeads() {
     runner.run(

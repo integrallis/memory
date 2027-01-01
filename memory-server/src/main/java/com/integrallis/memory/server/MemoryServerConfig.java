@@ -586,7 +586,8 @@ public class MemoryServerConfig {
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.server.profile.MemoryProfile.PropertySettings properties,
       @Value("${memory.server.rerank.difficulty-gate:0}") float difficultyGate,
-      @Value("${memory.server.rerank.enabled:false}") boolean rerank) {
+      @Value("${memory.server.rerank.enabled:false}") boolean rerank,
+      @Value("${memory.server.retrieval.fused-rerank-window:9}") int fusedRerankWindow) {
     var applied = profile.retrievalOr(properties);
     // #71/#12: the fusion algorithm, and #289: the difficulty-gated rerank. describe() names both
     // when they leave the default, so the CONFIG line and /config carry them.
@@ -594,6 +595,8 @@ public class MemoryServerConfig {
     settings =
         settings.withDifficultyGateThreshold(
             difficultyGate(difficultyGate, rerank, applied.mode()));
+    // #844: the fused-score re-rank's window, a property only (no profile key); 0 is off.
+    settings = settings.withFusedRerankWindow(fusedRerankWindow);
     if (applied.sourceChannel()) {
       // #266: the source layer as its own retriever; served text changes, so it is a switch.
       System.out.println("[memory-server] retrieval: SOURCE CHANNEL ON — recall fuses source text");

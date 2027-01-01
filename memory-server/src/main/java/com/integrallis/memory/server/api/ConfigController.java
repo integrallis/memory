@@ -359,6 +359,8 @@ public class ConfigController {
     config.put("entityBoost", String.valueOf(retrieval.entityBoost()));
     // #390: the occupancy quota on untrusted results; 1.0 is off.
     config.put("trustQuota", String.valueOf(retrieval.trustQuota()));
+    // #844: hybrid recall's fused-score re-rank window; 0 is off.
+    config.put("fusedRerankWindow", String.valueOf(retrieval.fusedRerankWindow()));
     // #12: adaptive fusion's gate as recalls exercised it, read from the store that fuses:
     // fusion.gate (the rule, or off), and under adaptive the fusion, zeroed-channel and all-flat
     // counts. Counts only: a recall's scores belong to whoever recalled (review of #600).

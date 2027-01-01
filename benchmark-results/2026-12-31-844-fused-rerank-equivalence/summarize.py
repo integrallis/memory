@@ -91,6 +91,6 @@ for title, shards in (("LongMemEval-S (0-499)", ["lme-a", "lme-b"]), ("LoCoMo-10
     sd = math.sqrt(sum((x - mu) ** 2 for x in d) / (n - 1))
     p("| %s | %d | %.4f | %.4f | %+.4f | %.4f |" % (title, n, sum(a[q][0] for q in qs) / n, sum(b[q][0] for q in qs) / n, mu, max(2.0 / n, 1.96 * sd / math.sqrt(n))))
 p("")
-p("**%s**" % ("Equivalent: every list matches, so the gain above is retained." if not failures else "NOT equivalent: see the failures above."))
+p("**%s**" % ("Equivalent: every compared list (L9 at k = 2, 5, 10; L0 at k = 10) matches, so the gain above is retained." if not failures else "NOT equivalent: see the failures above."))
 print("\n".join(out))
 sys.exit(0)
