@@ -240,7 +240,17 @@ val verifyRealWeightsSplit =
             val inAlone = ran(alone.get().asFile)
             val tagged = list.get().asFile.readLines().filter { it.isNotBlank() }.toSet()
             val problems = mutableListOf<String>()
-            (inShared intersect inAlone).forEach { problems += "$it ran in both test and realWeightsTest" }
+            (inShared intersect inAlone).forEach {
+                problems +=
+                    if (it in tagged) {
+                        // JUnit tags some of its methods but not the class: the split is per class.
+                        "$it ran in both test and realWeightsTest: the real-weights tag is on some of its " +
+                            "methods only. Put @Tag(\"real-weights\") on the class, or move the tagged " +
+                            "methods to a class of their own; realWeightsTest runs whole classes, one per JVM."
+                    } else {
+                        "$it ran in both test and realWeightsTest"
+                    }
+            }
             (tagged - inAlone).forEach { problems += "$it carries the real-weights tag but did not run in realWeightsTest" }
             (inAlone - tagged).forEach { problems += "$it ran in realWeightsTest but JUnit resolves no real-weights tag on it" }
             val expected = Properties().apply { fixtures.asFile.reader().use { load(it) } }

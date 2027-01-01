@@ -445,10 +445,14 @@ older purge result even when no new record ID is discovered.
 
 Opaque summaries/data restored into the erased session incarnation are refused on read and purge;
 their provenance cannot establish which text is safe. That incarnation also refuses new opaque
-summaries/data; create a new session incarnation to resume those features. Attachments currently
-lack incarnation/turn provenance, so a session ID with a selected source erasure refuses new
-attachments, and restored attachments cannot be read or certified purged. These cases require
-additional selective coverage; a failed purge remains pending. A writer startup rechecks restored
+summaries/data; create a new session incarnation to resume those features. An attachment put for
+a turn (`putAttachment(session, turnId, content)`, as the LangChain4j chat memory puts a large
+part) is linked to that turn, and to each further turn that puts the same content: the request
+deletes it once no turn the session still holds links it, and keeps it while another turn does. A
+restored copy linked to an erased turn is hidden on read, reopens the purge, and is deleted by it.
+An attachment an earlier build wrote, linked to no
+turn, names no author: the request refuses while one is held, and a restored one cannot be read or
+certified purged. A failed purge remains pending. A writer startup rechecks restored
 long-term records and their source references before serving them. Direct out-of-band mutation of
 an open store is not a supported backup restoration procedure.
 A task's state is covered too. Its structural session data (its kind, its unsettled rule, the ids
