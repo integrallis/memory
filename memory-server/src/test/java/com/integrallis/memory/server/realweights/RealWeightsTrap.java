@@ -37,12 +37,15 @@ import org.junit.platform.launcher.TestPlan;
 
 /**
  * Fails, through the {@code test} task's check of the file it writes, every test in the shared test
- * JVM that reached real model weights through ModelJars, whatever it then did with the failure.
+ * JVM that reached real model weights through ModelJars, whether its load then failed or succeeded
+ * and whatever the test did with the outcome.
  *
  * <p>Two reads every ModelJars route to weights makes are answered by {@link TrappedProperties},
- * which records the test running at the time and answers with a path below a regular file, so the
- * load fails before any download ({@code ModelJarInstaller.install} creates the bundle directory
- * first, ModelJarInstaller.java:218). Both are in modeljars-core 0.1.86:
+ * which records the test running at the time and answers with a path below a regular file. A load
+ * that installs under that path fails before any download ({@code ModelJarInstaller.install}
+ * creates the bundle directory first, ModelJarInstaller.java:218). A load given an explicit, real
+ * cache directory does not use that path and can succeed; it is reported all the same, because
+ * resolving its descriptor made the second read. Both reads are in modeljars-core 0.1.86:
  *
  * <ul>
  *   <li>the weights-cache root, {@code modeljars.cache}, read by {@code
