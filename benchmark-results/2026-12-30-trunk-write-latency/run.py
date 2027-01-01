@@ -108,6 +108,7 @@ def main():
                'status': 'incomplete'}
     if args.plan == 'short':
         receipt['shortProtocolSha256'] = file_hash(HERE / 'PROTOCOL-short.md')
+        receipt['pagedInventoryAmendmentSha256'] = file_hash(HERE / 'AMENDMENT-paged-inventory.md')
     driver.dump(out / 'receipt.json', receipt)
     try:
         dataset = work / 'MQuAKE-CF-3k-v2.json'

@@ -21,6 +21,10 @@ import trunk_workload
 from trunk_latency_report import require, summarize
 
 OWNER, TENANT = 'trunk-owner', 'trunk-latency'
+# GET /records page size for the state check (#840 caps a page at 1000) and a bound on pages, so a
+# server that never stops issuing cursors fails the check instead of looping.
+INVENTORY_PAGE = 1000
+MAX_INVENTORY_PAGES = 10_000
 SCOPE = {'userId': OWNER, 'namespace': TENANT}
 
 
@@ -70,9 +74,26 @@ class Client:
         return row
 
     def records(self):
-        row, value = self.request('GET', '/api/v1/records?' + urlencode(SCOPE))
-        require(row['status'] == 200, 'record inventory failed')
-        return value['data']
+        """Every stored version, read page by page (#840, AMENDMENT-paged-inventory.md).
+
+        Attempt 3's single unpaged read ran the server out of heap; the pages follow the server's
+        Memory-Next-Cursor header until it is absent, and their concatenation is the inventory.
+        """
+        out, cursor, pages = [], None, 0
+        while True:
+            query = dict(SCOPE, limit=INVENTORY_PAGE, **({'cursor': cursor} if cursor else {}))
+            timeout = min(600, self.remaining())
+            require(timeout > 0, 'execution budget exhausted')
+            status, raw, headers = server_auth.principal_request(
+                'GET', self.port, '/api/v1/records?' + urlencode(query), self.token,
+                timeout=timeout, with_headers=True)
+            require(status == 200, 'record inventory failed')
+            out.extend(json.loads(raw)['data'])
+            pages += 1
+            require(pages <= MAX_INVENTORY_PAGES, 'record inventory did not end')
+            cursor = headers.get('memory-next-cursor')
+            if not cursor:
+                return out
 
 
 class Server:
