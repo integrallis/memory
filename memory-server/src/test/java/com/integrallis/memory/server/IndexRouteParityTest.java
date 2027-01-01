@@ -61,7 +61,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * results, the same set. Three embedders: the one-hot stub {@code CliParityTest} boots the server
  * with (the trigger), memory-cli's hashed bag of words, and a real model when its weights load.
  */
-// Opens real weights: runs alone in realWeightsTest (RealWeightsTestsRunAloneTest).
+// Opens real weights: runs alone in realWeightsTest (memory-server/build.gradle.kts).
 @Tag("real-weights")
 class IndexRouteParityTest {
 

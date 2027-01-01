@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
  * Qwen3 0.6B, already on the server's classpath, has a 40,960-token native context, so a capacity
  * of 8192 can only come from the bound.
  */
-// Opens real weights: runs alone in realWeightsTest (RealWeightsTestsRunAloneTest).
+// Opens real weights: runs alone in realWeightsTest (memory-server/build.gradle.kts).
 @Tag("real-weights")
 class LocalModelsContextBoundTest {
 
