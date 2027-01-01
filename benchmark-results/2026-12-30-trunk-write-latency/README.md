@@ -162,3 +162,39 @@ short plan, with the paged state check, on that build, with a fresh baseline arm
 It fixes two rules before data. The first is the within-run rule, unchanged. The second is an
 improvement rule against attempt 4's median paired ratios, using the same 1.20 threshold. The
 amendment also lists its correctness controls.
+
+### Attempt 5 result: contention reduced, at the cost of much slower rebuilds
+
+One ccx33 (server 184131985, fsn1) cloned the public repository at the freeze commit
+`6c69d8be2`, which carries the optimistic build and the amendment. It ran the pilot (projected
+2,399 s, admitted) and the qualification. It existed about 42 minutes and was deleted in the same
+run that pulled its artifacts. `attempt-5-ccx33-optimistic/` keeps every file it produced, with
+hashes. `python3 regenerate_attempt5.py` runs the frozen `report.py` on it and on attempt 4,
+checks the build identity, and applies both rules. Its output is
+[`attempt-5-result.txt`](attempt-5-result.txt).
+
+- Controls: the functional control and every fork's state and content checks passed, and every
+  fork's `/config` reports `trunkEmbeddingMaxAttempts` = `3`.
+- **Rule 1 (within run): material contention signal** for both methods. Paired p99 ratios:
+  - PUT: 1.267, 1.264, 1.155 (median 1.264).
+  - DELETE: 1.170, 1.354, 1.266 (median 1.266).
+- **Rule 2 (against attempt 4): materially reduces contention** for both methods.
+  - PUT: R5 1.264 against R4 1.899, reduction bound 1.583.
+  - DELETE: R5 1.266 against R4 6.506, reduction bound 5.422.
+
+  This is a cross-run comparison on two ccx33 instances, not a paired estimate.
+
+What the table also shows, and the rules do not weigh:
+- **Rebuilds became much slower and much rarer under contention.** A contended fork completed
+  9 to 11 rebuilds with a p50 of 15.2 to 23.6 s. Attempt 4's contended forks completed 210 each,
+  with a p50 of 0.73 to 0.76 s.
+- The likely reason is that each write during a rebuild's preparation makes the plan stale, so the
+  rebuild prepares again and, after three attempts, commits under the lock. This run did not
+  capture the retry and fallback counts per fork (the amendment says so), so that explanation is
+  believed, not measured.
+- Part of the lower write contention may therefore come from fewer rebuilds holding the lock, not
+  only from shorter holds.
+- Both contended arms ran a client calling `POST /trunks` continuously, and every measured write
+  overlapped a rebuild (100 of 100 per method).
+- The trade is fresher writes for slower trunk rebuilds under write load. Whether that is
+  acceptable is a design decision, not something the frozen rule decides.

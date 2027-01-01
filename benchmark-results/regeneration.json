@@ -18,6 +18,12 @@
           "stdout": "attempt-4-result.txt",
           "requires": {"MEMORY_DATASETS": ["cache/trunk-write-latency/MQuAKE-CF-3k-v2.json"]},
           "fetch": "python3 benchmark-results/2026-12-30-trunk-write-latency/fetch_data.py"
+        },
+        {
+          "run": ["python3", "regenerate_attempt5.py"],
+          "stdout": "attempt-5-result.txt",
+          "requires": {"MEMORY_DATASETS": ["cache/trunk-write-latency/MQuAKE-CF-3k-v2.json"]},
+          "fetch": "python3 benchmark-results/2026-12-30-trunk-write-latency/fetch_data.py"
         }
       ]
     },

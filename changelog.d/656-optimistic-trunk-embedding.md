@@ -6,3 +6,9 @@
   `trunkEmbeddingLockFallbacks` and `trunkEmbeddingMaxAttempts`. A supersession's re-derivation no
   longer retires a trunk when its replacement is that same trunk, written by a re-derivation that
   ran first; before, two interleaved re-derivations could leave the claims in no current trunk.
+- Trunk contention study (#656), attempt 5, the paired rerun on this build, frozen before data in
+  `AMENDMENT-optimistic-rerun.md`: on one ccx33 the within-run rule still finds a material
+  contention signal (median paired p99 ratios PUT 1.264, DELETE 1.266). Against attempt 4 (1.899 and
+  6.506) it materially reduces contention for both methods. Contended rebuilds ran 9 to 11 times
+  per fork, with a p50 of 15 to 24 s, against attempt 4's 210 at about 0.75 s.
+  `regenerate_attempt5.py` re-derives it.
