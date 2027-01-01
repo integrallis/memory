@@ -202,6 +202,54 @@ class ToolRoundTripErasureTest {
     refusesAndKeepsEverything();
   }
 
+  /**
+   * rr2 #861: two concurrent invocations on one shared memory interleave Dana's round trip with
+   * Tom's exchange. The tool result is bound to Dana's call by its id, so it is neither Tom's
+   * (erasing Tom must not take it) nor closed by Dana's run (no final answer of hers is held in
+   * it): erasing either refuses, changing nothing.
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"dana", "tom"})
+  void anInterleavedRoundTripRefusesErasingEitherSpeaker(String erased) {
+    var chat = chat(0);
+    dana(chat, "What is in " + SECRET + ".png?");
+    chat.add(AiMessage.from(List.of(call("call-1", SECRET + ".png"))));
+    tomAsks(chat);
+    chat.add(result("call-1", SECRET + " is a badge"));
+    chat.add(AiMessage.from("It is the " + SECRET + " badge."));
+    var before = session();
+    assertThatThrownBy(
+            () -> memory.eraseRecords(OWNER, CHANNEL, erased, Optional.empty(), "offboard"))
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThat(session().messages()).isEqualTo(before.messages());
+    assertThat(session().data()).isEqualTo(before.data());
+  }
+
+  /** Two round trips one after the other are each their asker's, bound by their call ids. */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"dana", "tom"})
+  void sequentialRoundTripsAreEachErasedWithTheirAsker(String erased) {
+    var chat = chat(0);
+    dana(chat, "What is in " + SECRET + ".png?");
+    chat.add(AiMessage.from(List.of(call("call-1", SECRET + ".png"))));
+    chat.add(result("call-1", SECRET + " is a badge"));
+    chat.add(AiMessage.from("It is the " + SECRET + " badge."));
+    speaking.set("tom");
+    chat.add(UserMessage.from("Where is Brackenford217?"));
+    chat.add(AiMessage.from(List.of(call("call-2", "Brackenford217"))));
+    chat.add(result("call-2", "Brackenford217 is a room"));
+    chat.add(AiMessage.from("Brackenford217 is a room."));
+    var certificate =
+        memory.eraseRecords(OWNER, CHANNEL, erased, Optional.empty(), "offboard-" + erased);
+    assertThat(certificate.complete()).isTrue();
+    var kept = erased.equals("dana") ? "Brackenford217" : SECRET;
+    var gone = erased.equals("dana") ? SECRET : "Brackenford217";
+    assertThat(session().messages()).hasSize(4);
+    assertThat(session().messages()).anyMatch(turn -> turn.content().contains(kept));
+    assertThat(session().messages()).noneMatch(turn -> turn.content().contains(gone));
+    assertThat(session().data().values()).noneMatch(value -> value.contains(gone));
+  }
+
   /** A tool result that arrives after another speaker's question may be Dana's: refused. */
   @Test
   void aToolResultAfterAnotherSpeakersQuestionRefuses() {

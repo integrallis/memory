@@ -358,10 +358,14 @@ restates or quotes what it answers: the assistant turn an adapter linked to that
 recorded the answer, or, with no link, the next assistant turn, but only when no other speaker's
 user turn, no tool turn, no other question's linked answer and no second assistant turn makes it
 doubtful. In a tool-using conversation the answer is the whole tool round trip: every tool-call
-turn and tool result up to the final answer, with the data the adapter keeps about each. A round
-trip with no final answer held, or with a tool result after the next user turn, is doubtful; with
+turn and tool result up to the final answer, with the data the adapter keeps about each. Each tool
+result is bound to the call that opened it by its tool-call id, where the adapter keeps one (the
+LangChain4j chat memory does): a round trip owns exactly the results its own calls opened, however
+two invocations on one memory interleave. A round trip with no final answer held, a result in it
+that answers another call, or a result of its calls outside it is doubtful; a result that names no
+call id is doubtful anywhere past an earlier question's run, in that run or in a later one. With
 linked answers, so is a tool result that does not sit between two of the question's own linked
-answers. An unlinked assistant turn after a question, before the next user turn that follows its last
+answers or answers a call they did not make. An unlinked assistant turn after a question, before the next user turn that follows its last
 linked answer, is doubtful too. Otherwise the request refuses. While a transcript holds a tool result
 with no user turn before it (the rest of a round trip whose question a shorter saved window dropped),
 every author-scoped request on the partition refuses, since whose request it answers is unknown. The answer is frozen in the certificate as a source turn,
