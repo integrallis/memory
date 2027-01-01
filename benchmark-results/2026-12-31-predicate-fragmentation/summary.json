@@ -1,0 +1,3861 @@
+{
+  "cohorts": [
+    {
+      "claims": 291,
+      "cohort": "a11-mh_6k",
+      "head": {
+        "claimShare": 1.0,
+        "claims": 291,
+        "fragmentationRate": 1.0816326530612246,
+        "predicates": 53,
+        "stems": 49
+      },
+      "headPredicates": [
+        "sport",
+        "citizen",
+        "capital",
+        "spouse",
+        "created-in",
+        "author",
+        "religion",
+        "citizenship",
+        "died-in",
+        "founded-by",
+        "headquarters",
+        "chief-executive-officer",
+        "educated-at",
+        "famous-for",
+        "birthplace",
+        "director",
+        "located-in",
+        "founded-in",
+        "official-language",
+        "performed",
+        "plays",
+        "position",
+        "developed-by",
+        "employed-by",
+        "founder",
+        "language",
+        "performer",
+        "worked-in",
+        "written-in",
+        "chairperson",
+        "child",
+        "current-head",
+        "head-of-state",
+        "performed-by",
+        "produced-by",
+        "type-of-music",
+        "death-place",
+        "employer",
+        "field",
+        "head",
+        "location",
+        "speaks",
+        "university",
+        "works-in",
+        "birth-place",
+        "born-in",
+        "created-by",
+        "creator",
+        "is",
+        "married",
+        "origianl-broadcaster",
+        "prime-minister",
+        "produced"
+      ],
+      "input": "benchmark-results/2026-09-sota-campaign/raw/178.156.173.194/a11_journal_recovered.jsonl",
+      "predicates": 53,
+      "tail": {
+        "claimShare": 0.0,
+        "claims": 0,
+        "fragmentationRate": null,
+        "predicates": 0,
+        "stems": 0
+      },
+      "tailPredicates": [],
+      "tailWithHeadStem": [],
+      "widen": false
+    },
+    {
+      "claims": 975,
+      "cohort": "s1-google-gemma-3-4b-it",
+      "head": {
+        "claimShare": 0.9025641025641026,
+        "claims": 880,
+        "fragmentationRate": 1.1111111111111112,
+        "predicates": 80,
+        "stems": 72
+      },
+      "headPredicates": [
+        "citizen",
+        "associated-with",
+        "country",
+        "city",
+        "author",
+        "capital",
+        "position",
+        "language",
+        "founded-by",
+        "affiliated-with",
+        "created-in",
+        "married",
+        "sport",
+        "created-by",
+        "performed-by",
+        "spouse",
+        "performed",
+        "religion",
+        "creation",
+        "famous-for",
+        "chief-executive-officer",
+        "employed-by",
+        "of",
+        "affiliated-with-the-religion",
+        "created",
+        "head",
+        "located-in",
+        "associated-with-the-sport",
+        "developed-by",
+        "director",
+        "leadership",
+        "born-in",
+        "headquarters-located-in",
+        "affiliation",
+        "association",
+        "continent",
+        "written-in",
+        "associated",
+        "chairperson",
+        "citizenship",
+        "created-in-the-country",
+        "founder",
+        "head-of-state",
+        "located",
+        "location",
+        "official-language",
+        "works-in-the-field",
+        "child",
+        "company",
+        "creator",
+        "education",
+        "music",
+        "plays",
+        "plays-the-position",
+        "produced-by",
+        "affiliated",
+        "authorship",
+        "development",
+        "died-in",
+        "field",
+        "founded-in",
+        "founding",
+        "headquarters",
+        "located-in-the-continent",
+        "music-genre",
+        "speaks-the",
+        "speaks-the-language",
+        "type-of-music",
+        "university-where",
+        "worked-in",
+        "born-in-the-city",
+        "broadcaster",
+        "coach",
+        "developer",
+        "educated-at",
+        "educated-is",
+        "foundation",
+        "head-coach",
+        "performance",
+        "produced"
+      ],
+      "input": "benchmark-results/2026-11-03-local-extraction-s1/raw/s1-ccx33/modeljars_org.modeljars.huggingface_bartowski.google-gemma-3-4b-it-gguf.q4_k_m_3.0.0-q4_k_m.2.jsonl",
+      "predicates": 141,
+      "tail": {
+        "claimShare": 0.09743589743589744,
+        "claims": 95,
+        "fragmentationRate": 1.0166666666666666,
+        "predicates": 61,
+        "stems": 60
+      },
+      "tailPredicates": [
+        {
+          "claims": 3,
+          "predicate": "sport-of-association-football",
+          "stem": "sport-of-association-football"
+        },
+        {
+          "claims": 3,
+          "predicate": "that",
+          "stem": "that"
+        },
+        {
+          "claims": 3,
+          "predicate": "works-in",
+          "stem": "works"
+        },
+        {
+          "claims": 2,
+          "predicate": "birth",
+          "stem": "birth"
+        },
+        {
+          "claims": 2,
+          "predicate": "ceo",
+          "stem": "ceo"
+        },
+        {
+          "claims": 2,
+          "predicate": "company-that",
+          "stem": "company-that"
+        },
+        {
+          "claims": 2,
+          "predicate": "company-that-produced",
+          "stem": "company-that-produced"
+        },
+        {
+          "claims": 2,
+          "predicate": "developed",
+          "stem": "developed"
+        },
+        {
+          "claims": 2,
+          "predicate": "died",
+          "stem": "died"
+        },
+        {
+          "claims": 2,
+          "predicate": "died-in-the-city",
+          "stem": "died-in-the-city"
+        },
+        {
+          "claims": 2,
+          "predicate": "educated",
+          "stem": "educated"
+        },
+        {
+          "claims": 2,
+          "predicate": "employed",
+          "stem": "employed"
+        },
+        {
+          "claims": 2,
+          "predicate": "employer",
+          "stem": "employer"
+        },
+        {
+          "claims": 2,
+          "predicate": "employment",
+          "stem": "employment"
+        },
+        {
+          "claims": 2,
+          "predicate": "employs",
+          "stem": "employs"
+        },
+        {
+          "claims": 2,
+          "predicate": "founded-in-the-city",
+          "stem": "founded-in-the-city"
+        },
+        {
+          "claims": 2,
+          "predicate": "head-of-government",
+          "stem": "head-of-government"
+        },
+        {
+          "claims": 2,
+          "predicate": "head-of-state-in",
+          "stem": "head-of-state"
+        },
+        {
+          "claims": 2,
+          "predicate": "is",
+          "stem": "is"
+        },
+        {
+          "claims": 2,
+          "predicate": "located-in-the-city",
+          "stem": "located-in-the-city"
+        },
+        {
+          "claims": 2,
+          "predicate": "plays-position",
+          "stem": "plays-position"
+        },
+        {
+          "claims": 2,
+          "predicate": "plays-the",
+          "stem": "plays-the"
+        },
+        {
+          "claims": 2,
+          "predicate": "plays-the-music",
+          "stem": "plays-the-music"
+        },
+        {
+          "claims": 2,
+          "predicate": "production",
+          "stem": "production"
+        },
+        {
+          "claims": 2,
+          "predicate": "religion-affiliated",
+          "stem": "religion-affiliated"
+        },
+        {
+          "claims": 2,
+          "predicate": "speaks",
+          "stem": "speaks"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-capital",
+          "stem": "the-capital"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-director",
+          "stem": "the-director"
+        },
+        {
+          "claims": 2,
+          "predicate": "type-of-music-that",
+          "stem": "type-of-music-that"
+        },
+        {
+          "claims": 2,
+          "predicate": "university",
+          "stem": "university"
+        },
+        {
+          "claims": 2,
+          "predicate": "written",
+          "stem": "written"
+        },
+        {
+          "claims": 1,
+          "predicate": "birthplace",
+          "stem": "birthplace"
+        },
+        {
+          "claims": 1,
+          "predicate": "born",
+          "stem": "born"
+        },
+        {
+          "claims": 1,
+          "predicate": "broadcast",
+          "stem": "broadcast"
+        },
+        {
+          "claims": 1,
+          "predicate": "broadcasted-by",
+          "stem": "broadcasted"
+        },
+        {
+          "claims": 1,
+          "predicate": "broadcasted-original",
+          "stem": "broadcasted-original"
+        },
+        {
+          "claims": 1,
+          "predicate": "church-that",
+          "stem": "church-that"
+        },
+        {
+          "claims": 1,
+          "predicate": "death",
+          "stem": "death"
+        },
+        {
+          "claims": 1,
+          "predicate": "fame",
+          "stem": "fame"
+        },
+        {
+          "claims": 1,
+          "predicate": "marriage",
+          "stem": "marriage"
+        },
+        {
+          "claims": 1,
+          "predicate": "mayor",
+          "stem": "mayor"
+        },
+        {
+          "claims": 1,
+          "predicate": "music-that",
+          "stem": "music-that"
+        },
+        {
+          "claims": 1,
+          "predicate": "performed-the-tour",
+          "stem": "performed-the-tour"
+        },
+        {
+          "claims": 1,
+          "predicate": "person",
+          "stem": "person"
+        },
+        {
+          "claims": 1,
+          "predicate": "prime-minister",
+          "stem": "prime-minister"
+        },
+        {
+          "claims": 1,
+          "predicate": "profession",
+          "stem": "profession"
+        },
+        {
+          "claims": 1,
+          "predicate": "professional-wrestler",
+          "stem": "professional-wrestler"
+        },
+        {
+          "claims": 1,
+          "predicate": "speaks-language",
+          "stem": "speaks-language"
+        },
+        {
+          "claims": 1,
+          "predicate": "sport-of-association",
+          "stem": "sport-of-association"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-author",
+          "stem": "the-author"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-chief-executive-officer",
+          "stem": "the-chief-executive-officer"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-current-head-of-the",
+          "stem": "the-current-head-of-the"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-head-coach",
+          "stem": "the-head-coach"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-headquarters",
+          "stem": "the-headquarters"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-original-broadcaster",
+          "stem": "the-original-broadcaster"
+        },
+        {
+          "claims": 1,
+          "predicate": "type",
+          "stem": "type"
+        },
+        {
+          "claims": 1,
+          "predicate": "where",
+          "stem": "where"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked",
+          "stem": "worked"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked-in-the-city",
+          "stem": "worked-in-the-city"
+        },
+        {
+          "claims": 1,
+          "predicate": "works",
+          "stem": "works"
+        },
+        {
+          "claims": 1,
+          "predicate": "writing",
+          "stem": "writing"
+        }
+      ],
+      "tailWithHeadStem": [
+        {
+          "claims": 2,
+          "predicate": "developed",
+          "stem": "developed"
+        },
+        {
+          "claims": 2,
+          "predicate": "died",
+          "stem": "died"
+        },
+        {
+          "claims": 2,
+          "predicate": "educated",
+          "stem": "educated"
+        },
+        {
+          "claims": 2,
+          "predicate": "employed",
+          "stem": "employed"
+        },
+        {
+          "claims": 2,
+          "predicate": "head-of-state-in",
+          "stem": "head-of-state"
+        },
+        {
+          "claims": 2,
+          "predicate": "written",
+          "stem": "written"
+        },
+        {
+          "claims": 1,
+          "predicate": "born",
+          "stem": "born"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked",
+          "stem": "worked"
+        }
+      ],
+      "widen": false
+    },
+    {
+      "claims": 1435,
+      "cohort": "s1-smollm3-3b",
+      "head": {
+        "claimShare": 0.6885017421602787,
+        "claims": 988,
+        "fragmentationRate": 1.1267605633802817,
+        "predicates": 80,
+        "stems": 71
+      },
+      "headPredicates": [
+        "is",
+        "citizen",
+        "associated-with",
+        "affiliated-with",
+        "author",
+        "married",
+        "performed-by",
+        "created-by",
+        "founded-by",
+        "capital",
+        "created-in",
+        "headquarters",
+        "educated-at",
+        "employed-by",
+        "plays-the-position",
+        "position",
+        "born-in",
+        "citizen-of-united-states-of-america",
+        "died-in",
+        "official-language",
+        "creator",
+        "located-in",
+        "produced-by",
+        "director",
+        "affiliated",
+        "founded-in",
+        "plays",
+        "plays-position",
+        "affiliated-with-the-religion-of-catholic-church",
+        "associated-with-the-sport-of-association-football",
+        "chairperson",
+        "child",
+        "developed-by",
+        "famous-for",
+        "head-coach",
+        "language",
+        "sport",
+        "worked-in",
+        "works-in",
+        "associated",
+        "chief-executive-officer",
+        "head-of-state-in",
+        "original-broadcaster",
+        "performed",
+        "speaks-the-language",
+        "type-of-music",
+        "work",
+        "affiliated-with-the-religion",
+        "headquarters-in",
+        "written-in",
+        "associated-with-the-sport-of-basketball",
+        "country-created-in",
+        "current-head-of-state",
+        "founder",
+        "head-of-state",
+        "religion-affiliated-with",
+        "speaks",
+        "type-of-music-that",
+        "written-in-the-language-of-english",
+        "andrew-house",
+        "associated-with-the-sport",
+        "associated-with-the-sport-of-rugby",
+        "birth-place-in",
+        "born",
+        "catholic-bishop",
+        "citizen-of-united-kingdom",
+        "developed",
+        "developer",
+        "field",
+        "head-of-government-in",
+        "madame-du-barry",
+        "performed-by-the-beatles",
+        "religion",
+        "speaks-language",
+        "sport-associated-with",
+        "the-chief-executive-officer-of-valve-corporation",
+        "university",
+        "works-in-the-field",
+        "---",
+        "affiliated-with-the-religion-of-methodism"
+      ],
+      "input": "benchmark-results/2026-11-03-local-extraction-s1/raw/s1-ccx33/modeljars_org.modeljars.huggingface_ggml-org.smollm3-3b-gguf.q4_k_m_3.0.0-q4_k_m.2.jsonl",
+      "predicates": 464,
+      "tail": {
+        "claimShare": 0.31149825783972124,
+        "claims": 447,
+        "fragmentationRate": 1.0026109660574412,
+        "predicates": 384,
+        "stems": 383
+      },
+      "tailPredicates": [
+        {
+          "claims": 2,
+          "predicate": "andy-burnham",
+          "stem": "andy-burnham"
+        },
+        {
+          "claims": 2,
+          "predicate": "associated-with-the-sport-of-american-football",
+          "stem": "associated-with-the-sport-of-american-football"
+        },
+        {
+          "claims": 2,
+          "predicate": "associated-with-the-sport-of-cricket",
+          "stem": "associated-with-the-sport-of-cricket"
+        },
+        {
+          "claims": 2,
+          "predicate": "associated-with-the-sport-of-rugby-union",
+          "stem": "associated-with-the-sport-of-rugby-union"
+        },
+        {
+          "claims": 2,
+          "predicate": "born-in-the-city",
+          "stem": "born-in-the-city"
+        },
+        {
+          "claims": 2,
+          "predicate": "bossa-nova",
+          "stem": "bossa-nova"
+        },
+        {
+          "claims": 2,
+          "predicate": "bowdoin-college",
+          "stem": "bowdoin-college"
+        },
+        {
+          "claims": 2,
+          "predicate": "brigham-young-university",
+          "stem": "brigham-young-university"
+        },
+        {
+          "claims": 2,
+          "predicate": "ceo",
+          "stem": "ceo"
+        },
+        {
+          "claims": 2,
+          "predicate": "city",
+          "stem": "city"
+        },
+        {
+          "claims": 2,
+          "predicate": "company-that-produced-ford-zephyr",
+          "stem": "company-that-produced-ford-zephyr"
+        },
+        {
+          "claims": 2,
+          "predicate": "continent",
+          "stem": "continent"
+        },
+        {
+          "claims": 2,
+          "predicate": "created",
+          "stem": "created"
+        },
+        {
+          "claims": 2,
+          "predicate": "created-by-charles-dickens",
+          "stem": "created-by-charles-dickens"
+        },
+        {
+          "claims": 2,
+          "predicate": "created-in-the-country",
+          "stem": "created-in-the-country"
+        },
+        {
+          "claims": 2,
+          "predicate": "created-in-the-country-of-australia",
+          "stem": "created-in-the-country-of-australia"
+        },
+        {
+          "claims": 2,
+          "predicate": "created-in-the-country-of-japan",
+          "stem": "created-in-the-country-of-japan"
+        },
+        {
+          "claims": 2,
+          "predicate": "creation",
+          "stem": "creation"
+        },
+        {
+          "claims": 2,
+          "predicate": "detroit-tigers",
+          "stem": "detroit-tigers"
+        },
+        {
+          "claims": 2,
+          "predicate": "developed-by-microsoft",
+          "stem": "developed-by-microsoft"
+        },
+        {
+          "claims": 2,
+          "predicate": "founded-by-juv\u00e9nal-habyarimana",
+          "stem": "founded-by-juv\u00e9nal-habyarimana"
+        },
+        {
+          "claims": 2,
+          "predicate": "gennady-rozhdestvensky",
+          "stem": "gennady-rozhdestvensky"
+        },
+        {
+          "claims": 2,
+          "predicate": "head",
+          "stem": "head"
+        },
+        {
+          "claims": 2,
+          "predicate": "headquarters-of-howard-university",
+          "stem": "headquarters-of-howard-university"
+        },
+        {
+          "claims": 2,
+          "predicate": "hon-hai-precision-industry",
+          "stem": "hon-hai-precision-industry"
+        },
+        {
+          "claims": 2,
+          "predicate": "hope-solo",
+          "stem": "hope-solo"
+        },
+        {
+          "claims": 2,
+          "predicate": "istanbul-university",
+          "stem": "istanbul-university"
+        },
+        {
+          "claims": 2,
+          "predicate": "italy",
+          "stem": "italy"
+        },
+        {
+          "claims": 2,
+          "predicate": "j-pop",
+          "stem": "j-pop"
+        },
+        {
+          "claims": 2,
+          "predicate": "jazz",
+          "stem": "jazz"
+        },
+        {
+          "claims": 2,
+          "predicate": "john-keats",
+          "stem": "john-keats"
+        },
+        {
+          "claims": 2,
+          "predicate": "jonathan-rothschild",
+          "stem": "jonathan-rothschild"
+        },
+        {
+          "claims": 2,
+          "predicate": "l.-ron-hubbard",
+          "stem": "l.-ron-hubbard"
+        },
+        {
+          "claims": 2,
+          "predicate": "language-spoken-by",
+          "stem": "language-spoken"
+        },
+        {
+          "claims": 2,
+          "predicate": "laurence-olivier",
+          "stem": "laurence-olivier"
+        },
+        {
+          "claims": 2,
+          "predicate": "located-in-the-continent-of-europe",
+          "stem": "located-in-the-continent-of-europe"
+        },
+        {
+          "claims": 2,
+          "predicate": "located-in-the-continent-of-oceania",
+          "stem": "located-in-the-continent-of-oceania"
+        },
+        {
+          "claims": 2,
+          "predicate": "lyndon-b.-johnson",
+          "stem": "lyndon-b.-johnson"
+        },
+        {
+          "claims": 2,
+          "predicate": "messerschmitt",
+          "stem": "messerschmitt"
+        },
+        {
+          "claims": 2,
+          "predicate": "michael-d.-higgins",
+          "stem": "michael-d.-higgins"
+        },
+        {
+          "claims": 2,
+          "predicate": "name-of-the-current-head-of-state-in-soviet-union",
+          "stem": "name-of-the-current-head-of-state-in-soviet-union"
+        },
+        {
+          "claims": 2,
+          "predicate": "oscar-wilde",
+          "stem": "oscar-wilde"
+        },
+        {
+          "claims": 2,
+          "predicate": "performed-by-ayumi-hamasaki",
+          "stem": "performed-by-ayumi-hamasaki"
+        },
+        {
+          "claims": 2,
+          "predicate": "plays-the-position-of-tight-end",
+          "stem": "plays-the-position-of-tight-end"
+        },
+        {
+          "claims": 2,
+          "predicate": "predicate",
+          "stem": "predicate"
+        },
+        {
+          "claims": 2,
+          "predicate": "president",
+          "stem": "president"
+        },
+        {
+          "claims": 2,
+          "predicate": "rudi-vervoort",
+          "stem": "rudi-vervoort"
+        },
+        {
+          "claims": 2,
+          "predicate": "sapienza-university-of-rome",
+          "stem": "sapienza-university-of-rome"
+        },
+        {
+          "claims": 2,
+          "predicate": "sean-dyche",
+          "stem": "sean-dyche"
+        },
+        {
+          "claims": 2,
+          "predicate": "sebastian-pi\u00f1era",
+          "stem": "sebastian-pi\u00f1era"
+        },
+        {
+          "claims": 2,
+          "predicate": "spouse",
+          "stem": "spouse"
+        },
+        {
+          "claims": 2,
+          "predicate": "tharman-shanmugaratnam",
+          "stem": "tharman-shanmugaratnam"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-beatles",
+          "stem": "the-beatles"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-capital-of-latvia",
+          "stem": "the-capital-of-latvia"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-official-language-of-jyv\u00e4skyl\u00e4",
+          "stem": "the-official-language-of-jyv\u00e4skyl\u00e4"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-prime-minister-of-sweden",
+          "stem": "the-prime-minister-of-sweden"
+        },
+        {
+          "claims": 2,
+          "predicate": "type",
+          "stem": "type"
+        },
+        {
+          "claims": 2,
+          "predicate": "type-of-music-played",
+          "stem": "type-of-music-played"
+        },
+        {
+          "claims": 2,
+          "predicate": "type-of-music-played-by",
+          "stem": "type-of-music-played"
+        },
+        {
+          "claims": 2,
+          "predicate": "type-of-music-that-matthew-morrison-plays",
+          "stem": "type-of-music-that-matthew-morrison-plays"
+        },
+        {
+          "claims": 2,
+          "predicate": "university-of-glasgow",
+          "stem": "university-of-glasgow"
+        },
+        {
+          "claims": 2,
+          "predicate": "university-where-elena-ceau\u0219escu-was-educated",
+          "stem": "university-where-elena-ceau\u0219escu-was-educated"
+        },
+        {
+          "claims": 2,
+          "predicate": "works-in-the-field-of-writer",
+          "stem": "works-in-the-field-of-writer"
+        },
+        {
+          "claims": 1,
+          "predicate": "affiliated-with-the-religion-of-armenian-apostolic-church",
+          "stem": "affiliated-with-the-religion-of-armenian-apostolic-church"
+        },
+        {
+          "claims": 1,
+          "predicate": "affiliated-with-the-religion-of-atheism",
+          "stem": "affiliated-with-the-religion-of-atheism"
+        },
+        {
+          "claims": 1,
+          "predicate": "affiliated-with-the-religion-of-islam",
+          "stem": "affiliated-with-the-religion-of-islam"
+        },
+        {
+          "claims": 1,
+          "predicate": "aiginiakos-f.c.",
+          "stem": "aiginiakos-f.c."
+        },
+        {
+          "claims": 1,
+          "predicate": "aladdin-sane",
+          "stem": "aladdin-sane"
+        },
+        {
+          "claims": 1,
+          "predicate": "alta-if",
+          "stem": "alta-if"
+        },
+        {
+          "claims": 1,
+          "predicate": "and-i-love-her",
+          "stem": "and-i-love-her"
+        },
+        {
+          "claims": 1,
+          "predicate": "andrew-carnegie",
+          "stem": "andrew-carnegie"
+        },
+        {
+          "claims": 1,
+          "predicate": "andy-hamilton",
+          "stem": "andy-hamilton"
+        },
+        {
+          "claims": 1,
+          "predicate": "angelo-sodano",
+          "stem": "angelo-sodano"
+        },
+        {
+          "claims": 1,
+          "predicate": "anurag-kashyap",
+          "stem": "anurag-kashyap"
+        },
+        {
+          "claims": 1,
+          "predicate": "asif-ali-zardari",
+          "stem": "asif-ali-zardari"
+        },
+        {
+          "claims": 1,
+          "predicate": "associated-with-the-sport-of-baseball",
+          "stem": "associated-with-the-sport-of-baseball"
+        },
+        {
+          "claims": 1,
+          "predicate": "associated-with-the-sport-of-muay-thai",
+          "stem": "associated-with-the-sport-of-muay-thai"
+        },
+        {
+          "claims": 1,
+          "predicate": "atari-jaguar",
+          "stem": "atari-jaguar"
+        },
+        {
+          "claims": 1,
+          "predicate": "atl\u00e9tico-nacional",
+          "stem": "atl\u00e9tico-nacional"
+        },
+        {
+          "claims": 1,
+          "predicate": "author-of-1984",
+          "stem": "author-of-1984"
+        },
+        {
+          "claims": 1,
+          "predicate": "author-of-aubrey-maturin-series",
+          "stem": "author-of-aubrey-maturin-series"
+        },
+        {
+          "claims": 1,
+          "predicate": "author-of-les-fleurs-du-mal",
+          "stem": "author-of-les-fleurs-du-mal"
+        },
+        {
+          "claims": 1,
+          "predicate": "author-of-letter-from-birmingham-jail",
+          "stem": "author-of-letter-from-birmingham-jail"
+        },
+        {
+          "claims": 1,
+          "predicate": "author-of-modern-painters",
+          "stem": "author-of-modern-painters"
+        },
+        {
+          "claims": 1,
+          "predicate": "author-of-news-from-nowhere",
+          "stem": "author-of-news-from-nowhere"
+        },
+        {
+          "claims": 1,
+          "predicate": "author-of-pattern-recognition",
+          "stem": "author-of-pattern-recognition"
+        },
+        {
+          "claims": 1,
+          "predicate": "author-of-troilus-and-criseyde",
+          "stem": "author-of-troilus-and-criseyde"
+        },
+        {
+          "claims": 1,
+          "predicate": "author-of-typee",
+          "stem": "author-of-typee"
+        },
+        {
+          "claims": 1,
+          "predicate": "back-to-black",
+          "stem": "back-to-black"
+        },
+        {
+          "claims": 1,
+          "predicate": "basketball",
+          "stem": "basketball"
+        },
+        {
+          "claims": 1,
+          "predicate": "ben-jonson",
+          "stem": "ben-jonson"
+        },
+        {
+          "claims": 1,
+          "predicate": "bill-james",
+          "stem": "bill-james"
+        },
+        {
+          "claims": 1,
+          "predicate": "birth",
+          "stem": "birth"
+        },
+        {
+          "claims": 1,
+          "predicate": "birthplace",
+          "stem": "birthplace"
+        },
+        {
+          "claims": 1,
+          "predicate": "bob-iger",
+          "stem": "bob-iger"
+        },
+        {
+          "claims": 1,
+          "predicate": "born-in-the-city-of-leeds",
+          "stem": "born-in-the-city-of-leeds"
+        },
+        {
+          "claims": 1,
+          "predicate": "born-in-the-city-of-p\u0159\u00edbor",
+          "stem": "born-in-the-city-of-p\u0159\u00edbor"
+        },
+        {
+          "claims": 1,
+          "predicate": "born-in-the-u.s.a.",
+          "stem": "born-in-the-u.s.a."
+        },
+        {
+          "claims": 1,
+          "predicate": "boston",
+          "stem": "boston"
+        },
+        {
+          "claims": 1,
+          "predicate": "broadcaster",
+          "stem": "broadcaster"
+        },
+        {
+          "claims": 1,
+          "predicate": "caesarius-of-arles",
+          "stem": "caesarius-of-arles"
+        },
+        {
+          "claims": 1,
+          "predicate": "capital-of-australia",
+          "stem": "capital-of-australia"
+        },
+        {
+          "claims": 1,
+          "predicate": "capital-of-denmark",
+          "stem": "capital-of-denmark"
+        },
+        {
+          "claims": 1,
+          "predicate": "capital-of-morocco",
+          "stem": "capital-of-morocco"
+        },
+        {
+          "claims": 1,
+          "predicate": "capital-of-philippines",
+          "stem": "capital-of-philippines"
+        },
+        {
+          "claims": 1,
+          "predicate": "capital-of-united-kingdom",
+          "stem": "capital-of-united-kingdom"
+        },
+        {
+          "claims": 1,
+          "predicate": "capital-of-united-states-of-america",
+          "stem": "capital-of-united-states-of-america"
+        },
+        {
+          "claims": 1,
+          "predicate": "cardinal-stritch-university",
+          "stem": "cardinal-stritch-university"
+        },
+        {
+          "claims": 1,
+          "predicate": "carl-jacobsen",
+          "stem": "carl-jacobsen"
+        },
+        {
+          "claims": 1,
+          "predicate": "catherine-ii-of-russia",
+          "stem": "catherine-ii-of-russia"
+        },
+        {
+          "claims": 1,
+          "predicate": "cessna",
+          "stem": "cessna"
+        },
+        {
+          "claims": 1,
+          "predicate": "charley-boorman",
+          "stem": "charley-boorman"
+        },
+        {
+          "claims": 1,
+          "predicate": "chief-executive",
+          "stem": "chief-executive"
+        },
+        {
+          "claims": 1,
+          "predicate": "chief-executive-officer-of-apple-inc.",
+          "stem": "chief-executive-officer-of-apple-inc."
+        },
+        {
+          "claims": 1,
+          "predicate": "chief-executive-officer-of-electronic-arts",
+          "stem": "chief-executive-officer-of-electronic-arts"
+        },
+        {
+          "claims": 1,
+          "predicate": "chief-executive-officer-of-general-motors",
+          "stem": "chief-executive-officer-of-general-motors"
+        },
+        {
+          "claims": 1,
+          "predicate": "chile",
+          "stem": "chile"
+        },
+        {
+          "claims": 1,
+          "predicate": "christianity",
+          "stem": "christianity"
+        },
+        {
+          "claims": 1,
+          "predicate": "church-of-scotland",
+          "stem": "church-of-scotland"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-denmark",
+          "stem": "citizen-of-denmark"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-france",
+          "stem": "citizen-of-france"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-iran",
+          "stem": "citizen-of-iran"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-israel",
+          "stem": "citizen-of-israel"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-italy",
+          "stem": "citizen-of-italy"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-kingdom-of-the-netherlands",
+          "stem": "citizen-of-kingdom-of-the-netherlands"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-latvia",
+          "stem": "citizen-of-latvia"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-poland",
+          "stem": "citizen-of-poland"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-russia",
+          "stem": "citizen-of-russia"
+        },
+        {
+          "claims": 1,
+          "predicate": "classical-athens",
+          "stem": "classical-athens"
+        },
+        {
+          "claims": 1,
+          "predicate": "claude-frollo",
+          "stem": "claude-frollo"
+        },
+        {
+          "claims": 1,
+          "predicate": "club-atl\u00e9tico-douglas-haig-is-associated-with-the-sport-of-association-football",
+          "stem": "club-atl\u00e9tico-douglas-haig-is-associated-with-the-sport-of-association-football"
+        },
+        {
+          "claims": 1,
+          "predicate": "colombia",
+          "stem": "colombia"
+        },
+        {
+          "claims": 1,
+          "predicate": "company-that-produced-apple-tv",
+          "stem": "company-that-produced-apple-tv"
+        },
+        {
+          "claims": 1,
+          "predicate": "country-music",
+          "stem": "country-music"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-by-george-lucas",
+          "stem": "created-by-george-lucas"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-in-the-country-of-france",
+          "stem": "created-in-the-country-of-france"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-in-the-country-of-german-empire",
+          "stem": "created-in-the-country-of-german-empire"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-in-the-country-of-ireland",
+          "stem": "created-in-the-country-of-ireland"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-in-the-country-of-italy",
+          "stem": "created-in-the-country-of-italy"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-in-the-country-of-united-kingdom",
+          "stem": "created-in-the-country-of-united-kingdom"
+        },
+        {
+          "claims": 1,
+          "predicate": "cris-carter",
+          "stem": "cris-carter"
+        },
+        {
+          "claims": 1,
+          "predicate": "current-head",
+          "stem": "current-head"
+        },
+        {
+          "claims": 1,
+          "predicate": "dashiell-hammett",
+          "stem": "dashiell-hammett"
+        },
+        {
+          "claims": 1,
+          "predicate": "david-blatt",
+          "stem": "david-blatt"
+        },
+        {
+          "claims": 1,
+          "predicate": "david-ige",
+          "stem": "david-ige"
+        },
+        {
+          "claims": 1,
+          "predicate": "david-miscavige",
+          "stem": "david-miscavige"
+        },
+        {
+          "claims": 1,
+          "predicate": "death",
+          "stem": "death"
+        },
+        {
+          "claims": 1,
+          "predicate": "defensive-end",
+          "stem": "defensive-end"
+        },
+        {
+          "claims": 1,
+          "predicate": "denis-sassou-nguesso",
+          "stem": "denis-sassou-nguesso"
+        },
+        {
+          "claims": 1,
+          "predicate": "developed-by-google",
+          "stem": "developed-by-google"
+        },
+        {
+          "claims": 1,
+          "predicate": "developed-by-lockheed-martin",
+          "stem": "developed-by-lockheed-martin"
+        },
+        {
+          "claims": 1,
+          "predicate": "developed-by-nintendo",
+          "stem": "developed-by-nintendo"
+        },
+        {
+          "claims": 1,
+          "predicate": "developed-by-world-wide-web-consortium",
+          "stem": "developed-by-world-wide-web-consortium"
+        },
+        {
+          "claims": 1,
+          "predicate": "died",
+          "stem": "died"
+        },
+        {
+          "claims": 1,
+          "predicate": "died-in-the-city",
+          "stem": "died-in-the-city"
+        },
+        {
+          "claims": 1,
+          "predicate": "died-in-the-city-of-london",
+          "stem": "died-in-the-city-of-london"
+        },
+        {
+          "claims": 1,
+          "predicate": "died-in-the-city-of-los-angeles",
+          "stem": "died-in-the-city-of-los-angeles"
+        },
+        {
+          "claims": 1,
+          "predicate": "died-in-the-city-of-portland",
+          "stem": "died-in-the-city-of-portland"
+        },
+        {
+          "claims": 1,
+          "predicate": "director-of-grasshopper-manufacture",
+          "stem": "director-of-grasshopper-manufacture"
+        },
+        {
+          "claims": 1,
+          "predicate": "director-of-madonna",
+          "stem": "director-of-madonna"
+        },
+        {
+          "claims": 1,
+          "predicate": "director-of-the-beatles",
+          "stem": "director-of-the-beatles"
+        },
+        {
+          "claims": 1,
+          "predicate": "doctrine-and-covenants",
+          "stem": "doctrine-and-covenants"
+        },
+        {
+          "claims": 1,
+          "predicate": "donovan's-child-is-donovan-leitch",
+          "stem": "donovan's-child-is-donovan-leitch"
+        },
+        {
+          "claims": 1,
+          "predicate": "edinburgh",
+          "stem": "edinburgh"
+        },
+        {
+          "claims": 1,
+          "predicate": "emmanuel-macron",
+          "stem": "emmanuel-macron"
+        },
+        {
+          "claims": 1,
+          "predicate": "employed",
+          "stem": "employed"
+        },
+        {
+          "claims": 1,
+          "predicate": "employed-by-british-broadcasting-corporation",
+          "stem": "employed-by-british-broadcasting-corporation"
+        },
+        {
+          "claims": 1,
+          "predicate": "employed-by-university-of-manchester",
+          "stem": "employed-by-university-of-manchester"
+        },
+        {
+          "claims": 1,
+          "predicate": "england",
+          "stem": "england"
+        },
+        {
+          "claims": 1,
+          "predicate": "english",
+          "stem": "english"
+        },
+        {
+          "claims": 1,
+          "predicate": "epic-games",
+          "stem": "epic-games"
+        },
+        {
+          "claims": 1,
+          "predicate": "erkki-tuomioja",
+          "stem": "erkki-tuomioja"
+        },
+        {
+          "claims": 1,
+          "predicate": "famous-for-60-minutes",
+          "stem": "famous-for-60-minutes"
+        },
+        {
+          "claims": 1,
+          "predicate": "famous-for-jurassic-park",
+          "stem": "famous-for-jurassic-park"
+        },
+        {
+          "claims": 1,
+          "predicate": "famous-for-the-wheel-of-time",
+          "stem": "famous-for-the-wheel-of-time"
+        },
+        {
+          "claims": 1,
+          "predicate": "field-hockey",
+          "stem": "field-hockey"
+        },
+        {
+          "claims": 1,
+          "predicate": "field-hockey-was-created-in-the-country-of-philippines",
+          "stem": "field-hockey-was-created-in-the-country-of-philippines"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded",
+          "stem": "founded"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded-by-andr\u00e9-citro\u00ebn",
+          "stem": "founded-by-andr\u00e9-citro\u00ebn"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded-by-coco-chanel",
+          "stem": "founded-by-coco-chanel"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded-by-gregory-the-illuminator",
+          "stem": "founded-by-gregory-the-illuminator"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded-by-john-wycliffe",
+          "stem": "founded-by-john-wycliffe"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded-by-mikhail-khodorkovsky",
+          "stem": "founded-by-mikhail-khodorkovsky"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded-by-tim-sweeney",
+          "stem": "founded-by-tim-sweeney"
+        },
+        {
+          "claims": 1,
+          "predicate": "frank-miller",
+          "stem": "frank-miller"
+        },
+        {
+          "claims": 1,
+          "predicate": "friedrich-nietzsche",
+          "stem": "friedrich-nietzsche"
+        },
+        {
+          "claims": 1,
+          "predicate": "gabe-newell",
+          "stem": "gabe-newell"
+        },
+        {
+          "claims": 1,
+          "predicate": "garageband",
+          "stem": "garageband"
+        },
+        {
+          "claims": 1,
+          "predicate": "george-lucas",
+          "stem": "george-lucas"
+        },
+        {
+          "claims": 1,
+          "predicate": "giorgio-armani",
+          "stem": "giorgio-armani"
+        },
+        {
+          "claims": 1,
+          "predicate": "glen-campbell",
+          "stem": "glen-campbell"
+        },
+        {
+          "claims": 1,
+          "predicate": "hank-azaria",
+          "stem": "hank-azaria"
+        },
+        {
+          "claims": 1,
+          "predicate": "harry-s.-truman",
+          "stem": "harry-s.-truman"
+        },
+        {
+          "claims": 1,
+          "predicate": "head-of-government",
+          "stem": "head-of-government"
+        },
+        {
+          "claims": 1,
+          "predicate": "headquarters-of-istanbul-university",
+          "stem": "headquarters-of-istanbul-university"
+        },
+        {
+          "claims": 1,
+          "predicate": "helle-thorning-schmidt",
+          "stem": "helle-thorning-schmidt"
+        },
+        {
+          "claims": 1,
+          "predicate": "helsinki",
+          "stem": "helsinki"
+        },
+        {
+          "claims": 1,
+          "predicate": "helter-skelter",
+          "stem": "helter-skelter"
+        },
+        {
+          "claims": 1,
+          "predicate": "herman-melville",
+          "stem": "herman-melville"
+        },
+        {
+          "claims": 1,
+          "predicate": "heurelho-gomes",
+          "stem": "heurelho-gomes"
+        },
+        {
+          "claims": 1,
+          "predicate": "historia-brittonum",
+          "stem": "historia-brittonum"
+        },
+        {
+          "claims": 1,
+          "predicate": "horror-punk",
+          "stem": "horror-punk"
+        },
+        {
+          "claims": 1,
+          "predicate": "horror-punk-was-created-in-the-country-of-united-states-of-america",
+          "stem": "horror-punk-was-created-in-the-country-of-united-states-of-america"
+        },
+        {
+          "claims": 1,
+          "predicate": "house-of-bonaparte",
+          "stem": "house-of-bonaparte"
+        },
+        {
+          "claims": 1,
+          "predicate": "h\u014dnen",
+          "stem": "h\u014dnen"
+        },
+        {
+          "claims": 1,
+          "predicate": "imran-khan",
+          "stem": "imran-khan"
+        },
+        {
+          "claims": 1,
+          "predicate": "indiana-jones",
+          "stem": "indiana-jones"
+        },
+        {
+          "claims": 1,
+          "predicate": "institution",
+          "stem": "institution"
+        },
+        {
+          "claims": 1,
+          "predicate": "internet-explorer-11",
+          "stem": "internet-explorer-11"
+        },
+        {
+          "claims": 1,
+          "predicate": "ios-7",
+          "stem": "ios-7"
+        },
+        {
+          "claims": 1,
+          "predicate": "israel",
+          "stem": "israel"
+        },
+        {
+          "claims": 1,
+          "predicate": "j.-a.-happ",
+          "stem": "j.-a.-happ"
+        },
+        {
+          "claims": 1,
+          "predicate": "j.-j.-abrams",
+          "stem": "j.-j.-abrams"
+        },
+        {
+          "claims": 1,
+          "predicate": "j.-k.-rowling",
+          "stem": "j.-k.-rowling"
+        },
+        {
+          "claims": 1,
+          "predicate": "james-agee",
+          "stem": "james-agee"
+        },
+        {
+          "claims": 1,
+          "predicate": "james-watt",
+          "stem": "james-watt"
+        },
+        {
+          "claims": 1,
+          "predicate": "jason-motte",
+          "stem": "jason-motte"
+        },
+        {
+          "claims": 1,
+          "predicate": "joachim-l\u00f6w",
+          "stem": "joachim-l\u00f6w"
+        },
+        {
+          "claims": 1,
+          "predicate": "john-l.-hennessy",
+          "stem": "john-l.-hennessy"
+        },
+        {
+          "claims": 1,
+          "predicate": "john-ruskin",
+          "stem": "john-ruskin"
+        },
+        {
+          "claims": 1,
+          "predicate": "john-wayles",
+          "stem": "john-wayles"
+        },
+        {
+          "claims": 1,
+          "predicate": "john-woolman",
+          "stem": "john-woolman"
+        },
+        {
+          "claims": 1,
+          "predicate": "joseph-de-maistre",
+          "stem": "joseph-de-maistre"
+        },
+        {
+          "claims": 1,
+          "predicate": "juliette-gordon-low",
+          "stem": "juliette-gordon-low"
+        },
+        {
+          "claims": 1,
+          "predicate": "justus-lipsius",
+          "stem": "justus-lipsius"
+        },
+        {
+          "claims": 1,
+          "predicate": "karl-marx",
+          "stem": "karl-marx"
+        },
+        {
+          "claims": 1,
+          "predicate": "kay-ivey",
+          "stem": "kay-ivey"
+        },
+        {
+          "claims": 1,
+          "predicate": "kelly-mcgillis",
+          "stem": "kelly-mcgillis"
+        },
+        {
+          "claims": 1,
+          "predicate": "ken-burns's-child",
+          "stem": "ken-burns's-child"
+        },
+        {
+          "claims": 1,
+          "predicate": "ken-thompson",
+          "stem": "ken-thompson"
+        },
+        {
+          "claims": 1,
+          "predicate": "kigali",
+          "stem": "kigali"
+        },
+        {
+          "claims": 1,
+          "predicate": "kristen-stewart",
+          "stem": "kristen-stewart"
+        },
+        {
+          "claims": 1,
+          "predicate": "kyra-sedgwick",
+          "stem": "kyra-sedgwick"
+        },
+        {
+          "claims": 1,
+          "predicate": "k\u016bkai-speaks-the-language-of-japanese",
+          "stem": "k\u016bkai-speaks-the-language-of-japanese"
+        },
+        {
+          "claims": 1,
+          "predicate": "lady-gaga",
+          "stem": "lady-gaga"
+        },
+        {
+          "claims": 1,
+          "predicate": "lakshmi-mittal",
+          "stem": "lakshmi-mittal"
+        },
+        {
+          "claims": 1,
+          "predicate": "lark-rise-to-candleford",
+          "stem": "lark-rise-to-candleford"
+        },
+        {
+          "claims": 1,
+          "predicate": "laurie-anderson",
+          "stem": "laurie-anderson"
+        },
+        {
+          "claims": 1,
+          "predicate": "lee-smith",
+          "stem": "lee-smith"
+        },
+        {
+          "claims": 1,
+          "predicate": "linebacker",
+          "stem": "linebacker"
+        },
+        {
+          "claims": 1,
+          "predicate": "lisa-leslie",
+          "stem": "lisa-leslie"
+        },
+        {
+          "claims": 1,
+          "predicate": "located",
+          "stem": "located"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-city",
+          "stem": "located-in-the-city"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-continent",
+          "stem": "located-in-the-continent"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-continent-of-africa",
+          "stem": "located-in-the-continent-of-africa"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-continent-of-antarctica",
+          "stem": "located-in-the-continent-of-antarctica"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-continent-of-asia",
+          "stem": "located-in-the-continent-of-asia"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-continent-of-south-america",
+          "stem": "located-in-the-continent-of-south-america"
+        },
+        {
+          "claims": 1,
+          "predicate": "london",
+          "stem": "london"
+        },
+        {
+          "claims": 1,
+          "predicate": "louisa-may-alcott",
+          "stem": "louisa-may-alcott"
+        },
+        {
+          "claims": 1,
+          "predicate": "maksim-chmerkovskiy",
+          "stem": "maksim-chmerkovskiy"
+        },
+        {
+          "claims": 1,
+          "predicate": "manufacturer",
+          "stem": "manufacturer"
+        },
+        {
+          "claims": 1,
+          "predicate": "marc-cherry",
+          "stem": "marc-cherry"
+        },
+        {
+          "claims": 1,
+          "predicate": "married-to-johann-adolph-hasse",
+          "stem": "married-to-johann-adolph-hasse"
+        },
+        {
+          "claims": 1,
+          "predicate": "married-to-priscilla-presley",
+          "stem": "married-to-priscilla-presley"
+        },
+        {
+          "claims": 1,
+          "predicate": "mayor",
+          "stem": "mayor"
+        },
+        {
+          "claims": 1,
+          "predicate": "mexico",
+          "stem": "mexico"
+        },
+        {
+          "claims": 1,
+          "predicate": "mexico-city",
+          "stem": "mexico-city"
+        },
+        {
+          "claims": 1,
+          "predicate": "mohandas-karamchand-gandhi",
+          "stem": "mohandas-karamchand-gandhi"
+        },
+        {
+          "claims": 1,
+          "predicate": "mother",
+          "stem": "mother"
+        },
+        {
+          "claims": 1,
+          "predicate": "name-of-the-current-head-of-state-in-united-states-of-america",
+          "stem": "name-of-the-current-head-of-state-in-united-states-of-america"
+        },
+        {
+          "claims": 1,
+          "predicate": "name-of-the-current-head-of-the-italy-government",
+          "stem": "name-of-the-current-head-of-the-italy-government"
+        },
+        {
+          "claims": 1,
+          "predicate": "name-of-the-current-head-of-the-norway-government",
+          "stem": "name-of-the-current-head-of-the-norway-government"
+        },
+        {
+          "claims": 1,
+          "predicate": "name-of-the-current-head-of-the-scotland-government",
+          "stem": "name-of-the-current-head-of-the-scotland-government"
+        },
+        {
+          "claims": 1,
+          "predicate": "nat-king-cole's-child",
+          "stem": "nat-king-cole's-child"
+        },
+        {
+          "claims": 1,
+          "predicate": "new-delhi",
+          "stem": "new-delhi"
+        },
+        {
+          "claims": 1,
+          "predicate": "norman-rockwell",
+          "stem": "norman-rockwell"
+        },
+        {
+          "claims": 1,
+          "predicate": "official-language-of-helsinki",
+          "stem": "official-language-of-helsinki"
+        },
+        {
+          "claims": 1,
+          "predicate": "official-language-of-kingdom-of-the-netherlands",
+          "stem": "official-language-of-kingdom-of-the-netherlands"
+        },
+        {
+          "claims": 1,
+          "predicate": "official-language-of-mexico",
+          "stem": "official-language-of-mexico"
+        },
+        {
+          "claims": 1,
+          "predicate": "olga-of-kiev",
+          "stem": "olga-of-kiev"
+        },
+        {
+          "claims": 1,
+          "predicate": "operating-system",
+          "stem": "operating-system"
+        },
+        {
+          "claims": 1,
+          "predicate": "original-broadcaster-of-parenthood",
+          "stem": "original-broadcaster-of-parenthood"
+        },
+        {
+          "claims": 1,
+          "predicate": "original-language",
+          "stem": "original-language"
+        },
+        {
+          "claims": 1,
+          "predicate": "pakistan-tehreek-e-insaf",
+          "stem": "pakistan-tehreek-e-insaf"
+        },
+        {
+          "claims": 1,
+          "predicate": "parambrata-chatterjee",
+          "stem": "parambrata-chatterjee"
+        },
+        {
+          "claims": 1,
+          "predicate": "paris-fc",
+          "stem": "paris-fc"
+        },
+        {
+          "claims": 1,
+          "predicate": "paul-i-of-russia",
+          "stem": "paul-i-of-russia"
+        },
+        {
+          "claims": 1,
+          "predicate": "performed-by-david-bowie",
+          "stem": "performed-by-david-bowie"
+        },
+        {
+          "claims": 1,
+          "predicate": "performed-by-george-jones",
+          "stem": "performed-by-george-jones"
+        },
+        {
+          "claims": 1,
+          "predicate": "performed-by-lionel-richie",
+          "stem": "performed-by-lionel-richie"
+        },
+        {
+          "claims": 1,
+          "predicate": "performed-by-lou-reed",
+          "stem": "performed-by-lou-reed"
+        },
+        {
+          "claims": 1,
+          "predicate": "performed-by-nat-king-cole",
+          "stem": "performed-by-nat-king-cole"
+        },
+        {
+          "claims": 1,
+          "predicate": "peter-stone",
+          "stem": "peter-stone"
+        },
+        {
+          "claims": 1,
+          "predicate": "philip-iv-of-france",
+          "stem": "philip-iv-of-france"
+        },
+        {
+          "claims": 1,
+          "predicate": "pierre-beaumarchais",
+          "stem": "pierre-beaumarchais"
+        },
+        {
+          "claims": 1,
+          "predicate": "plays-the-position-of-linebacker",
+          "stem": "plays-the-position-of-linebacker"
+        },
+        {
+          "claims": 1,
+          "predicate": "plays-the-position-of-midfielder",
+          "stem": "plays-the-position-of-midfielder"
+        },
+        {
+          "claims": 1,
+          "predicate": "point-guard",
+          "stem": "point-guard"
+        },
+        {
+          "claims": 1,
+          "predicate": "polonius",
+          "stem": "polonius"
+        },
+        {
+          "claims": 1,
+          "predicate": "post-punk-was-created-in-the-country-of-canada",
+          "stem": "post-punk-was-created-in-the-country-of-canada"
+        },
+        {
+          "claims": 1,
+          "predicate": "produced",
+          "stem": "produced"
+        },
+        {
+          "claims": 1,
+          "predicate": "produced-by-colt's-manufacturing-company",
+          "stem": "produced-by-colt's-manufacturing-company"
+        },
+        {
+          "claims": 1,
+          "predicate": "produced-by-ford-motor-company",
+          "stem": "produced-by-ford-motor-company"
+        },
+        {
+          "claims": 1,
+          "predicate": "produced-by-westinghouse-electric",
+          "stem": "produced-by-westinghouse-electric"
+        },
+        {
+          "claims": 1,
+          "predicate": "profession",
+          "stem": "profession"
+        },
+        {
+          "claims": 1,
+          "predicate": "professional-wrestler",
+          "stem": "professional-wrestler"
+        },
+        {
+          "claims": 1,
+          "predicate": "rafael-palmeiro",
+          "stem": "rafael-palmeiro"
+        },
+        {
+          "claims": 1,
+          "predicate": "rex-harrison",
+          "stem": "rex-harrison"
+        },
+        {
+          "claims": 1,
+          "predicate": "robert-rich,-2nd-earl-of-warwick",
+          "stem": "robert-rich,-2nd-earl-of-warwick"
+        },
+        {
+          "claims": 1,
+          "predicate": "rock-music",
+          "stem": "rock-music"
+        },
+        {
+          "claims": 1,
+          "predicate": "ron-dennis",
+          "stem": "ron-dennis"
+        },
+        {
+          "claims": 1,
+          "predicate": "rugby",
+          "stem": "rugby"
+        },
+        {
+          "claims": 1,
+          "predicate": "rugby-union",
+          "stem": "rugby-union"
+        },
+        {
+          "claims": 1,
+          "predicate": "s.c.-salgueiros",
+          "stem": "s.c.-salgueiros"
+        },
+        {
+          "claims": 1,
+          "predicate": "salem-keizer-volcanoes",
+          "stem": "salem-keizer-volcanoes"
+        },
+        {
+          "claims": 1,
+          "predicate": "sandip-ray",
+          "stem": "sandip-ray"
+        },
+        {
+          "claims": 1,
+          "predicate": "season",
+          "stem": "season"
+        },
+        {
+          "claims": 1,
+          "predicate": "sebastian-janikowski",
+          "stem": "sebastian-janikowski"
+        },
+        {
+          "claims": 1,
+          "predicate": "shahnameh",
+          "stem": "shahnameh"
+        },
+        {
+          "claims": 1,
+          "predicate": "shaun-udal",
+          "stem": "shaun-udal"
+        },
+        {
+          "claims": 1,
+          "predicate": "sigmund-freud",
+          "stem": "sigmund-freud"
+        },
+        {
+          "claims": 1,
+          "predicate": "sonny-jurgensen",
+          "stem": "sonny-jurgensen"
+        },
+        {
+          "claims": 1,
+          "predicate": "speaks-the-language-of-english",
+          "stem": "speaks-the-language-of-english"
+        },
+        {
+          "claims": 1,
+          "predicate": "speaks-the-language-of-romanian",
+          "stem": "speaks-the-language-of-romanian"
+        },
+        {
+          "claims": 1,
+          "predicate": "sport-of-association",
+          "stem": "sport-of-association"
+        },
+        {
+          "claims": 1,
+          "predicate": "stig-blomqvist",
+          "stem": "stig-blomqvist"
+        },
+        {
+          "claims": 1,
+          "predicate": "sweden",
+          "stem": "sweden"
+        },
+        {
+          "claims": 1,
+          "predicate": "t.-s.-eliot",
+          "stem": "t.-s.-eliot"
+        },
+        {
+          "claims": 1,
+          "predicate": "terrance-dicks",
+          "stem": "terrance-dicks"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-author-of-news-from-nowhere",
+          "stem": "the-author-of-news-from-nowhere"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-author-of-nicomachean-ethics",
+          "stem": "the-author-of-nicomachean-ethics"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-author-of-the-age-of-reason",
+          "stem": "the-author-of-the-age-of-reason"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-author-of-the-trojan-women",
+          "stem": "the-author-of-the-trojan-women"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-canterbury-tales",
+          "stem": "the-canterbury-tales"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-capital-of-ancient-rome",
+          "stem": "the-capital-of-ancient-rome"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-capital-of-england",
+          "stem": "the-capital-of-england"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-capital-of-finland",
+          "stem": "the-capital-of-finland"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-capital-of-japan",
+          "stem": "the-capital-of-japan"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-capital-of-south-korea",
+          "stem": "the-capital-of-south-korea"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-capital-of-spain",
+          "stem": "the-capital-of-spain"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-capital-of-united-kingdom",
+          "stem": "the-capital-of-united-kingdom"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-capital-of-united-kingdom-of-great-britain-and-ireland",
+          "stem": "the-capital-of-united-kingdom-of-great-britain-and-ireland"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-challenge",
+          "stem": "the-challenge"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-chief-executive-officer-of-abb-group",
+          "stem": "the-chief-executive-officer-of-abb-group"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-chief-executive-officer-of-advanced-micro-devices",
+          "stem": "the-chief-executive-officer-of-advanced-micro-devices"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-chief-executive-officer-of-netflix",
+          "stem": "the-chief-executive-officer-of-netflix"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-chronic",
+          "stem": "the-chronic"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-church-of-jesus-christ-of-latter-day-saints",
+          "stem": "the-church-of-jesus-christ-of-latter-day-saints"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-company-that-produced-jaguar-mark-2",
+          "stem": "the-company-that-produced-jaguar-mark-2"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-current-head-of-the-norway-government",
+          "stem": "the-current-head-of-the-norway-government"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-duchy-of-cleves",
+          "stem": "the-duchy-of-cleves"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-head-coach-of-cleveland-indians",
+          "stem": "the-head-coach-of-cleveland-indians"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-head-coach-of-houston-rockets",
+          "stem": "the-head-coach-of-houston-rockets"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-headquarters-of-google",
+          "stem": "the-headquarters-of-google"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-headquarters-of-lyc\u00e9e-louis-le-grand",
+          "stem": "the-headquarters-of-lyc\u00e9e-louis-le-grand"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-headquarters-of-microsoft",
+          "stem": "the-headquarters-of-microsoft"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-headquarters-of-university-of-california,-berkeley",
+          "stem": "the-headquarters-of-university-of-california,-berkeley"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-headquarters-of-university-of-southern-california",
+          "stem": "the-headquarters-of-university-of-southern-california"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-indianapolis-star",
+          "stem": "the-indianapolis-star"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-name-of-the-current-head-of-state-in-italy",
+          "stem": "the-name-of-the-current-head-of-state-in-italy"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-name-of-the-current-head-of-state-in-romania",
+          "stem": "the-name-of-the-current-head-of-state-in-romania"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-name-of-the-current-head-of-the-japan-government",
+          "stem": "the-name-of-the-current-head-of-the-japan-government"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-normal-heart",
+          "stem": "the-normal-heart"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-official-language-of-italy",
+          "stem": "the-official-language-of-italy"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-official-language-of-moscow",
+          "stem": "the-official-language-of-moscow"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-original-broadcaster-of-girl-meets-world",
+          "stem": "the-original-broadcaster-of-girl-meets-world"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-original-broadcaster-of-nba-on-abc",
+          "stem": "the-original-broadcaster-of-nba-on-abc"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-type-of-music-that-cleo-laine-plays",
+          "stem": "the-type-of-music-that-cleo-laine-plays"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-university-where-andy-kershaw-was-educated",
+          "stem": "the-university-where-andy-kershaw-was-educated"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-university-where-siim-kallas-was-educated",
+          "stem": "the-university-where-siim-kallas-was-educated"
+        },
+        {
+          "claims": 1,
+          "predicate": "thomas-paine",
+          "stem": "thomas-paine"
+        },
+        {
+          "claims": 1,
+          "predicate": "tony-p\u00e9rez",
+          "stem": "tony-p\u00e9rez"
+        },
+        {
+          "claims": 1,
+          "predicate": "tunisia-national-football-team",
+          "stem": "tunisia-national-football-team"
+        },
+        {
+          "claims": 1,
+          "predicate": "type-of-music-that-boyd-raeburn-plays",
+          "stem": "type-of-music-that-boyd-raeburn-plays"
+        },
+        {
+          "claims": 1,
+          "predicate": "type-of-music-that-josh-homme-plays",
+          "stem": "type-of-music-that-josh-homme-plays"
+        },
+        {
+          "claims": 1,
+          "predicate": "type-of-music-that-veronica-roth-plays",
+          "stem": "type-of-music-that-veronica-roth-plays"
+        },
+        {
+          "claims": 1,
+          "predicate": "u2",
+          "stem": "u2"
+        },
+        {
+          "claims": 1,
+          "predicate": "univeristy-where-charles-baudelaire-was-educated",
+          "stem": "univeristy-where-charles-baudelaire-was-educated"
+        },
+        {
+          "claims": 1,
+          "predicate": "univeristy-where-lou-reed-was-educated",
+          "stem": "univeristy-where-lou-reed-was-educated"
+        },
+        {
+          "claims": 1,
+          "predicate": "uthman-ibn-affan",
+          "stem": "uthman-ibn-affan"
+        },
+        {
+          "claims": 1,
+          "predicate": "victor-hugo",
+          "stem": "victor-hugo"
+        },
+        {
+          "claims": 1,
+          "predicate": "wakefield-f.c.",
+          "stem": "wakefield-f.c."
+        },
+        {
+          "claims": 1,
+          "predicate": "william-shakespeare",
+          "stem": "william-shakespeare"
+        },
+        {
+          "claims": 1,
+          "predicate": "windows-phone",
+          "stem": "windows-phone"
+        },
+        {
+          "claims": 1,
+          "predicate": "wizard-of-oz-was-created-by-ambrose-bierce",
+          "stem": "wizard-of-oz-was-created-by-ambrose-bierce"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked-in-the-city-of-paris",
+          "stem": "worked-in-the-city-of-paris"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked-in-the-city-of-washington,-d.c.",
+          "stem": "worked-in-the-city-of-washington,-d.c."
+        },
+        {
+          "claims": 1,
+          "predicate": "works-in-the-field-of-mangaka",
+          "stem": "works-in-the-field-of-mangaka"
+        },
+        {
+          "claims": 1,
+          "predicate": "written-in-the-language",
+          "stem": "written-in-the-language"
+        },
+        {
+          "claims": 1,
+          "predicate": "wwe-main-event",
+          "stem": "wwe-main-event"
+        },
+        {
+          "claims": 1,
+          "predicate": "wwe-tough-enough",
+          "stem": "wwe-tough-enough"
+        },
+        {
+          "claims": 1,
+          "predicate": "zynga",
+          "stem": "zynga"
+        },
+        {
+          "claims": 1,
+          "predicate": "\u00e9ric-trappier",
+          "stem": "\u00e9ric-trappier"
+        }
+      ],
+      "tailWithHeadStem": [
+        {
+          "claims": 2,
+          "predicate": "created",
+          "stem": "created"
+        },
+        {
+          "claims": 1,
+          "predicate": "died",
+          "stem": "died"
+        },
+        {
+          "claims": 1,
+          "predicate": "employed",
+          "stem": "employed"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded",
+          "stem": "founded"
+        },
+        {
+          "claims": 1,
+          "predicate": "head-of-government",
+          "stem": "head-of-government"
+        },
+        {
+          "claims": 1,
+          "predicate": "located",
+          "stem": "located"
+        },
+        {
+          "claims": 1,
+          "predicate": "produced",
+          "stem": "produced"
+        }
+      ],
+      "widen": false
+    },
+    {
+      "claims": 252,
+      "cohort": "s1-granite-4.1-3b",
+      "head": {
+        "claimShare": 1.0,
+        "claims": 252,
+        "fragmentationRate": 1.1521739130434783,
+        "predicates": 53,
+        "stems": 46
+      },
+      "headPredicates": [
+        "citizen",
+        "associated-with",
+        "is",
+        "created-in",
+        "affiliated-with",
+        "located-in",
+        "speaks",
+        "founded-by",
+        "performed-by",
+        "associated",
+        "developed-by",
+        "works-in",
+        "created-by",
+        "affiliated",
+        "author",
+        "plays",
+        "employed-by",
+        "married",
+        "plays-position",
+        "born-in",
+        "capital",
+        "chief-executive-officer",
+        "died-in",
+        "famous-for",
+        "founded-in",
+        "name",
+        "worked-in",
+        "written-in",
+        "affiliated-with-the-religion-of-catholic-church",
+        "birthplace",
+        "child",
+        "head-of-government",
+        "headquarters-located-in",
+        "plays-the-position",
+        "position",
+        "produced",
+        "associated-with-the-sport-of-association-football",
+        "chairperson",
+        "citizen-of-japan",
+        "director",
+        "educated-at",
+        "employed-by-university-of-oxford",
+        "employs",
+        "famous",
+        "language",
+        "official-language",
+        "performed",
+        "plays-the-position-of-center",
+        "produced-by",
+        "produces",
+        "speaks-language",
+        "spouse",
+        "type-of-music"
+      ],
+      "input": "benchmark-results/2026-11-03-local-extraction-s1/raw/s1-ccx33/modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2.jsonl",
+      "predicates": 53,
+      "tail": {
+        "claimShare": 0.0,
+        "claims": 0,
+        "fragmentationRate": null,
+        "predicates": 0,
+        "stems": 0
+      },
+      "tailPredicates": [],
+      "tailWithHeadStem": [],
+      "widen": false
+    },
+    {
+      "claims": 1269,
+      "cohort": "s1-qwen3-1.7b",
+      "head": {
+        "claimShare": 0.8400315208825847,
+        "claims": 1066,
+        "fragmentationRate": 1.1940298507462686,
+        "predicates": 80,
+        "stems": 67
+      },
+      "headPredicates": [
+        "is",
+        "citizen",
+        "associated-with",
+        "affiliated-with",
+        "founded-by",
+        "married",
+        "created-in",
+        "author",
+        "created-by",
+        "performed-by",
+        "located-in",
+        "plays",
+        "developed-by",
+        "capital",
+        "famous-for",
+        "employed-by",
+        "headquarters",
+        "speaks",
+        "works-in",
+        "country",
+        "died-in",
+        "official-language",
+        "chief-executive-officer",
+        "founded-in",
+        "produced-by",
+        "written-in",
+        "associated",
+        "city",
+        "creator",
+        "director",
+        "plays-the-position",
+        "position",
+        "born-in",
+        "created",
+        "type-of-music",
+        "worked-in",
+        "citizenship",
+        "language",
+        "performer",
+        "sport",
+        "affiliated",
+        "affiliated-with-the-religion-of-catholic-church",
+        "birthplace",
+        "child",
+        "citizen-of-united-states-of-america",
+        "death-place",
+        "developed",
+        "died",
+        "head-coach",
+        "headquarters-in",
+        "located",
+        "performed",
+        "speaks-the-language",
+        "associated-with-the-sport-of-association-football",
+        "continent",
+        "current-head-of-state",
+        "developer",
+        "head-of-state",
+        "born",
+        "chairperson",
+        "educated",
+        "educated-at",
+        "employer",
+        "field",
+        "founded",
+        "founder",
+        "head-of-government",
+        "located-in-the-continent-of-europe",
+        "music",
+        "original-language",
+        "producer",
+        "religion",
+        "the-author",
+        "university",
+        "works-in-the-field-of-politician",
+        "affiliated-with-the-religion-of-methodism",
+        "association-football",
+        "born-in-the-city",
+        "clamp",
+        "company"
+      ],
+      "input": "benchmark-results/2026-11-03-local-extraction-s1/raw/s1-ccx33/modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2.jsonl",
+      "predicates": 262,
+      "tail": {
+        "claimShare": 0.1599684791174153,
+        "claims": 203,
+        "fragmentationRate": 1.0,
+        "predicates": 182,
+        "stems": 182
+      },
+      "tailPredicates": [
+        {
+          "claims": 2,
+          "predicate": "created-in-the-country",
+          "stem": "created-in-the-country"
+        },
+        {
+          "claims": 2,
+          "predicate": "david-ben-gurion",
+          "stem": "david-ben-gurion"
+        },
+        {
+          "claims": 2,
+          "predicate": "educated-in",
+          "stem": "educated"
+        },
+        {
+          "claims": 2,
+          "predicate": "education",
+          "stem": "education"
+        },
+        {
+          "claims": 2,
+          "predicate": "employed",
+          "stem": "employed"
+        },
+        {
+          "claims": 2,
+          "predicate": "english",
+          "stem": "english"
+        },
+        {
+          "claims": 2,
+          "predicate": "mark-millar",
+          "stem": "mark-millar"
+        },
+        {
+          "claims": 2,
+          "predicate": "named",
+          "stem": "named"
+        },
+        {
+          "claims": 2,
+          "predicate": "original-broadcaster",
+          "stem": "original-broadcaster"
+        },
+        {
+          "claims": 2,
+          "predicate": "performed-by-the-beatles",
+          "stem": "performed-by-the-beatles"
+        },
+        {
+          "claims": 2,
+          "predicate": "spouse",
+          "stem": "spouse"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-capital",
+          "stem": "the-capital"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-official-language",
+          "stem": "the-official-language"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-religion-of-catholic-church",
+          "stem": "the-religion-of-catholic-church"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-sport-of-association-football",
+          "stem": "the-sport-of-association-football"
+        },
+        {
+          "claims": 2,
+          "predicate": "the-university-where",
+          "stem": "the-university-where"
+        },
+        {
+          "claims": 2,
+          "predicate": "type",
+          "stem": "type"
+        },
+        {
+          "claims": 2,
+          "predicate": "united-kingdom",
+          "stem": "united-kingdom"
+        },
+        {
+          "claims": 2,
+          "predicate": "works-in-the-field",
+          "stem": "works-in-the-field"
+        },
+        {
+          "claims": 2,
+          "predicate": "written",
+          "stem": "written"
+        },
+        {
+          "claims": 2,
+          "predicate": "written-in-the-language",
+          "stem": "written-in-the-language"
+        },
+        {
+          "claims": 1,
+          "predicate": "a-child",
+          "stem": "a-child"
+        },
+        {
+          "claims": 1,
+          "predicate": "a.-a.-milne",
+          "stem": "a.-a.-milne"
+        },
+        {
+          "claims": 1,
+          "predicate": "affiliated-with-the-religion-of-islam",
+          "stem": "affiliated-with-the-religion-of-islam"
+        },
+        {
+          "claims": 1,
+          "predicate": "aleksandar-vu\u010di\u0107",
+          "stem": "aleksandar-vu\u010di\u0107"
+        },
+        {
+          "claims": 1,
+          "predicate": "andrew-house",
+          "stem": "andrew-house"
+        },
+        {
+          "claims": 1,
+          "predicate": "andy-burnham",
+          "stem": "andy-burnham"
+        },
+        {
+          "claims": 1,
+          "predicate": "antony-and-cleopatra",
+          "stem": "antony-and-cleopatra"
+        },
+        {
+          "claims": 1,
+          "predicate": "associated-with-the-sport-of-american-football",
+          "stem": "associated-with-the-sport-of-american-football"
+        },
+        {
+          "claims": 1,
+          "predicate": "associated-with-the-sport-of-baseball",
+          "stem": "associated-with-the-sport-of-baseball"
+        },
+        {
+          "claims": 1,
+          "predicate": "associated-with-the-sport-of-petanque",
+          "stem": "associated-with-the-sport-of-petanque"
+        },
+        {
+          "claims": 1,
+          "predicate": "basketball",
+          "stem": "basketball"
+        },
+        {
+          "claims": 1,
+          "predicate": "basketball-player",
+          "stem": "basketball-player"
+        },
+        {
+          "claims": 1,
+          "predicate": "ben-jonson",
+          "stem": "ben-jonson"
+        },
+        {
+          "claims": 1,
+          "predicate": "bernard-arnault",
+          "stem": "bernard-arnault"
+        },
+        {
+          "claims": 1,
+          "predicate": "bill-james",
+          "stem": "bill-james"
+        },
+        {
+          "claims": 1,
+          "predicate": "bob-iger",
+          "stem": "bob-iger"
+        },
+        {
+          "claims": 1,
+          "predicate": "born-in-the-city-of-helsinki",
+          "stem": "born-in-the-city-of-helsinki"
+        },
+        {
+          "claims": 1,
+          "predicate": "born-in-the-city-of-london",
+          "stem": "born-in-the-city-of-london"
+        },
+        {
+          "claims": 1,
+          "predicate": "born-in-the-city-of-motihari",
+          "stem": "born-in-the-city-of-motihari"
+        },
+        {
+          "claims": 1,
+          "predicate": "born-in-the-city-of-new-york-city",
+          "stem": "born-in-the-city-of-new-york-city"
+        },
+        {
+          "claims": 1,
+          "predicate": "bowdoin-college",
+          "stem": "bowdoin-college"
+        },
+        {
+          "claims": 1,
+          "predicate": "broadcaster",
+          "stem": "broadcaster"
+        },
+        {
+          "claims": 1,
+          "predicate": "canon",
+          "stem": "canon"
+        },
+        {
+          "claims": 1,
+          "predicate": "capcom",
+          "stem": "capcom"
+        },
+        {
+          "claims": 1,
+          "predicate": "ceo",
+          "stem": "ceo"
+        },
+        {
+          "claims": 1,
+          "predicate": "cessna",
+          "stem": "cessna"
+        },
+        {
+          "claims": 1,
+          "predicate": "chris-carter",
+          "stem": "chris-carter"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-australia",
+          "stem": "citizen-of-australia"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-denmark",
+          "stem": "citizen-of-denmark"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-france",
+          "stem": "citizen-of-france"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-germany",
+          "stem": "citizen-of-germany"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-ghana",
+          "stem": "citizen-of-ghana"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-india",
+          "stem": "citizen-of-india"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-israel",
+          "stem": "citizen-of-israel"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-japan",
+          "stem": "citizen-of-japan"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-sweden",
+          "stem": "citizen-of-sweden"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-thailand",
+          "stem": "citizen-of-thailand"
+        },
+        {
+          "claims": 1,
+          "predicate": "citizen-of-united-kingdom",
+          "stem": "citizen-of-united-kingdom"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-by-a.-a.-milne",
+          "stem": "created-by-a.-a.-milne"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-by-james-watt",
+          "stem": "created-by-james-watt"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-by-laurence-olivier",
+          "stem": "created-by-laurence-olivier"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-by-marc-cherry",
+          "stem": "created-by-marc-cherry"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-in-the-country-of-england",
+          "stem": "created-in-the-country-of-england"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-in-the-country-of-france",
+          "stem": "created-in-the-country-of-france"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-in-the-country-of-japan",
+          "stem": "created-in-the-country-of-japan"
+        },
+        {
+          "claims": 1,
+          "predicate": "created-in-the-country-of-nazi-germany",
+          "stem": "created-in-the-country-of-nazi-germany"
+        },
+        {
+          "claims": 1,
+          "predicate": "current-head",
+          "stem": "current-head"
+        },
+        {
+          "claims": 1,
+          "predicate": "denis-sassou-nguesso",
+          "stem": "denis-sassou-nguesso"
+        },
+        {
+          "claims": 1,
+          "predicate": "developed-by-panasonic-corporation",
+          "stem": "developed-by-panasonic-corporation"
+        },
+        {
+          "claims": 1,
+          "predicate": "died-in-the-city",
+          "stem": "died-in-the-city"
+        },
+        {
+          "claims": 1,
+          "predicate": "died-in-the-city-of-berlin",
+          "stem": "died-in-the-city-of-berlin"
+        },
+        {
+          "claims": 1,
+          "predicate": "died-in-the-city-of-leipzig",
+          "stem": "died-in-the-city-of-leipzig"
+        },
+        {
+          "claims": 1,
+          "predicate": "died-in-the-city-of-rome",
+          "stem": "died-in-the-city-of-rome"
+        },
+        {
+          "claims": 1,
+          "predicate": "died-in-the-city-of-united-states-of-america",
+          "stem": "died-in-the-city-of-united-states-of-america"
+        },
+        {
+          "claims": 1,
+          "predicate": "dorin-alexandrescu",
+          "stem": "dorin-alexandrescu"
+        },
+        {
+          "claims": 1,
+          "predicate": "edinburgh",
+          "stem": "edinburgh"
+        },
+        {
+          "claims": 1,
+          "predicate": "employed-by-university-of-manchester",
+          "stem": "employed-by-university-of-manchester"
+        },
+        {
+          "claims": 1,
+          "predicate": "employed-by-university-of-oxford",
+          "stem": "employed-by-university-of-oxford"
+        },
+        {
+          "claims": 1,
+          "predicate": "employed-by-yale-university",
+          "stem": "employed-by-yale-university"
+        },
+        {
+          "claims": 1,
+          "predicate": "england",
+          "stem": "england"
+        },
+        {
+          "claims": 1,
+          "predicate": "esperanto",
+          "stem": "esperanto"
+        },
+        {
+          "claims": 1,
+          "predicate": "famous-for-howl",
+          "stem": "famous-for-howl"
+        },
+        {
+          "claims": 1,
+          "predicate": "famous-for-moby-dick",
+          "stem": "famous-for-moby-dick"
+        },
+        {
+          "claims": 1,
+          "predicate": "famous-for-the-population-bomb",
+          "stem": "famous-for-the-population-bomb"
+        },
+        {
+          "claims": 1,
+          "predicate": "famous-for-the-wheel-of-time",
+          "stem": "famous-for-the-wheel-of-time"
+        },
+        {
+          "claims": 1,
+          "predicate": "finland",
+          "stem": "finland"
+        },
+        {
+          "claims": 1,
+          "predicate": "ford-motor-company",
+          "stem": "ford-motor-company"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded-by-adalbert-of-prague",
+          "stem": "founded-by-adalbert-of-prague"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded-by-tim-sweeney",
+          "stem": "founded-by-tim-sweeney"
+        },
+        {
+          "claims": 1,
+          "predicate": "founded-in-the-city",
+          "stem": "founded-in-the-city"
+        },
+        {
+          "claims": 1,
+          "predicate": "genre",
+          "stem": "genre"
+        },
+        {
+          "claims": 1,
+          "predicate": "george-bernard-shaw",
+          "stem": "george-bernard-shaw"
+        },
+        {
+          "claims": 1,
+          "predicate": "german",
+          "stem": "german"
+        },
+        {
+          "claims": 1,
+          "predicate": "goalkeeper",
+          "stem": "goalkeeper"
+        },
+        {
+          "claims": 1,
+          "predicate": "government-head",
+          "stem": "government-head"
+        },
+        {
+          "claims": 1,
+          "predicate": "greek-tragedy",
+          "stem": "greek-tragedy"
+        },
+        {
+          "claims": 1,
+          "predicate": "harare",
+          "stem": "harare"
+        },
+        {
+          "claims": 1,
+          "predicate": "helsinki",
+          "stem": "helsinki"
+        },
+        {
+          "claims": 1,
+          "predicate": "hip-hop-music",
+          "stem": "hip-hop-music"
+        },
+        {
+          "claims": 1,
+          "predicate": "hon-hai-precision-industry",
+          "stem": "hon-hai-precision-industry"
+        },
+        {
+          "claims": 1,
+          "predicate": "in",
+          "stem": "in"
+        },
+        {
+          "claims": 1,
+          "predicate": "india",
+          "stem": "india"
+        },
+        {
+          "claims": 1,
+          "predicate": "istanbul-university",
+          "stem": "istanbul-university"
+        },
+        {
+          "claims": 1,
+          "predicate": "j-pop",
+          "stem": "j-pop"
+        },
+        {
+          "claims": 1,
+          "predicate": "japan",
+          "stem": "japan"
+        },
+        {
+          "claims": 1,
+          "predicate": "jay-z",
+          "stem": "jay-z"
+        },
+        {
+          "claims": 1,
+          "predicate": "jazz",
+          "stem": "jazz"
+        },
+        {
+          "claims": 1,
+          "predicate": "jerusalem",
+          "stem": "jerusalem"
+        },
+        {
+          "claims": 1,
+          "predicate": "john-keats",
+          "stem": "john-keats"
+        },
+        {
+          "claims": 1,
+          "predicate": "kristen-bell",
+          "stem": "kristen-bell"
+        },
+        {
+          "claims": 1,
+          "predicate": "kyiv",
+          "stem": "kyiv"
+        },
+        {
+          "claims": 1,
+          "predicate": "linda-mcmahon",
+          "stem": "linda-mcmahon"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-city-of-boston",
+          "stem": "located-in-the-city-of-boston"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-city-of-frankfurt",
+          "stem": "located-in-the-city-of-frankfurt"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-city-of-helsinki",
+          "stem": "located-in-the-city-of-helsinki"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-city-of-israel",
+          "stem": "located-in-the-city-of-israel"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-city-of-leiden",
+          "stem": "located-in-the-city-of-leiden"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-city-of-moscow",
+          "stem": "located-in-the-city-of-moscow"
+        },
+        {
+          "claims": 1,
+          "predicate": "located-in-the-city-of-provo",
+          "stem": "located-in-the-city-of-provo"
+        },
+        {
+          "claims": 1,
+          "predicate": "location",
+          "stem": "location"
+        },
+        {
+          "claims": 1,
+          "predicate": "lord-byron",
+          "stem": "lord-byron"
+        },
+        {
+          "claims": 1,
+          "predicate": "marriage",
+          "stem": "marriage"
+        },
+        {
+          "claims": 1,
+          "predicate": "married-to-charles-the-bold",
+          "stem": "married-to-charles-the-bold"
+        },
+        {
+          "claims": 1,
+          "predicate": "married-to-natalie-portman",
+          "stem": "married-to-natalie-portman"
+        },
+        {
+          "claims": 1,
+          "predicate": "mary-barra",
+          "stem": "mary-barra"
+        },
+        {
+          "claims": 1,
+          "predicate": "moscow",
+          "stem": "moscow"
+        },
+        {
+          "claims": 1,
+          "predicate": "new-delhi",
+          "stem": "new-delhi"
+        },
+        {
+          "claims": 1,
+          "predicate": "new-haven",
+          "stem": "new-haven"
+        },
+        {
+          "claims": 1,
+          "predicate": "new-york-city",
+          "stem": "new-york-city"
+        },
+        {
+          "claims": 1,
+          "predicate": "occupation",
+          "stem": "occupation"
+        },
+        {
+          "claims": 1,
+          "predicate": "originally-broadcast-by",
+          "stem": "originally-broadcast"
+        },
+        {
+          "claims": 1,
+          "predicate": "oscar-wilde",
+          "stem": "oscar-wilde"
+        },
+        {
+          "claims": 1,
+          "predicate": "palpatine",
+          "stem": "palpatine"
+        },
+        {
+          "claims": 1,
+          "predicate": "pauline-hanson",
+          "stem": "pauline-hanson"
+        },
+        {
+          "claims": 1,
+          "predicate": "performed-by-bryan-adams",
+          "stem": "performed-by-bryan-adams"
+        },
+        {
+          "claims": 1,
+          "predicate": "performed-by-elton-john",
+          "stem": "performed-by-elton-john"
+        },
+        {
+          "claims": 1,
+          "predicate": "performed-by-george-jones",
+          "stem": "performed-by-george-jones"
+        },
+        {
+          "claims": 1,
+          "predicate": "playboy",
+          "stem": "playboy"
+        },
+        {
+          "claims": 1,
+          "predicate": "plays-the-position-of-center",
+          "stem": "plays-the-position-of-center"
+        },
+        {
+          "claims": 1,
+          "predicate": "plays-the-position-of-midfielder",
+          "stem": "plays-the-position-of-midfielder"
+        },
+        {
+          "claims": 1,
+          "predicate": "plays-the-position-of-placekicker",
+          "stem": "plays-the-position-of-placekicker"
+        },
+        {
+          "claims": 1,
+          "predicate": "plays-the-position-of-point-guard",
+          "stem": "plays-the-position-of-point-guard"
+        },
+        {
+          "claims": 1,
+          "predicate": "plays-the-type-of-music",
+          "stem": "plays-the-type-of-music"
+        },
+        {
+          "claims": 1,
+          "predicate": "plays-the-type-of-music-of-hip-hop-music",
+          "stem": "plays-the-type-of-music-of-hip-hop-music"
+        },
+        {
+          "claims": 1,
+          "predicate": "plays-the-type-of-music-of-jazz",
+          "stem": "plays-the-type-of-music-of-jazz"
+        },
+        {
+          "claims": 1,
+          "predicate": "poland",
+          "stem": "poland"
+        },
+        {
+          "claims": 1,
+          "predicate": "pop-music",
+          "stem": "pop-music"
+        },
+        {
+          "claims": 1,
+          "predicate": "produced",
+          "stem": "produced"
+        },
+        {
+          "claims": 1,
+          "predicate": "quarterback",
+          "stem": "quarterback"
+        },
+        {
+          "claims": 1,
+          "predicate": "raila-odinga",
+          "stem": "raila-odinga"
+        },
+        {
+          "claims": 1,
+          "predicate": "riccardo-muti",
+          "stem": "riccardo-muti"
+        },
+        {
+          "claims": 1,
+          "predicate": "sandip-ray",
+          "stem": "sandip-ray"
+        },
+        {
+          "claims": 1,
+          "predicate": "sigmund-freud",
+          "stem": "sigmund-freud"
+        },
+        {
+          "claims": 1,
+          "predicate": "speaks-the-language-of-english",
+          "stem": "speaks-the-language-of-english"
+        },
+        {
+          "claims": 1,
+          "predicate": "speaks-the-language-of-japanese",
+          "stem": "speaks-the-language-of-japanese"
+        },
+        {
+          "claims": 1,
+          "predicate": "t.-s.-eliot",
+          "stem": "t.-s.-eliot"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-beatles",
+          "stem": "the-beatles"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-chairperson",
+          "stem": "the-chairperson"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-company-that-produced",
+          "stem": "the-company-that-produced"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-continent-of-europe",
+          "stem": "the-continent-of-europe"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-current-head",
+          "stem": "the-current-head"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-director",
+          "stem": "the-director"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-headquarters",
+          "stem": "the-headquarters"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-religion-of-buddhism",
+          "stem": "the-religion-of-buddhism"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-selfish-gene",
+          "stem": "the-selfish-gene"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-sport-of-baseball",
+          "stem": "the-sport-of-baseball"
+        },
+        {
+          "claims": 1,
+          "predicate": "the-walt-disney-company",
+          "stem": "the-walt-disney-company"
+        },
+        {
+          "claims": 1,
+          "predicate": "tony-hall,-baron-hall-of-birkenhead",
+          "stem": "tony-hall,-baron-hall-of-birkenhead"
+        },
+        {
+          "claims": 1,
+          "predicate": "united-states-of-america",
+          "stem": "united-states-of-america"
+        },
+        {
+          "claims": 1,
+          "predicate": "university-of-glasgow",
+          "stem": "university-of-glasgow"
+        },
+        {
+          "claims": 1,
+          "predicate": "university-of-milan",
+          "stem": "university-of-milan"
+        },
+        {
+          "claims": 1,
+          "predicate": "university-of-tartu",
+          "stem": "university-of-tartu"
+        },
+        {
+          "claims": 1,
+          "predicate": "university-of-wittenberg",
+          "stem": "university-of-wittenberg"
+        },
+        {
+          "claims": 1,
+          "predicate": "where",
+          "stem": "where"
+        },
+        {
+          "claims": 1,
+          "predicate": "wide-receiver",
+          "stem": "wide-receiver"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked",
+          "stem": "worked"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked-in-the-city",
+          "stem": "worked-in-the-city"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked-in-the-city-of-london",
+          "stem": "worked-in-the-city-of-london"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked-in-the-city-of-paris",
+          "stem": "worked-in-the-city-of-paris"
+        },
+        {
+          "claims": 1,
+          "predicate": "written-in-the-language-of-german",
+          "stem": "written-in-the-language-of-german"
+        },
+        {
+          "claims": 1,
+          "predicate": "written-in-the-language-of-russian",
+          "stem": "written-in-the-language-of-russian"
+        }
+      ],
+      "tailWithHeadStem": [
+        {
+          "claims": 2,
+          "predicate": "educated-in",
+          "stem": "educated"
+        },
+        {
+          "claims": 2,
+          "predicate": "employed",
+          "stem": "employed"
+        },
+        {
+          "claims": 2,
+          "predicate": "written",
+          "stem": "written"
+        },
+        {
+          "claims": 1,
+          "predicate": "produced",
+          "stem": "produced"
+        },
+        {
+          "claims": 1,
+          "predicate": "worked",
+          "stem": "worked"
+        }
+      ],
+      "widen": false
+    },
+    {
+      "claims": 55,
+      "cohort": "s1-qwen3.5-2b",
+      "head": {
+        "claimShare": 1.0,
+        "claims": 55,
+        "fragmentationRate": 1.0,
+        "predicates": 5,
+        "stems": 5
+      },
+      "headPredicates": [
+        "predicate",
+        "developed-by",
+        "head-coach",
+        "mike-d'antoni",
+        "religion"
+      ],
+      "input": "benchmark-results/2026-11-03-local-extraction-s1/raw/s1b-ccx33/modeljars_org.modeljars.huggingface_unsloth.qwen3.5-2b-gguf.q4_k_m_3.5.0-q4_k_m.2.jsonl",
+      "predicates": 5,
+      "tail": {
+        "claimShare": 0.0,
+        "claims": 0,
+        "fragmentationRate": null,
+        "predicates": 0,
+        "stems": 0
+      },
+      "tailPredicates": [],
+      "tailWithHeadStem": [],
+      "widen": false
+    },
+    {
+      "claims": 1424,
+      "cohort": "s1-qwen3.5-4b",
+      "head": {
+        "claimShare": 0.9992977528089888,
+        "claims": 1423,
+        "fragmentationRate": 1.0526315789473684,
+        "predicates": 80,
+        "stems": 76
+      },
+      "headPredicates": [
+        "citizen",
+        "sport",
+        "religion",
+        "author",
+        "country",
+        "capital",
+        "spouse",
+        "position",
+        "performer",
+        "creator",
+        "language",
+        "city",
+        "founder",
+        "chief-executive-officer",
+        "employer",
+        "continent",
+        "official-language",
+        "music",
+        "famous-for",
+        "headquarters",
+        "founded-by",
+        "created-in",
+        "developer",
+        "performed-by",
+        "birthplace",
+        "director",
+        "university",
+        "associated-with",
+        "field",
+        "died-in",
+        "plays",
+        "producer",
+        "affiliated-with",
+        "chairperson",
+        "child",
+        "educated-at",
+        "head-coach",
+        "head-of-government",
+        "head-of-state",
+        "created-by",
+        "developed-by",
+        "speaks",
+        "located-in",
+        "produced-by",
+        "born-in",
+        "written-in",
+        "deathplace",
+        "employed-by",
+        "broadcaster",
+        "founded-in",
+        "head",
+        "headquarters-in",
+        "headquarters-located-in",
+        "worked-in",
+        "married",
+        "music-type",
+        "works-in",
+        "company",
+        "founded",
+        "organization",
+        "original-broadcaster",
+        "work",
+        "workplace",
+        "city-of-death",
+        "city-of-founding",
+        "current-head-of-state",
+        "name",
+        "plays-position",
+        "prime-minister",
+        "book",
+        "city-of-work",
+        "current-head-of-government",
+        "education",
+        "famous-work",
+        "government",
+        "governor",
+        "mayor",
+        "original-language",
+        "plays-type",
+        "show"
+      ],
+      "input": "benchmark-results/2026-11-03-local-extraction-s1/raw/s1b-ccx33/modeljars_org.modeljars.huggingface_unsloth.qwen3.5-4b-gguf.q4_k_m_3.5.0-q4_k_m.2.jsonl",
+      "predicates": 81,
+      "tail": {
+        "claimShare": 0.0007022471910112359,
+        "claims": 1,
+        "fragmentationRate": 1.0,
+        "predicates": 1,
+        "stems": 1
+      },
+      "tailPredicates": [
+        {
+          "claims": 1,
+          "predicate": "type-of-music",
+          "stem": "type-of-music"
+        }
+      ],
+      "tailWithHeadStem": [],
+      "widen": false
+    }
+  ],
+  "decision": "do not widen on this evidence",
+  "fedBack": 80,
+  "method": "PROTOCOL.md",
+  "tailShareFloor": 0.05
+}
