@@ -61,3 +61,7 @@ as a named step independent of the lookahead.
   - **Repeat.** The owner made the re-rank switchable (`RetrievalSettings.withFusedRerankWindow`,
     default 9). The same 12 runs are repeated, unchanged, on this branch's head, where the window
     is a setting at its default. `raw/` is that repeat, and its commit is in each log.
+- 2027-01-01T00:19:12Z-00:52:49Z: the repeat, all 12 runs OK (`runs failed: 0`) at `c2aae7ee6`,
+  where the window is `RetrievalSettings.fusedRerankWindow()` at its default 9. `summarize.py >
+  results.md`: E1, E2, E3 and G pass on every compared list; `results.md` is unchanged apart from
+  the narrowed verdict line.
