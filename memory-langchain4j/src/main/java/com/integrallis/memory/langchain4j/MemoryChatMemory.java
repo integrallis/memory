@@ -296,7 +296,8 @@ public final class MemoryChatMemory implements ChatMemory {
                 turn,
                 now,
                 (s, memory) -> {
-                  attachments.forEach(data -> sessions().putAttachment(scope, data));
+                  // Each linked to the turn it is kept for, so author erasure can tell whose it is.
+                  attachments.forEach(data -> sessions().putAttachment(scope, s.turnId(), data));
                   var data = dataWith(memory, s, tools, parts);
                   if (s.role() == MemoryMessage.Role.USER) {
                     turns().claimQuestion(scope, s);
@@ -705,7 +706,6 @@ public final class MemoryChatMemory implements ChatMemory {
             scope,
             now,
             memory -> {
-              attachments.forEach(data -> sessions().putAttachment(scope, data));
               var list = new ArrayList<>(memory.messages());
               var at = list.size();
               var times = new HashSet<Instant>();
@@ -722,6 +722,8 @@ public final class MemoryChatMemory implements ChatMemory {
               list.add(Math.min(at, list.size()), ChatMessages.toTurn(message, time));
               var next = memory.withMessages(list);
               stored[0] = next.messages().get(Math.min(at, list.size() - 1));
+              var turnId = stored[0].turnId();
+              attachments.forEach(data -> sessions().putAttachment(scope, turnId, data));
               var data = dataWith(next, stored[0], tools, parts);
               // Its writer's trust, as every other turn this memory appends records it (#658).
               if (provider

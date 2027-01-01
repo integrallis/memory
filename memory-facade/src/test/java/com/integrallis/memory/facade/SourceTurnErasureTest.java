@@ -500,6 +500,41 @@ class SourceTurnErasureTest {
     }
   }
 
+  /**
+   * #460: an attachment linked to its turns goes with the last of them, and a restored copy is
+   * hidden, reopens the purge, and is deleted by it, while one another turn links stays.
+   */
+  @Test
+  void aLinkedAttachmentGoesWithItsErasedTurnAndARestoredCopyIsPurgedAgain() {
+    var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+    try (var memory = builder().sessionStore(store).build()) {
+      seed(memory);
+      var erased = memory.sessions().putAttachment(SESSION, "private", "Willowglass private image");
+      var kept = memory.sessions().putAttachment(SESSION, "decision", "launch chart");
+      var backup = new java.util.LinkedHashMap<String, String>();
+      store
+          .keysWithPrefix("wm-attachment")
+          .forEach(key -> backup.put(key, store.get(key).orElseThrow()));
+      erase(memory);
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+      assertThat(memory.sessions().attachment(SESSION, erased)).isEmpty();
+      assertThat(memory.sessions().attachment(SESSION, kept)).contains("launch chart");
+      assertThat(store.keysWithPrefix("")).noneMatch(key -> key.endsWith(erased));
+
+      backup.forEach(store::put);
+      assertThat(memory.sessions().attachment(SESSION, erased)).isEmpty();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PENDING);
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "offboard").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+      assertThat(store.keysWithPrefix("")).noneMatch(key -> key.endsWith(erased));
+      assertThat(memory.sessions().attachment(SESSION, kept)).contains("launch chart");
+    }
+  }
+
   @Test
   void restoredStagedSourceCopyIsDeletedAndCannotBeReintroduced() throws Exception {
     var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();

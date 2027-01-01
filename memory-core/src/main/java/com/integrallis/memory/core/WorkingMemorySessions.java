@@ -119,6 +119,13 @@ public final class WorkingMemorySessions {
   private static final String LEGACY_ATTACHMENT_KIND = "wm-attachment";
 
   /**
+   * Kind of an attachment linked to the turns it was put for ({@link #putAttachment(MemoryScope,
+   * String, String)}, #460): its value names those turns ahead of the content, so a selected
+   * erasure deletes it once no turn the session still holds links it.
+   */
+  private static final String LINKED_ATTACHMENT_KIND = "wm-attachment-turns";
+
+  /**
    * How a selected-record (author) erasure treats each kind of document this class writes (#460).
    * Every {@code *_KIND} and {@code *_MARKER} constant above must be listed:
    * SelectedErasureCoverageTest fails for one that is not, so a new kind of session state cannot be
@@ -141,7 +148,8 @@ public final class WorkingMemorySessions {
           MIGRATION_MARKER, SelectedErasureCoverage.NO_CONTENT,
           SETTLED_KIND, SelectedErasureCoverage.REFUSED,
           ATTACHMENT_KIND, SelectedErasureCoverage.REFUSED,
-          LEGACY_ATTACHMENT_KIND, SelectedErasureCoverage.REFUSED);
+          LEGACY_ATTACHMENT_KIND, SelectedErasureCoverage.REFUSED,
+          LINKED_ATTACHMENT_KIND, SelectedErasureCoverage.SELECTED);
 
   /** How many locks the sessions share; two sessions on one stripe wait for each other. */
   private static final int STRIPES = 64;
@@ -2778,6 +2786,10 @@ public final class WorkingMemorySessions {
               deleteAttachments(
                   ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP,
                   stored -> MemoryStore.stampOf(stored) < epoch);
+          removed +=
+              deleteAttachments(
+                  LINKED_ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP,
+                  stored -> MemoryStore.stampOf(stored) < epoch);
           if (epoch > 0) {
             removed +=
                 deleteAttachments(
@@ -3446,8 +3458,85 @@ public final class WorkingMemorySessions {
                     .orElseThrow()
                     .value();
           }
-          return removed;
+          return removed + pruneLinkedAttachments(erasure.segment());
         });
+  }
+
+  /**
+   * Drops, from each linked attachment of {@code segment}, the links to turns its session no longer
+   * holds (erased, or gone from it), and deletes an attachment no held turn links (#460). One
+   * linked only to turns nobody holds is unreachable, since what referred to it went with its turn,
+   * and whose it was can no longer be shown; it goes rather than outlive an erasure.
+   */
+  private int pruneLinkedAttachments(MemoryScope segment) {
+    var removed = 0;
+    var prefix = LINKED_ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP;
+    for (var key : documents.keysWithPrefix(prefix)) {
+      var rest = key.substring(prefix.length());
+      var split = rest.lastIndexOf(SEP);
+      if (split <= 0) continue;
+      var session = segment.withSession(rest.substring(0, split));
+      var gone =
+          serialized(
+              session,
+              () -> {
+                var stored = documents.get(key).orElse(null);
+                if (stored == null) return false;
+                var held = heldTurns(session);
+                var links = new java.util.LinkedHashSet<>(linkedTurns(stored));
+                if (!links.retainAll(held)) return false;
+                if (links.isEmpty()) return documents.delete(key);
+                documents.put(
+                    key,
+                    MemoryStore.stamp(
+                        MemoryStore.stampOf(stored), linkedValue(links, linkedContent(stored))));
+                return false;
+              });
+      if (gone) removed++;
+    }
+    return removed;
+  }
+
+  /** The turns {@code session} holds as reads see it: its transcript and its summary's sources. */
+  private java.util.Set<String> heldTurns(MemoryScope session) {
+    var held = new java.util.HashSet<String>();
+    documents
+        .get(keyOf(session))
+        .map(WorkingMemorySessions::decodeStamped)
+        .flatMap(this::visible)
+        .ifPresent(
+            memory -> {
+              memory.messages().forEach(turn -> held.add(turn.turnId()));
+              held.addAll(SessionSummarySources.read(memory).orElse(java.util.Set.of()));
+            });
+    return held;
+  }
+
+  /** A linked attachment's stored value without its stamp: its links, a newline, its content. */
+  private static String linkedValue(java.util.Set<String> turns, String content) {
+    var encoder = java.util.Base64.getUrlEncoder().withoutPadding();
+    var links = new java.util.StringJoiner(",");
+    for (var turn : turns)
+      links.add(encoder.encodeToString(turn.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    return links + "\n" + content;
+  }
+
+  /** The turns a stored linked attachment names. */
+  private static java.util.Set<String> linkedTurns(String stored) {
+    var value = MemoryStore.unstamped(stored);
+    var header = value.substring(0, value.indexOf('\n'));
+    var turns = new java.util.LinkedHashSet<String>();
+    var decoder = java.util.Base64.getUrlDecoder();
+    if (!header.isEmpty())
+      for (var link : header.split(",", -1))
+        turns.add(new String(decoder.decode(link), java.nio.charset.StandardCharsets.UTF_8));
+    return turns;
+  }
+
+  /** A stored linked attachment's content. */
+  private static String linkedContent(String stored) {
+    var value = MemoryStore.unstamped(stored);
+    return value.substring(value.indexOf('\n') + 1);
   }
 
   /** As {@link #expireIdle(MemoryScope, Instant)}, over every segment in the store. */
@@ -3572,6 +3661,7 @@ public final class WorkingMemorySessions {
       // attachments.
       deleteAttachments(attachmentPrefix(session), stored -> true);
       deleteAttachments(attachmentPrefix(session, LEGACY_ATTACHMENT_KIND), stored -> true);
+      deleteAttachments(attachmentPrefix(session, LINKED_ATTACHMENT_KIND), stored -> true);
       announceSessionGone(session);
     }
     if (dropped.isEmpty()) {
@@ -4826,6 +4916,10 @@ public final class WorkingMemorySessions {
    * does not rewrite them. Attachments are deleted with their session, whether it is cleared,
    * expires, is erased with its segment or ends with a task; until then an attachment no turn
    * refers to any more stays.
+   *
+   * <p>An attachment kept this way names no turn, so an author erasure of the session's partition
+   * is refused while it is held: nothing shows whose it is. {@link #putAttachment(MemoryScope,
+   * String, String)} links it to its turn instead.
    */
   public String putAttachment(MemoryScope session, String content) {
     Objects.requireNonNull(content, "content");
@@ -4848,10 +4942,55 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * As {@link #putAttachment(MemoryScope, String)}, linked to {@code turnId}: the turn of {@code
+   * session} the content is kept for (#460). The same content put for several turns is kept once,
+   * linked to each. An author erasure deletes it once every turn linked to it is erased (or no
+   * longer held by the session), and keeps it while another turn still links it.
+   */
+  public String putAttachment(MemoryScope session, String turnId, String content) {
+    Objects.requireNonNull(turnId, "turnId");
+    Objects.requireNonNull(content, "content");
+    var id = attachmentId(content);
+    var key = attachmentPrefix(session, LINKED_ATTACHMENT_KIND) + id;
+    serialized(
+        session,
+        () -> {
+          var epoch = longTerm.erasureEpoch(session);
+          var stored = documents.get(key).orElse(null);
+          var links = new java.util.LinkedHashSet<String>();
+          if (stored != null && MemoryStore.stampOf(stored) >= epoch)
+            links.addAll(linkedTurns(stored));
+          if (links.add(turnId))
+            documents.put(key, MemoryStore.stamp(epoch, linkedValue(links, content)));
+          return null;
+        });
+    return id;
+  }
+
+  /**
    * The attachment {@link #putAttachment} kept for {@code session} as {@code id}, if it still is.
+   * Once a selected erasure has touched the session, a linked attachment is there only while a turn
+   * the session holds links it.
    */
   public Optional<String> attachment(MemoryScope session, String id) {
     Objects.requireNonNull(id, "id");
+    var linked =
+        documents
+            .get(attachmentPrefix(session, LINKED_ATTACHMENT_KIND) + id)
+            .filter(stored -> MemoryStore.stampOf(stored) >= longTerm.erasureEpoch(session));
+    if (linked.isPresent()) {
+      var links = linkedTurns(linked.get());
+      var erased = erasedTurnsForSession(session);
+      if (erased.isEmpty()) return Optional.of(linkedContent(linked.get()));
+      // A link to an erased turn (a restored copy) reopens the purge, which drops it.
+      longTerm.rememberErasedSourceTurns(
+          session,
+          erased.stream()
+              .filter(ref -> links.contains(ref.turnId()))
+              .collect(java.util.stream.Collectors.toUnmodifiableSet()));
+      if (!java.util.Collections.disjoint(links, heldTurns(session)))
+        return Optional.of(linkedContent(linked.get()));
+    }
     if (!erasedTurnsForSession(session).isEmpty()
         && (documents.contains(attachmentPrefix(session) + id)
             || documents.contains(attachmentPrefix(session, LEGACY_ATTACHMENT_KIND) + id))) {
