@@ -136,10 +136,172 @@ class FusedScoreRerankTest {
         .isEqualTo(HYBRID_ON_12);
   }
 
-  /** The step acts on this fixture: it is not plain fused place order. */
+  /**
+   * The switch (#844): a window of 0 leaves plain fused place order, which is the order the fixture
+   * gave before the change with the lookahead at 0, and which the default re-rank changes.
+   */
   @Test
-  void theRerankChangesThePlainFusedOrder() {
-    assertThat(HYBRID_OFF_12).isNotEqualTo(FUSED_PLACE_ORDER_12);
+  void aWindowOfZeroLeavesPlainFusedPlaceOrder() {
+    var off =
+        recallWith(
+            null, RetrievalSettings.defaults().withoutRecency().withFusedRerankWindow(0), 12);
+    assertThat(off).isEqualTo(FUSED_PLACE_ORDER_12);
+    assertThat(off).isNotEqualTo(HYBRID_OFF_12);
+    assertThat(recallWith(null, RetrievalSettings.defaults().withoutRecency(), 12))
+        .isEqualTo(HYBRID_OFF_12);
+  }
+
+  /**
+   * Each retriever fetches for the re-rank's window, not the recency lookahead's, when no blend
+   * applies: at a non-default bench lookahead the depth still follows the window.
+   */
+  @Test
+  void withNoBlendTheFetchDepthFollowsTheRerankWindowNotTheLookahead() {
+    var off = RetrievalSettings.defaults().withoutRecency();
+    assertThat(hybridDepth("27", off)).isEqualTo((2 + 9) * 4);
+    assertThat(hybridDepth("0", off)).isEqualTo((2 + 9) * 4);
+    assertThat(hybridDepth("27", off.withFusedRerankWindow(3))).isEqualTo((2 + 3) * 4);
+    assertThat(hybridDepth("27", off.withFusedRerankWindow(0))).isEqualTo(2 * 4);
+    // With a blend the lookahead bounds placement and depth, as before.
+    assertThat(hybridDepth("27", RetrievalSettings.defaults().withRecency(0.8)))
+        .isEqualTo((2 + 27) * 4);
+  }
+
+  /**
+   * A non-default window changes the order at a non-default bench lookahead too: the window, not
+   * the lookahead, decides.
+   */
+  @Test
+  void theWindowNotTheLookaheadDecidesTheOrder() {
+    var off = RetrievalSettings.defaults().withoutRecency();
+    assertThat(recallWith("27", off.withFusedRerankWindow(0), 12)).isEqualTo(FUSED_PLACE_ORDER_12);
+    assertThat(recallWith("0", off, 12)).isEqualTo(HYBRID_OFF_12);
+  }
+
+  @Test
+  void theWindowIsDescribedWhenItLeavesTheDefaultAndRefusedWhenNegative() {
+    assertThat(RetrievalSettings.defaults().fusedRerankWindow()).isEqualTo(9);
+    assertThat(RetrievalSettings.defaults().describe()).doesNotContain("fusedRerank");
+    assertThat(RetrievalSettings.defaults().withFusedRerankWindow(0).describe())
+        .endsWith(" fusedRerank=0");
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> RetrievalSettings.defaults().withFusedRerankWindow(-1))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  /** The deepest semantic search one hybrid recall of two makes under {@code lookahead}. */
+  private static int hybridDepth(String lookahead, RetrievalSettings settings) {
+    if (lookahead == null) {
+      System.clearProperty(MemoryStore.RECENCY_LOOKAHEAD_PROPERTY);
+    } else {
+      System.setProperty(MemoryStore.RECENCY_LOOKAHEAD_PROPERTY, lookahead);
+    }
+    var index = new DepthRecording(new BruteForceVectorIndex(4));
+    try (var store =
+        new MemoryStore(new InMemoryDocumentStore(), index, new Bm25TextIndex(), settings)) {
+      for (var i = 0; i < 200; i++) {
+        var id = "r" + (100 + i);
+        var cos = 1.0 - 0.002 * i;
+        var sin = Math.sqrt(1 - cos * cos);
+        var vector = new float[] {(float) cos, 0, 0, 0};
+        vector[1 + Math.floorMod(id.hashCode(), 3)] = (float) sin;
+        store.remember(
+            MemoryRecord.create(
+                id,
+                SCOPE,
+                MemoryType.SEMANTIC,
+                "key " + id,
+                Map.of(),
+                NOW.minus(Duration.ofDays(1))),
+            vector);
+      }
+      index.deepest = 0;
+      assertThat(recall(store, 2)).hasSize(2);
+      return index.deepest;
+    }
+  }
+
+  /** A vector index that records the deepest search asked of it. */
+  private static final class DepthRecording
+      implements com.integrallis.memory.api.store.VectorIndex {
+    private final com.integrallis.memory.api.store.VectorIndex inner;
+    int deepest;
+
+    DepthRecording(com.integrallis.memory.api.store.VectorIndex inner) {
+      this.inner = inner;
+    }
+
+    @Override
+    public int dimension() {
+      return inner.dimension();
+    }
+
+    @Override
+    public void upsert(MemoryRecord record, float[] vector) {
+      inner.upsert(record, vector);
+    }
+
+    @Override
+    public boolean upsertRecord(MemoryRecord record) {
+      return inner.upsertRecord(record);
+    }
+
+    @Override
+    public boolean delete(MemoryScope segment, String id) {
+      return inner.delete(segment, id);
+    }
+
+    @Override
+    public boolean contains(MemoryScope segment, String id) {
+      return inner.contains(segment, id);
+    }
+
+    @Override
+    public java.util.Optional<float[]> vectorOf(MemoryScope segment, String id) {
+      return inner.vectorOf(segment, id);
+    }
+
+    @Override
+    public boolean needsRefresh(MemoryRecord record) {
+      return inner.needsRefresh(record);
+    }
+
+    @Override
+    public boolean needsReembedding(MemoryRecord record) {
+      return inner.needsReembedding(record);
+    }
+
+    @Override
+    public int size() {
+      return inner.size();
+    }
+
+    @Override
+    public List<com.integrallis.memory.api.query.ScoredId> search(
+        float[] query, int k, MemoryFilter filter) {
+      deepest = Math.max(deepest, k);
+      return inner.search(query, k, filter);
+    }
+
+    @Override
+    public com.integrallis.memory.api.store.CommitResult commit() {
+      return inner.commit();
+    }
+
+    @Override
+    public void clear() {
+      inner.clear();
+    }
+
+    @Override
+    public void compact() {
+      inner.compact();
+    }
+
+    @Override
+    public void close() {
+      inner.close();
+    }
   }
 
   /**

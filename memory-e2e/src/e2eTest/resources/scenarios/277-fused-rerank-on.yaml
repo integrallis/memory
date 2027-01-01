@@ -1,0 +1,63 @@
+name: fused-rerank-on
+source: "#844 (owner decision 2026-12-31): the fused-score re-rank is switchable; memory.server.retrieval.fused-rerank-window, MemoryStore.rerankByFusedScore"
+story: >-
+  With the fused-score re-rank at its default window of 9, /config reports the window and hybrid recall answers. 278-fused-rerank-off boots the same corpus with the re-rank off.
+# Synthetic functional fixture, not a benchmark. Twenty short notes lead by keyword and twenty
+# on-topic sentences lead by meaning, so the two rankings disagree. The scenarios show the switch
+# reaches the server and both positions serve recall; they do not pin which places the re-rank
+# moves: memory ids are random UUIDs and reciprocal-rank scores tie often, so the order of tied
+# places changes from run to run (measured here: the two runs of one window disagreed at places 2,
+# 3, 10 and 11). The order the re-rank produces is pinned by FusedScoreRerankTest, with a fixed
+# embedder and fixed ids.
+server:
+  env:
+    MEMORY_RECENCY: "off"
+  config:
+    facts: "false"
+    rerank: "false"
+    fusedRerankWindow: "9"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden note 0."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle note 1."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather note 2."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar note 3."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar pasta note 4."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar pasta mountain note 5."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar pasta mountain football note 6."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden note 7."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle note 8."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather note 9."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar note 10."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar pasta note 11."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar pasta mountain note 12."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar pasta mountain football note 13."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden note 14."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle note 15."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather note 16."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar note 17."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar pasta note 18."}
+  - remember: {userId: dana, authority: HUMAN, text: "Ledger garden bicycle weather guitar pasta mountain note 19."}
+  - remember: {userId: dana, authority: HUMAN, text: "Every invoice we receive is recorded in the accounts payable book."}
+  - remember: {userId: dana, authority: HUMAN, text: "The finance team reconciles invoices against payments each Friday."}
+  - remember: {userId: dana, authority: HUMAN, text: "Unpaid invoices are flagged in the books after thirty days."}
+  - remember: {userId: dana, authority: HUMAN, text: "Invoice totals are posted to the company accounts at month end."}
+  - remember: {userId: dana, authority: HUMAN, text: "Bookkeeping keeps a running record of every bill and payment."}
+  - remember: {userId: dana, authority: HUMAN, text: "Accounts receivable tracks invoices sent to customers."}
+  - remember: {userId: dana, authority: HUMAN, text: "Each vendor invoice is entered into the accounting system before payment."}
+  - remember: {userId: dana, authority: HUMAN, text: "The accountant balances the books against the bank statement."}
+  - remember: {userId: dana, authority: HUMAN, text: "Invoices and receipts are archived for seven years."}
+  - remember: {userId: dana, authority: HUMAN, text: "Payment records are matched to invoices by reference number."}
+  - remember: {userId: dana, authority: HUMAN, text: "The books are closed on the last business day of each month."}
+  - remember: {userId: dana, authority: HUMAN, text: "Duplicate invoices are caught when the books are reconciled."}
+  - remember: {userId: dana, authority: HUMAN, text: "The auditor samples invoices from the accounting records."}
+  - remember: {userId: dana, authority: HUMAN, text: "Credit notes are recorded against the original invoice."}
+  - remember: {userId: dana, authority: HUMAN, text: "Expense claims are entered into the accounts weekly."}
+  - remember: {userId: dana, authority: HUMAN, text: "An invoice ledger entry records the amount, date and vendor."}
+  - remember: {userId: dana, authority: HUMAN, text: "The ledger of invoices is exported to the auditors each quarter."}
+  - remember: {userId: dana, authority: HUMAN, text: "Invoice ledger balances must match the general accounts."}
+  - remember: {userId: dana, authority: HUMAN, text: "The invoice ledger shows which bills are still open."}
+  - remember: {userId: dana, authority: HUMAN, text: "Our invoice ledger lives in the finance system."}
+  - note: recall answers in either position; the notes that match both words lead
+    recall: {userId: dana, query: "invoice ledger", limit: 12}
+    expect:
+      top: {k: 4, text: "invoice ledger"}

@@ -431,6 +431,12 @@ memory:
       # quota-off ones. Only the results returned record the read. 1.0 is off. Off: unmeasured.
       # /api/v1/config: trustQuota.
       trust-quota: ${MEMORY_RETRIEVAL_TRUST_QUOTA:1.0}
+      # The fused-score re-rank (#844): with no recency or importance blend, hybrid recall places
+      # each result from the next `fused-rerank-window` fused places by fused score. Fused scores
+      # are not monotone in place, and the re-rank was measured to help MRR
+      # (benchmark-results/2026-12-31-844-fused-rerank-equivalence). 0 turns it off, leaving fused
+      # place order. A property only; a profile does not set it. /api/v1/config: fusedRerankWindow.
+      fused-rerank-window: ${MEMORY_RETRIEVAL_FUSED_RERANK_WINDOW:9}
       # The intent gate (#391): off, or heuristic (keyword rules, no model). A temporal or
       # contradiction query skips the reranker; nothing else changes, and graph-hops means the same
       # with the gate on (an entity query is not walked deeper). Needs rerank.enabled=true, or the
