@@ -442,6 +442,43 @@ class PredicateConsolidationTest {
                     .contains("objects located-in ~ location 1/2 shared (Jaccard 0.500)"));
   }
 
+  /**
+   * The evidence for a three-member merge with unequal counts: members in weight order with their
+   * own claim and subject counts (which differ here), and every directly linked pair, each with its
+   * shared objects over the union of both domains, not over one side's.
+   */
+  @Test
+  void aThreeMemberMergeJournalsEveryMembersCountsAndEveryDirectPair() {
+    // location {asia, europe}: 4 claims over 3 subjects.
+    claim("l1", "delhi", "location", "Asia", "Delhi is in Asia.", T0);
+    claim("l2", "delhi", "location", "Asia", "Delhi is still in Asia.", T1);
+    claim("l3", "paris", "location", "Europe", "Paris is in Europe.", T0);
+    claim("l4", "tokyo", "location", "Asia", "Tokyo is in Asia.", T0);
+    // located-in {asia, europe, africa}: 3 claims, 3 subjects.
+    claim("i1", "lima", "located-in", "Asia", "Lima is in Asia.", T0);
+    claim("i2", "rome", "located-in", "Europe", "Rome is in Europe.", T0);
+    claim("i3", "cairo", "located-in", "Africa", "Cairo is in Africa.", T0);
+    // area {africa}: 1 claim. Linked to located-in at 1/3, not to location at all (0/3).
+    claim("a1", "lagos", "area", "Africa", "Lagos is in Africa.", T0);
+    var plan = store.proposePredicateConsolidationByDomainAgreement(SCOPE, 0.3);
+    assertThat(plan.merges()).hasSize(1);
+    var journalled = journalLines().size();
+
+    store.applyPredicateConsolidation(plan, "operator", WriteAuthority.CONSOLIDATION, NOW);
+
+    var lines = journalLines().subList(journalled, journalLines().size());
+    assertThat(lines).isNotEmpty();
+    assertThat(lines)
+        .allSatisfy(
+            line ->
+                assertThat(line.detail())
+                    .contains(
+                        "; signal domain-agreement threshold=0.3; merge location <- location (4"
+                            + " claims, 3 subjects), located-in (3 claims, 3 subjects), area (1"
+                            + " claims, 1 subjects); objects area ~ located-in 1/3 shared (Jaccard"
+                            + " 0.333), located-in ~ location 2/3 shared (Jaccard 0.667)"));
+  }
+
   @Test
   void aStalePlanJournalsTheSignalThatProposedIt() {
     bengaluru();
