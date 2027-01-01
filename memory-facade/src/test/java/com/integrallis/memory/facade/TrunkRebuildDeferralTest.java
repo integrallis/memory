@@ -601,6 +601,11 @@ class TrunkRebuildDeferralTest {
       // A claim of another anchor the last rebuild did not see, so the next one has a changed
       // trunk to embed, and parks there.
       memory.remember(SELF, claim("anna-death", "anna-of-rus", "death-place", "Rostov", 4));
+      // And one of Igor's that sorts before his birth place: with the claim limit of 2, the
+      // rebuild's candidate for Igor now cites the first spouse and this title, so it differs
+      // from the stored trunk (no keep), yet cites neither spouse change. Only the trunks the
+      // removal's re-derivation wrote, in the change log, show the rebuild that Igor changed.
+      memory.remember(SELF, claim("a2-title", "igor-of-kiev", "title", "Prince", 4));
       var parked = new CountDownLatch(1);
       var release = new CountDownLatch(1);
       var once = new AtomicBoolean();
@@ -644,6 +649,60 @@ class TrunkRebuildDeferralTest {
       var igor = anchored(memory, "igor-of-kiev");
       assertThat(igor).hasSize(1);
       assertThat(igor.getFirst().content()).doesNotContain("Nadia").doesNotContain("[until");
+      assertNoStaleEmbedding(memory);
+    }
+  }
+
+  /**
+   * Review of #856's concurrent-rebuild probe. Rebuild A parks in its preparation; a claim is
+   * remembered for an anchor that had no trunk (no re-derivation, so nothing logged); rebuild B
+   * then writes that anchor's first trunk. A prepared before the claim existed, so its candidate
+   * for that anchor is older. B's written trunks are in the change log, so A defers the anchor
+   * instead of committing its older candidate beside B's: one current trunk per anchor, with the
+   * new claim in it.
+   */
+  @Test
+  void anOlderRebuildDoesNotCommitBesideATrunkANewerOneWroteForANewAnchor() throws Exception {
+    var embedder = new Staged();
+    try (var memory = memory(embedder)) {
+      memory.remember(SELF, claim("spouse", "igor-of-kiev", "spouse", "Olga of Kiev", 1));
+      memory.remember(SELF, claim("o1", "olga-of-kiev", "title", "Regent", 2));
+      var parked = new CountDownLatch(1);
+      var release = new CountDownLatch(1);
+      var once = new AtomicBoolean();
+      embedder.when.set(
+          text -> text.contains(" — ") && text.contains("olga") && once.compareAndSet(false, true));
+      embedder.hook.set(
+          () -> {
+            parked.countDown();
+            try {
+              release.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+              Thread.currentThread().interrupt();
+            }
+          });
+      var pool = Executors.newFixedThreadPool(2);
+      try {
+        var older =
+            pool.submit(
+                () -> memory.rebuildTrunks(SELF, JORDAN, TrunkStrategy.fixed(1), 1, 40, LATER));
+        assertThat(parked.await(30, TimeUnit.SECONDS)).isTrue();
+        memory.remember(SELF, claim("o2", "olga-of-kiev", "faith", "Christian", 3));
+        pool.submit(() -> memory.rebuildTrunks(SELF, JORDAN, TrunkStrategy.fixed(1), 1, 40, LATER))
+            .get(30, TimeUnit.SECONDS);
+        release.countDown();
+        older.get(30, TimeUnit.SECONDS);
+      } finally {
+        release.countDown();
+        pool.shutdownNow();
+      }
+      var byAnchor = new java.util.HashMap<String, Integer>();
+      currentTrunks(memory)
+          .forEach(t -> byAnchor.merge(t.metadata().get(ClaimTrunk.ANCHOR_KEY), 1, Integer::sum));
+      assertThat(byAnchor.values())
+          .as("one current trunk per anchor " + byAnchor)
+          .allMatch(n -> n == 1);
+      assertThat(currentTrunks(memory)).anyMatch(t -> t.content().contains("Christian"));
       assertNoStaleEmbedding(memory);
     }
   }

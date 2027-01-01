@@ -2504,6 +2504,11 @@ public final class Memory implements AutoCloseable {
         changes.deferrals.remove(anchor);
       }
     }
+    // The trunks this rebuild wrote or kept, for a rebuild that prepared beside it (review of
+    // #856): its retirements reach the log through sourcesRemoved, but a trunk it wrote for an
+    // anchor that had none would otherwise be invisible to the other, which would commit its
+    // older candidate beside it.
+    changes.record(written);
     timing.deferred = deferred.size();
     timing.forced = forced.size();
     timing.outcome = "committed";
@@ -2715,6 +2720,8 @@ public final class Memory implements AutoCloseable {
               ? duplicate.existingId()
               : record.id());
     }
+    // As for a prepared rebuild (review of #856): what this one wrote reaches the change log.
+    trunkChanges(scope).record(written);
     return List.copyOf(written);
   }
 
