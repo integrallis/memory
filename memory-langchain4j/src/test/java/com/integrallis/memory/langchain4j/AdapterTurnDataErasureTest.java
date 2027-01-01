@@ -95,6 +95,11 @@ class AdapterTurnDataErasureTest {
                     .name("lookup")
                     .arguments("{\"file\":\"Quillmarsh562.png\"}")
                     .build())));
+    // The round trip completes: a reply is erased only as a whole tool round trip (rr #861).
+    chat.add(
+        dev.langchain4j.data.message.ToolExecutionResultMessage.from(
+            "call-1", "lookup", "Quillmarsh562 is a badge"));
+    chat.add(AiMessage.from("It is the Quillmarsh562 badge."));
 
     var before = memory.sessions().get(SESSION, T0).orElseThrow().data();
     assertThat(before.keySet()).anyMatch(key -> key.startsWith(ContentParts.PREFIX));

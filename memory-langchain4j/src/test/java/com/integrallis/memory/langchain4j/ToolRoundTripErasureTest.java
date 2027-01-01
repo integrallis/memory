@@ -225,6 +225,161 @@ class ToolRoundTripErasureTest {
     assertThat(session().data()).isEqualTo(before.data());
   }
 
+  /**
+   * The id a Models local chat model gives a response's {@code index}th tool call: models-api
+   * {@code ToolCall.syntheticId}, {@code String.format("%0" + 9 + "d", index)}. It is positional,
+   * so every response's first call is "000000000".
+   */
+  private static String synthetic(int index) {
+    return String.format("%09d", index);
+  }
+
+  /**
+   * rr3 #861: two concurrent requests whose calls both carry "000000000". While both are open, a
+   * result cannot be told to answer one rather than the other: erasing either speaker refuses.
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"dana", "tom"})
+  void concurrentRoundTripsWithRepeatedCallIdsRefuseErasingEitherSpeaker(String erased) {
+    var chat = chat(0);
+    dana(chat, "What is in " + SECRET + ".png?");
+    chat.add(AiMessage.from(List.of(call(synthetic(0), SECRET + ".png"))));
+    speaking.set("tom");
+    chat.add(UserMessage.from("Where is Brackenford217?"));
+    chat.add(AiMessage.from(List.of(call(synthetic(0), "Brackenford217"))));
+    chat.add(result(synthetic(0), "Brackenford217 is a room"));
+    chat.add(AiMessage.from("Brackenford217 is a room."));
+    chat.add(result(synthetic(0), SECRET + " is a badge"));
+    chat.add(AiMessage.from("It is the " + SECRET + " badge."));
+    var before = session();
+    assertThatThrownBy(
+            () -> memory.eraseRecords(OWNER, CHANNEL, erased, Optional.empty(), "offboard"))
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThat(session().messages()).isEqualTo(before.messages());
+    assertThat(session().data()).isEqualTo(before.data());
+  }
+
+  /**
+   * rr3 #861: Tom's round trip, bound by its own id, runs inside Dana's while her call still waits
+   * for its result. Whose the assistant turns after Tom's question are cannot be shown while Dana's
+   * round trip is open, and her run holds her call but not its result or her answer: erasing either
+   * speaker refuses, changing nothing.
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"dana", "tom"})
+  void aRoundTripNestedInsideAnOpenOneRefusesErasingEitherSpeaker(String erased) {
+    var chat = chat(0);
+    dana(chat, "What is in " + SECRET + ".png?");
+    chat.add(AiMessage.from(List.of(call("c1", SECRET + ".png"))));
+    speaking.set("tom");
+    chat.add(UserMessage.from("Where is Brackenford217?"));
+    chat.add(AiMessage.from(List.of(call("c2", "Brackenford217"))));
+    chat.add(result("c2", "Brackenford217 is a room"));
+    chat.add(AiMessage.from("Brackenford217 is a room."));
+    chat.add(result("c1", SECRET + " is a badge"));
+    chat.add(AiMessage.from("It is the " + SECRET + " badge."));
+    var before = session();
+    assertThatThrownBy(
+            () -> memory.eraseRecords(OWNER, CHANNEL, erased, Optional.empty(), "offboard"))
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThat(session().messages()).isEqualTo(before.messages());
+    assertThat(session().data()).isEqualTo(before.data());
+  }
+
+  /**
+   * rr3 #861: Dana's call is still waiting for its result when Tom asks, so the answer after Tom's
+   * question may be Dana's: erasing Tom refuses.
+   */
+  @Test
+  void anExchangeAskedWhileAnEarlierCallWaitsRefusesErasingItsAsker() {
+    var chat = chat(0);
+    dana(chat, "What is in " + SECRET + ".png?");
+    chat.add(AiMessage.from(List.of(call("c1", SECRET + ".png"))));
+    tomAsks(chat);
+    var before = session();
+    assertThatThrownBy(() -> memory.eraseRecords(OWNER, CHANNEL, "tom", Optional.empty(), "off"))
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThat(session().messages()).isEqualTo(before.messages());
+  }
+
+  /** rr3 #861: a result of Dana's call that arrives after her answer is outside her round trip. */
+  @Test
+  void aResultArrivingAfterItsRoundTripsAnswerRefuses() {
+    var chat = chat(0);
+    dana(chat, "What is in " + SECRET + ".png?");
+    chat.add(AiMessage.from(List.of(call("c1", SECRET + ".png"))));
+    chat.add(AiMessage.from("Still looking."));
+    speaking.set("tom");
+    chat.add(UserMessage.from("Where is Brackenford217?"));
+    chat.add(result("c1", SECRET + " is a badge"));
+    var before = session();
+    assertThatThrownBy(() -> memory.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "off"))
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThat(session().messages()).isEqualTo(before.messages());
+  }
+
+  /**
+   * rr3 #861: of two parallel calls, one result arrives before Dana's answer and one after another
+   * speaker's question: the late one is her round trip's but outside it, so erasing Dana refuses.
+   */
+  @Test
+  void aParallelCallsLateResultOutsideTheRoundTripRefuses() {
+    var chat = chat(0);
+    dana(chat, "Compare " + SECRET + ".png and " + SECRET + ".txt.");
+    chat.add(
+        AiMessage.from(List.of(call(synthetic(0), SECRET + ".png"), call(synthetic(1), "txt"))));
+    chat.add(result(synthetic(0), SECRET + " is a badge"));
+    chat.add(AiMessage.from("The png is the " + SECRET + " badge."));
+    tomAsks(chat);
+    chat.add(result(synthetic(1), SECRET + " is a name"));
+    var before = session();
+    assertThatThrownBy(() -> memory.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "off"))
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThat(session().messages()).isEqualTo(before.messages());
+  }
+
+  /** rr3 #861: sequential round trips with the same synthetic id are each their asker's. */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"dana", "tom"})
+  void sequentialRoundTripsWithRepeatedCallIdsAreEachErasedWithTheirAsker(String erased) {
+    var chat = chat(0);
+    dana(chat, "What is in " + SECRET + ".png?");
+    chat.add(AiMessage.from(List.of(call(synthetic(0), SECRET + ".png"))));
+    chat.add(result(synthetic(0), SECRET + " is a badge"));
+    chat.add(AiMessage.from("It is the " + SECRET + " badge."));
+    speaking.set("tom");
+    chat.add(UserMessage.from("Where is Brackenford217?"));
+    chat.add(AiMessage.from(List.of(call(synthetic(0), "Brackenford217"))));
+    chat.add(result(synthetic(0), "Brackenford217 is a room"));
+    chat.add(AiMessage.from("Brackenford217 is a room."));
+    var certificate =
+        memory.eraseRecords(OWNER, CHANNEL, erased, Optional.empty(), "offboard-" + erased);
+    assertThat(certificate.complete()).isTrue();
+    var kept = erased.equals("dana") ? "Brackenford217" : SECRET;
+    var gone = erased.equals("dana") ? SECRET : "Brackenford217";
+    assertThat(session().messages()).hasSize(4);
+    assertThat(session().messages()).anyMatch(turn -> turn.content().contains(kept));
+    assertThat(session().messages()).noneMatch(turn -> turn.content().contains(gone));
+    assertThat(session().data().values()).noneMatch(value -> value.contains(gone));
+  }
+
+  /** rr3 #861: one person's repeated round trips, each numbering its call from zero, erase. */
+  @Test
+  void onePersonsRepeatedRoundTripsWithRepeatedCallIdsAreErased() {
+    var chat = chat(0);
+    for (var round = 1; round <= 3; round++) {
+      dana(chat, "Round " + round + ": what is in " + SECRET + ".png?");
+      chat.add(
+          AiMessage.from(
+              List.of(call(synthetic(0), SECRET + ".png"), call(synthetic(1), SECRET + ".txt"))));
+      chat.add(result(synthetic(0), SECRET + " is a badge"));
+      chat.add(result(synthetic(1), SECRET + " is a name"));
+      chat.add(AiMessage.from("Round " + round + ": it is the " + SECRET + " badge."));
+    }
+    tomAsks(chat);
+    erasesTheWholeRoundTripAndKeepsTom();
+  }
+
   /** Two round trips one after the other are each their asker's, bound by their call ids. */
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.ValueSource(strings = {"dana", "tom"})
