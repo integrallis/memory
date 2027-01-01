@@ -26,6 +26,8 @@ dependencies {
     compileOnly("org.springframework.ai:spring-ai-autoconfigure-model-session:$springAiSessionVersion")
 
     testRuntimeOnly("org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1")
+    // The #447 dialogue-summary runner (DialogueSummaryRun) reads and writes JSON lines.
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.21.4")
     testImplementation("org.springframework.ai:spring-ai-session:$springAiSessionVersion")
     testImplementation("org.springframework.ai:spring-ai-client-chat:$springAiSessionVersion")
     testImplementation("org.springframework.ai:spring-ai-autoconfigure-model-session:$springAiSessionVersion")
@@ -39,6 +41,36 @@ dependencies {
     testImplementation("org.springframework.ai:spring-ai-test:$springAiSessionVersion") {
         isTransitive = false
     }
+}
+
+// The #447 dialogue-summary qualification's candidates (benchmark-results/2027-01-01-447-dialogue-
+// summary-faithfulness). Only the runner's classpath carries these markers; a marker is a small jar
+// that names pinned weights, which download on a summary's first open, never at build time.
+val dialogueSummaryModels: Configuration by configurations.creating
+dependencies {
+    listOf(
+        "huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1",
+        "qwen.qwen2.5-0.5b-instruct-gguf.q4_k_m:2.5.0-q4_k_m.1",
+        "unsloth.qwen3.5-0.8b-gguf.q4_k_m:3.5.0-q4_k_m.1",
+        "huggingfacetb.smollm2-1.7b-instruct-gguf.q4_k_m:2.0.0-q4_k_m.1",
+        "qwen.qwen2.5-1.5b-instruct-gguf.q4_k_m:2.5.0-q4_k_m.1",
+        "mradermacher.mixture-summarizer-qwen3.5-2b-gguf.q4_k_m:1.0.0-q4_k_m.1",
+        "unsloth.qwen3.5-2b-gguf.q4_k_m:3.5.0-q4_k_m.2",
+        "qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
+        "ggml-org.smollm3-3b-gguf.q4_k_m:3.0.0-q4_k_m.2",
+        "ibm-granite.granite-4.1-3b-gguf.q4_k_m:4.1.0-q4_k_m.2",
+        "unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2",
+    ).forEach { dialogueSummaryModels("org.modeljars.huggingface:$it") }
+}
+
+// One candidate's summaries: -Pargs="<items.jsonl> <out.jsonl> <modeljars:group:artifact:version>".
+tasks.register<JavaExec>("dialogueSummaryRun") {
+    description = "Writes one local model's dialogue summaries for the #447 qualification"
+    group = "verification"
+    classpath = sourceSets["test"].runtimeClasspath + dialogueSummaryModels
+    mainClass.set("com.integrallis.memory.spring.ai.session.DialogueSummaryRun")
+    jvmArgs("--enable-native-access=ALL-UNNAMED", "--add-modules=jdk.incubator.vector")
+    args(providers.gradleProperty("args").getOrElse("").split(" ").filter { it.isNotBlank() })
 }
 
 // Explicit live adapter check; the ordinary suite remains offline and model-free.
