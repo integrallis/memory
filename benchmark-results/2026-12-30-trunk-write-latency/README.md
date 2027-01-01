@@ -219,3 +219,18 @@ reads it. What it shows:
   by text across attempts, and only missing texts are embedded. Embedding only the delta under
   the lock is the fallback, and it is what held the lock for 8 to 40 s. It does not restore the
   rebuild's cost.
+
+## Attempt 6: rerun on the option-B build (frozen before its data)
+
+After the diagnostic, the owner chose option B with a deferral bound (#656, 2027-01-01):
+- A rebuild plans and embeds outside the segment's trunk lock once.
+- Under the lock it reads only the change log of what the writes' re-derivations changed
+  meanwhile.
+- It commits every untouched anchor and leaves touched anchors to those re-derivations.
+- An anchor deferred 3 rebuilds in a row is taken under the lock by the next one.
+
+[AMENDMENT-deferral-rerun.md](AMENDMENT-deferral-rerun.md) reruns the unchanged short plan on that
+build. It keeps both write rules and adds a rebuild-latency rule against attempt 4's retained
+contended-rebuild distribution. Contended-fork median rebuild p50 must be <= 896.9 ms and median
+p99 <= 45,718.7 ms (attempt 4's medians × 1.20). A deferral-lag report, descriptive only, comes
+from the per-rebuild log lines.
