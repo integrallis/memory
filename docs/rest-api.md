@@ -357,8 +357,22 @@ leave the person's words. The answer to each erased user turn is erased with it,
 restates or quotes what it answers: the assistant turn an adapter linked to that question when it
 recorded the answer, or, with no link, the next assistant turn, but only when no other speaker's
 user turn, no tool turn, no other question's linked answer and no second assistant turn makes it
-doubtful. An unlinked assistant turn after a question, before the next user turn that follows its last
-linked answer, is doubtful too. Otherwise the request refuses. The answer is frozen in the certificate as a source turn,
+doubtful. In a tool-using conversation the answer is the whole tool round trip: every tool-call
+turn and tool result up to the final answer, with the data the adapter keeps about each. Each tool
+result is bound to the call that opened it by its tool-call id, where the adapter keeps one (the
+LangChain4j chat memory does): a round trip owns exactly the results its own calls opened, however
+two invocations on one memory interleave. Ids need not be unique (a local model numbers each
+response's calls from zero): a result binds to the most recent call with its id still waiting for
+one, and a binding made while two calls with that id wait is doubtful. A round trip ends at its
+final answer, the assistant turn that opens no call, and an answer after a question asked while an
+earlier call still waits for its result is doubtful too. A round trip with no final answer held, a result in it
+that answers another call, or a result of its calls outside it is doubtful; a result that names no
+call id is doubtful anywhere past an earlier question's run, in that run or in a later one. With
+linked answers, so is a tool result that does not sit between two of the question's own linked
+answers or answers a call they did not make. An unlinked assistant turn after a question, before the next user turn that follows its last
+linked answer, is doubtful too. Otherwise the request refuses. While a transcript holds a tool result
+with no user turn before it (the rest of a round trip whose question a shorter saved window dropped),
+every author-scoped request on the partition refuses, since whose request it answers is unknown. The answer is frozen in the certificate as a source turn,
 and an answer another author's retained record cites refuses the request. `wouldEraseSourceTurns` counts all of
 these turns. Turns written through the Spring AI capture advisor, or through the LangChain4j capture
 listener, chat-memory store or chat-memory provider, are stamped only when the application
@@ -372,7 +386,11 @@ The same trigger reaches the two other cases left: an erased turn re-sent after 
 non-continuing window shares with what is stored, and words of a turn compaction folded re-sent
 after every stored turn of a continuing window; each is stamped as the current speaker. LangChain4j
 and Spring AI window memories save from what they read back, so they do not re-send erased turns;
-an application that holds its own history must drop erased turns from it. A later turn whose
+an application that holds its own history must drop erased turns from it. A window memory that
+saves a shorter window over the store (a LangChain4j `MessageWindowChatMemory` on the chat-memory
+store) deletes the turns it evicts; when it drops a question but keeps a plain assistant answer to
+it, that answer no longer answers any held turn, cannot be told from a greeting, and stays after the
+asker is erased. (A tool round trip left that way refuses the request, as above.) A later turn whose
 identity (derived from its time) is an erased turn's is refused with 409.
 Consolidation tiers discard their cached state and rebuild from surviving records. A summary
 already in flight cannot write back erased content, and later summaries cannot reuse erased IDs.
@@ -397,10 +415,15 @@ turn would remove its evidence. A request also refuses before mutation when sour
 authorship is missing or ambiguous, the partition has summaries without complete source coverage, custom session
 data, unproven staging or task/upload state, or a deployment restore guard has not implemented
 selected-record coverage. Sessions holding only stamped turns, traced summaries and engine-owned
-staging do not block a request. Any session-store key of a kind author erasure does not classify
-refuses, wherever it is. Guarded or
-structured deployments and CANTOR receipts currently fall in that last category. It also refuses
-journals that cannot redact, or relevant legacy journal/review entries with unknown provenance.
+staging do not block a request. The data a framework adapter registers about one turn (the
+LangChain4j chat memory's content parts and tool calls, keyed by the turn's id) is that turn's and
+is erased with it; such data for a turn the session no longer holds refuses. Any session-store key
+of a kind author erasure does not classify refuses, wherever it is. Each of these refusals names its
+reason. Some are kept by design, because the data records no author and no link to a record or
+turn that has one: a summary the caller wrote (only compaction's summaries name their source
+turns), session data the engine does not classify, CANTOR model receipts (they keep the requests
+sent for a segment, with no author or source-record link), guarded or structured deployment stores,
+journals that cannot redact, and legacy journal or review entries that do not name their records.
 These are coverage limits, not permission to erase the whole shared partition. After a selection
 is installed, journal appends with unknown provenance in that partition are refused as well as
 appends naming selected records.

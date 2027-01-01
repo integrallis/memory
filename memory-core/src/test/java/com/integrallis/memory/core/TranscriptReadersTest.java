@@ -101,7 +101,7 @@ class TranscriptReadersTest {
           Map.entry(
               "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
               new Reviewed(
-                  53,
+                  55,
                   Kind.SESSION_LIFECYCLE,
                   "append (and the turn it appended, keyed for its writer's trust, #651),"
                       + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
@@ -119,7 +119,10 @@ class TranscriptReadersTest {
                       + " so author erasure removes all of them, and author erasure refuses on any"
                       + " unstamped user turn, failed or not (#460);"
                       + " replies pairs every user turn with the assistant turn answering it, failed"
-                      + " or not, so author erasure removes the answer with the turn (#460);"
+                      + " or not, so author erasure removes the answer with the turn (#460), and"
+                      + " with the whole tool round trip that answer closes (rr #861);"
+                      + " author erasure refuses on a tool result no user turn precedes, failed or"
+                      + " not, since the question it answers is gone (rr #861);"
                       + " the reply link check, recordExchange's question lookup and write's held-turn"
                       + " set read turn ids only, so a link and a stamp name only turns the session"
                       + " holds (#460);"
@@ -127,6 +130,8 @@ class TranscriptReadersTest {
                       + " one, by id or by its words, and a window save reads them to leave re-stored"
                       + " words unstamped; an extend that does not continue the stored turns re-reads them"
                       + " to leave re-sent turns unstamped (#460);"
+                      + " selective-erasure coverage reads the held turn ids to tell an adapter's turn data"
+                      + " from unclassified session data (#460);"
                       + " these erasure reads never offer conversation to a model",
                   "unpersistedMessages()")),
           Map.entry(

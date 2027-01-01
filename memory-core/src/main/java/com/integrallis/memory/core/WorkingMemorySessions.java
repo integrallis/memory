@@ -202,6 +202,10 @@ public final class WorkingMemorySessions {
   private final java.util.Set<String> turnDataPrefixes =
       new java.util.concurrent.CopyOnWriteArraySet<>(List.of(WorkingMemory.HIDDEN_PREFIX));
 
+  /** Turn data an adapter registered as naming tool-call ids ({@link #registerToolCallIds}). */
+  private final Map<String, java.util.function.Function<String, java.util.Set<String>>>
+      toolCallIds = new java.util.concurrent.ConcurrentHashMap<>();
+
   /**
    * What working memory has dropped without promoting since this instance started (#294).
    *
@@ -1014,6 +1018,36 @@ public final class WorkingMemorySessions {
     T created = Objects.requireNonNull(create.get(), "created");
     var winner = extensions.putIfAbsent(type, created);
     return winner == null ? created : type.cast(winner);
+  }
+
+  /**
+   * Registers turn data under {@code prefix} (followed by the turn's id, as {@link
+   * #registerTurnData}) as naming tool-call ids (#460): {@code callIds} answers, for the value kept
+   * about an assistant turn, the ids of the tool calls it made, and for a tool turn, the ids of the
+   * calls it answers. Author erasure binds each tool result to the call that opened it, so a reply
+   * takes exactly its own tool results however invocations interleave. A tool turn with no id named
+   * is bound to nothing, and a reply near one is refused rather than guessed.
+   */
+  public void registerToolCallIds(
+      String prefix, java.util.function.Function<String, java.util.Set<String>> callIds) {
+    toolCallIds.putIfAbsent(
+        Objects.requireNonNull(prefix, "prefix"), Objects.requireNonNull(callIds, "callIds"));
+  }
+
+  /** The tool-call ids {@code turn}'s registered data names; empty when none can be read. */
+  private java.util.Set<String> callIdsOf(MemoryMessage turn, Map<String, String> data) {
+    var out = new java.util.HashSet<String>();
+    toolCallIds.forEach(
+        (prefix, decode) -> {
+          var value = data.get(prefix + turn.turnId());
+          if (value == null) return;
+          try {
+            for (var id : decode.apply(value)) if (id != null && !id.isBlank()) out.add(id);
+          } catch (RuntimeException malformed) {
+            // Unreadable: bound to nothing, so a reply near it refuses.
+          }
+        });
+    return out;
   }
 
   /**
@@ -2846,7 +2880,8 @@ public final class WorkingMemorySessions {
    * cannot be told.
    *
    * @param of each user turn's answers: the assistant turns linked to it ({@link #REPLY_TO_PREFIX})
-   *     or, unlinked, the one assistant turn that unambiguously follows it
+   *     and the tool results between them or, unlinked, the assistant turn that unambiguously
+   *     follows it with the tool round trip it opens
    * @param unresolved user turns followed by an assistant turn that may or may not answer them
    */
   public record Replies(
@@ -2871,12 +2906,16 @@ public final class WorkingMemorySessions {
    * answer it (#460), which an author erasure removes with the turn, since an answer restates or
    * quotes what it answers. An answer an adapter linked to its question ({@link #REPLY_TO_PREFIX})
    * is that question's, however concurrent requests interleaved. Without a link, the first
-   * assistant turn after the user turn is its answer only when nothing makes that doubtful: another
-   * speaker's (or an unattributed) user turn between them, a tool turn between them, or a second
-   * assistant turn right after (a partial answer and the final one) make the user turn unresolved,
-   * and author erasure refuses it; so does another question's linked answer standing between them,
-   * and, for a question with linked answers, an unlinked assistant turn before the next user turn.
-   * A user turn folded into a summary has no answer here: the summary is retired whole.
+   * assistant turn after the user turn and the tool round trip it opens (every tool call and tool
+   * result up to the next user turn, ending in the final answer) are its answer only when nothing
+   * makes that doubtful: another speaker's (or an unattributed) user turn between them, a tool turn
+   * before the first assistant turn, two assistant turns in a row (a partial answer and the final
+   * one), a round trip with no final answer held, or a tool result after the next user turn make
+   * the user turn unresolved, and author erasure refuses it; so does another question's linked
+   * answer standing between them or inside the round trip, and, for a question with linked answers,
+   * an unlinked assistant turn before the next user turn or a tool result that does not sit between
+   * two of its linked answers. A user turn folded into a summary has no answer here: the summary is
+   * retired whole.
    */
   public Replies replies(MemoryScope scope) {
     var stamp = TURN_AUTHOR_PREFIX + com.integrallis.memory.api.provenance.Authorship.AUTHOR + ".";
@@ -2922,6 +2961,44 @@ public final class WorkingMemorySessions {
                     asked.add(question);
                   }
                 });
+            // Each tool result binds to the most recent unmatched call with its id (rr3 #861). Ids
+            // repeat (a local model numbers each response's calls from zero), so a match is
+            // consumed, and one made while two calls with the id are open is ambiguous, as is
+            // every later match of that id until none is open.
+            var boundTo = new int[turns.size()];
+            var ambiguous = new boolean[turns.size()];
+            java.util.Arrays.fill(boundTo, -1);
+            // Where each call turn's round trip is still open: the last result bound to it, or
+            // past the transcript while a call it opened has no result yet.
+            var openUntil = new int[turns.size()];
+            var open = new HashMap<String, java.util.ArrayDeque<Integer>>();
+            var tainted = new java.util.HashSet<String>();
+            for (int k = 0; k < turns.size(); k++) {
+              var turn = turns.get(k);
+              if (turn.role() == MemoryMessage.Role.ASSISTANT) {
+                for (var callId : callIdsOf(turn, memory.data()))
+                  open.computeIfAbsent(callId, x -> new java.util.ArrayDeque<>()).push(k);
+              } else if (turn.role() == MemoryMessage.Role.TOOL) {
+                var call = -1;
+                for (var callId : callIdsOf(turn, memory.data())) {
+                  var waiting = open.get(callId);
+                  if (waiting == null || waiting.isEmpty()) {
+                    call = -1;
+                    break;
+                  }
+                  if (waiting.size() > 1) tainted.add(callId);
+                  if (tainted.contains(callId)) ambiguous[k] = true;
+                  var matched = waiting.pop();
+                  if (waiting.isEmpty()) tainted.remove(callId);
+                  if (call != -1 && call != matched) ambiguous[k] = true;
+                  call = matched;
+                }
+                boundTo[k] = call;
+                if (call != -1) openUntil[call] = Math.max(openUntil[call], k);
+              }
+            }
+            for (var stillOpen : open.values())
+              for (var call : stillOpen) openUntil[call] = Integer.MAX_VALUE;
             for (int i = 0; i < turns.size(); i++) {
               var question = turns.get(i);
               if (question.role() != MemoryMessage.Role.USER) continue;
@@ -2934,19 +3011,64 @@ public final class WorkingMemorySessions {
                 for (int j = i + 1; j < turns.size(); j++) {
                   if (question.turnId().equals(linked.get(turns.get(j).turnId()))) lastAnswer = j;
                 }
+                // A tool result is part of the reply when it follows one of this question's linked
+                // answers (a tool call) and comes before its last one (the final answer); one after
+                // the last linked answer means no final answer is held, and one after anything else
+                // may be another request's: both undecidable, so refused (rr #861).
+                // With call ids, a tool result is this question's only when it binds to one of the
+                // question's own linked calls (rr2, rr3 #861).
+                var linkedCalls = new java.util.HashSet<Integer>();
+                for (int k = 0; k < turns.size(); k++) {
+                  if (question.turnId().equals(linked.get(turns.get(k).turnId())))
+                    linkedCalls.add(k);
+                }
+                var taken = new java.util.HashSet<Integer>();
+                var trip = false;
+                var decided = true;
                 for (int j = i + 1; j < turns.size(); j++) {
                   var next = turns.get(j);
                   if (next.role() == MemoryMessage.Role.USER && j > lastAnswer) break;
-                  if (next.role() == MemoryMessage.Role.ASSISTANT
-                      && !linked.containsKey(next.turnId())) {
-                    unresolved.add(ref.apply(question.turnId()));
-                    break;
+                  if (next.role() == MemoryMessage.Role.USER) trip = false;
+                  if (next.role() == MemoryMessage.Role.ASSISTANT) {
+                    if (!linked.containsKey(next.turnId())) {
+                      decided = false;
+                      break;
+                    }
+                    trip = question.turnId().equals(linked.get(next.turnId()));
                   }
+                  if (next.role() == MemoryMessage.Role.TOOL) {
+                    var own =
+                        !ambiguous[j]
+                            && (boundTo[j] == -1
+                                ? callIdsOf(next, memory.data()).isEmpty()
+                                : linkedCalls.contains(boundTo[j]));
+                    if (!trip || j > lastAnswer || !own) {
+                      decided = false;
+                      break;
+                    }
+                    taken.add(j);
+                  }
+                }
+                // Past the question, a result of its calls it did not take, an ambiguous one, or
+                // one bound to no call may be its round trip's.
+                for (int k = i + 1; decided && k < turns.size(); k++) {
+                  if (turns.get(k).role() != MemoryMessage.Role.TOOL || taken.contains(k)) continue;
+                  if (ambiguous[k] || boundTo[k] == -1 || linkedCalls.contains(boundTo[k]))
+                    decided = false;
+                }
+                if (decided) {
+                  for (var k : taken)
+                    of.get(ref.apply(question.turnId())).add(ref.apply(turns.get(k).turnId()));
+                } else {
+                  unresolved.add(ref.apply(question.turnId()));
                 }
                 continue;
               }
               var author = memory.data().get(stamp + question.turnId());
+              // An earlier round trip still waiting for a result when this question is asked may
+              // be answered by the assistant turns that follow it (rr3 #861): undecidable.
               var doubtful = false;
+              for (int k = 0; k < i; k++) if (openUntil[k] > i) doubtful = true;
               for (int j = i + 1; j < turns.size(); j++) {
                 var next = turns.get(j);
                 if (next.role() == MemoryMessage.Role.ASSISTANT) {
@@ -2956,15 +3078,68 @@ public final class WorkingMemorySessions {
                     doubtful = true;
                     continue;
                   }
-                  var partial =
-                      j + 1 < turns.size()
-                          && turns.get(j + 1).role() == MemoryMessage.Role.ASSISTANT
-                          && !linked.containsKey(turns.get(j + 1).turnId());
-                  if (doubtful || partial) {
+                  // The reply is this assistant turn and the tool round trip it opens, every tool
+                  // call and tool result up to the next user turn, which must end in the final
+                  // answer (rr #861). Two assistant turns in a row (a partial answer and the final
+                  // one), another question's linked answer inside it, no final answer held, or a
+                  // tool result after the next user turn that may be this round trip's make it
+                  // undecidable.
+                  var reply = new ArrayList<MemoryMessage>(List.of(next));
+                  var end = j;
+                  var decidable = true;
+                  while (end + 1 < turns.size()
+                      && turns.get(end + 1).role() != MemoryMessage.Role.USER) {
+                    var current = turns.get(end);
+                    var after = turns.get(end + 1);
+                    // The final answer, an assistant turn that opens no call, ends the round trip
+                    // (rr3 #861), unless an id-less result follows it (then it may be a call whose
+                    // id was not kept); an assistant turn right after it is a second answer,
+                    // undecidable.
+                    if (current.role() == MemoryMessage.Role.ASSISTANT
+                        && callIdsOf(current, memory.data()).isEmpty()
+                        && (after.role() != MemoryMessage.Role.TOOL || boundTo[end + 1] != -1)) {
+                      if (after.role() == MemoryMessage.Role.ASSISTANT) decidable = false;
+                      break;
+                    }
+                    if (after.role() == MemoryMessage.Role.ASSISTANT
+                        && (current.role() == MemoryMessage.Role.ASSISTANT
+                            || linked.containsKey(after.turnId()))) {
+                      decidable = false;
+                      break;
+                    }
+                    reply.add(after);
+                    end++;
+                  }
+                  // It must end in a final answer: one that opens a call has its results elsewhere.
+                  if (turns.get(end).role() != MemoryMessage.Role.ASSISTANT
+                      || !callIdsOf(turns.get(end), memory.data()).isEmpty()) decidable = false;
+                  // Tool results bind to calls (rr2, rr3 #861): one in the run must bind to a call
+                  // of the run; one with no id in it is this run's only when no earlier question
+                  // could have opened it. Past the question, a result of the run's calls outside
+                  // it, an ambiguous one, or one bound to no call may be this round trip's.
+                  var earlierQuestion = false;
+                  for (int k = 0; k < i; k++)
+                    if (turns.get(k).role() == MemoryMessage.Role.USER) earlierQuestion = true;
+                  for (int k = j; k <= end; k++) {
+                    if (turns.get(k).role() != MemoryMessage.Role.TOOL) continue;
+                    if (ambiguous[k]
+                        || (boundTo[k] == -1
+                            ? earlierQuestion || !callIdsOf(turns.get(k), memory.data()).isEmpty()
+                            : boundTo[k] < j || boundTo[k] > end)) decidable = false;
+                  }
+                  for (int k = i + 1; k < turns.size(); k++) {
+                    if (turns.get(k).role() != MemoryMessage.Role.TOOL || (k >= j && k <= end))
+                      continue;
+                    if (ambiguous[k] || boundTo[k] == -1 || (boundTo[k] >= j && boundTo[k] <= end))
+                      decidable = false;
+                  }
+                  if (doubtful || !decidable) {
                     unresolved.add(ref.apply(question.turnId()));
                   } else {
-                    of.computeIfAbsent(ref.apply(question.turnId()), q -> new java.util.HashSet<>())
-                        .add(ref.apply(next.turnId()));
+                    var answers =
+                        of.computeIfAbsent(
+                            ref.apply(question.turnId()), q -> new java.util.HashSet<>());
+                    reply.forEach(turn -> answers.add(ref.apply(turn.turnId())));
                   }
                   break;
                 }
@@ -3011,6 +3186,7 @@ public final class WorkingMemorySessions {
             requireSelectedSessionCoverage(memory);
             requireSelectedStagingCoverage(memory);
             requireStampedPersonTurns(memory);
+            requireHeldToolQuestions(memory);
             var covered = SessionSummarySources.read(memory).orElse(java.util.Set.of());
             for (var ref : selection.sourceTurns()) {
               var count =
@@ -3071,6 +3247,23 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * An author erasure is refused while a transcript holds a tool result with no user turn before it
+   * (rr #861): the rest of a tool round trip whose question is gone (a window the application saved
+   * shorter dropped it). It answers someone's request and may carry their words, but whose request
+   * can no longer be shown, so no certificate may say that person's words are gone.
+   */
+  private static void requireHeldToolQuestions(WorkingMemory memory) {
+    for (var turn : memory.messages()) {
+      if (turn.role() == MemoryMessage.Role.USER) return;
+      if (turn.role() == MemoryMessage.Role.TOOL) {
+        throw new UnsupportedOperationException(
+            "the partition holds a tool round trip whose question is no longer held; whose request"
+                + " it answers is unknown");
+      }
+    }
+  }
+
+  /**
    * Owner decision (#460): an author erasure is refused while the partition holds a person's turn
    * with no author stamp, raw or folded into a traced summary, so a certificate never says complete
    * while that person's words may remain. A folded turn's role is no longer known, so every
@@ -3128,14 +3321,39 @@ public final class WorkingMemorySessions {
     }
   }
 
-  private static void requireSelectedSessionCoverage(WorkingMemory memory) {
+  /**
+   * Refuses, naming why (#460), a session holding content no author can be told for: a summary the
+   * caller wrote (only compaction's summaries name their source turns), or session data the engine
+   * does not classify. Turn data an adapter registered ({@link #registerTurnData}) is its turn's
+   * while that turn is held, and leaves with it.
+   */
+  private void requireSelectedSessionCoverage(WorkingMemory memory) {
     var summarySources = SessionSummarySources.read(memory);
-    if ((memory.summary().filter(value -> !value.isBlank()).isPresent() && summarySources.isEmpty())
-        || memory.data().entrySet().stream()
-            .anyMatch(entry -> !isCoveredSessionMetadata(entry.getKey(), entry.getValue()))) {
+    if (memory.summary().filter(value -> !value.isBlank()).isPresent()
+        && summarySources.isEmpty()) {
       throw new UnsupportedOperationException(
-          "opaque session summary or data requires selective-erasure coverage");
+          "opaque session summary or data requires selective-erasure coverage: a caller-written"
+              + " summary names no source turns");
     }
+    var held = new java.util.HashSet<String>();
+    memory.messages().forEach(turn -> held.add(turn.turnId()));
+    if (memory.data().entrySet().stream()
+        .anyMatch(
+            entry ->
+                !isCoveredSessionMetadata(entry.getKey(), entry.getValue())
+                    && !isHeldTurnData(entry.getKey(), held))) {
+      throw new UnsupportedOperationException(
+          "opaque session summary or data requires selective-erasure coverage: session data the"
+              + " engine does not classify names no author");
+    }
+  }
+
+  /** Whether {@code key} is registered turn data ({@link #registerTurnData}) for a held turn. */
+  private boolean isHeldTurnData(String key, java.util.Set<String> held) {
+    for (var prefix : turnDataPrefixes) {
+      if (key.startsWith(prefix) && held.contains(key.substring(prefix.length()))) return true;
+    }
+    return false;
   }
 
   private static boolean isCoveredSessionMetadata(String key, String value) {
@@ -3274,6 +3492,8 @@ public final class WorkingMemorySessions {
     for (var id : removed) {
       data.remove(TURN_TRUST_PREFIX + id);
       data.remove(REPLY_TO_PREFIX + id);
+      // What an adapter keeps about the turn (its content parts, its tool calls) goes with it.
+      for (var prefix : turnDataPrefixes) data.remove(prefix + id);
       data.remove(WorkingMemory.HIDDEN_PREFIX + id);
       for (var authorKey : com.integrallis.memory.api.provenance.Authorship.KEYS)
         data.remove(turnAuthorKey(authorKey, id));

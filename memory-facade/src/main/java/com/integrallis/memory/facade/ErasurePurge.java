@@ -101,6 +101,14 @@ public final class ErasurePurge implements AutoCloseable {
     default boolean supportsRecordErasure() {
       return false;
     }
+
+    /**
+     * Why this store refuses selected-record erasure when {@link #supportsRecordErasure} is false
+     * (#460): what it keeps that no author can be told for. Named in the refusal.
+     */
+    default String recordErasureRefusal() {
+      return "it keeps data with no author or source-record link";
+    }
   }
 
   /** What {@link #resume()} found and did. */
@@ -186,9 +194,12 @@ public final class ErasurePurge implements AutoCloseable {
   }
 
   void requireRecordErasureSupport() {
-    if (guards.stream().anyMatch(guard -> !guard.supportsRecordErasure())) {
-      throw new UnsupportedOperationException(
-          "a deployment store does not support selected-record erasure");
+    for (var guard : guards) {
+      if (!guard.supportsRecordErasure()) {
+        throw new UnsupportedOperationException(
+            "a deployment store does not support selected-record erasure: "
+                + guard.recordErasureRefusal());
+      }
     }
   }
 

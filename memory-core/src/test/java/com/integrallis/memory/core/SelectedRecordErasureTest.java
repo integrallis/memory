@@ -60,6 +60,49 @@ class SelectedRecordErasureTest {
         Optional.of(new ErasureCertificate.Selection("dana", Optional.empty(), ids)));
   }
 
+  /**
+   * #460, a refusal kept by design: a review item raised before #685 does not say which records its
+   * evidence names, so no author erasure can tell whether it quotes the selected records. It
+   * refuses before anything is frozen or deleted, naming why.
+   */
+  @Test
+  void aLegacyReviewOfUnknownProvenanceRefusesBeforeMutation() {
+    var documents = new InMemoryDocumentStore();
+    try (var store = new MemoryStore(documents, new BruteForceVectorIndex(2))) {
+      store.remember(record("selected", "dana"), new float[] {1, 0});
+      var legacy =
+          new com.integrallis.memory.api.review.ReviewItem(
+              "legacy-review",
+              SHARED,
+              com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT,
+              "selected",
+              Optional.empty(),
+              java.util.List.of(),
+              "evidence text of unknown provenance",
+              com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+              AT,
+              Optional.empty());
+      documents.put(
+          "review:" + SHARED.segmentKey() + (char) 0x1F + "legacy-review",
+          ReviewItemCodec.encode(legacy));
+      assertThatThrownBy(
+              () ->
+                  store.selectForErasure(
+                      SHARED,
+                      "dana",
+                      Optional.empty(),
+                      Set.of(),
+                      WorkingMemorySessions.Replies.none()))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("review provenance is unknown");
+      assertThatThrownBy(
+              () -> store.eraseRecords(SHARED, "dana", Optional.empty(), "request", AT, "privacy"))
+          .isInstanceOf(UnsupportedOperationException.class);
+      assertThat(store.erasureLedger().entries()).isEmpty();
+      assertThat(store.records(SHARED)).extracting(MemoryRecord::id).containsExactly("selected");
+    }
+  }
+
   @Test
   void sessionRestoreUsesTheCertificateAndPreservesTranscriptFlags() {
     try (var store = new MemoryStore(new InMemoryDocumentStore(), new BruteForceVectorIndex(2))) {
