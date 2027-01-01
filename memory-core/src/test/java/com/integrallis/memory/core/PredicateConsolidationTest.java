@@ -111,16 +111,19 @@ class PredicateConsolidationTest {
   }
 
   private void claim(String id, String subject, String predicate, String content, Instant at) {
+    claim(id, Map.of("subject", subject, "predicate", predicate), content, at);
+  }
+
+  private void claim(
+      String id, String subject, String predicate, String object, String content, Instant at) {
+    claim(id, Map.of("subject", subject, "predicate", predicate, "object", object), content, at);
+  }
+
+  private void claim(String id, Map<String, String> metadata, String content, Instant at) {
     var embedding = new float[8];
     embedding[vector++ % 8] = 1f;
     store.admit(
-        MemoryRecord.create(
-            id,
-            SCOPE,
-            MemoryType.SEMANTIC,
-            content,
-            Map.of("subject", subject, "predicate", predicate),
-            at),
+        MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, content, metadata, at),
         embedding,
         AdmissionSettings.defaults(),
         d -> {},
@@ -394,5 +397,100 @@ class PredicateConsolidationTest {
     after.remove("<journal>");
     assertThat(after).isEqualTo(before);
     assertThat(journalLines().getLast().outcome()).isEqualTo(AdmissionJournal.Outcome.REFUSED);
+  }
+
+  /**
+   * #53's test-first item: the gate's decision and its evidence go to the journal. Applying a plan
+   * the object-domain signal proposed journals, on every line it writes, the signal that decided
+   * the merge (with its threshold) and the evidence: each member's counts and the object overlap of
+   * every pair the signal linked directly, read from the same segment the plan's fingerprint
+   * covers.
+   */
+  @Test
+  void applyingADomainAgreementPlanJournalsTheGateAndItsEvidenceOnEveryLine() {
+    claim("asia", "bengaluru", "location", "Asia", "Bengaluru is in Asia.", T0);
+    claim("delhi", "delhi", "location", "Asia", "Delhi is in Asia.", T0);
+    claim("oceania", "bengaluru", "located-in", "Oceania", "Bengaluru is in Oceania.", T1);
+    claim("chennai", "chennai", "located-in", "Asia", "Chennai is in Asia.", T1);
+    // Different object domains: the gate keeps them apart however alike the names read.
+    claim("founder", "acme", "founded-by", "Ada", "Acme was founded by Ada.", T0);
+    claim("place", "acme", "founded-in", "Leeds", "Acme was founded in Leeds.", T0);
+    var plan = store.proposePredicateConsolidationByDomainAgreement(SCOPE, 0.5);
+    assertThat(plan.merges()).hasSize(1);
+    assertThat(plan.merges().getFirst().members())
+        .extracting(PredicateConsolidationPlan.Member::predicate)
+        .containsExactlyInAnyOrder("location", "located-in");
+    var journalled = journalLines().size();
+
+    store.applyPredicateConsolidation(plan, "operator", WriteAuthority.CONSOLIDATION, NOW);
+
+    var lines = journalLines().subList(journalled, journalLines().size());
+    assertThat(lines)
+        .extracting(AdmissionJournal.Entry::outcome)
+        .contains(
+            AdmissionJournal.Outcome.RETIRED,
+            AdmissionJournal.Outcome.ADMITTED,
+            AdmissionJournal.Outcome.SUPERSEDED);
+    assertThat(lines)
+        .allSatisfy(
+            line ->
+                assertThat(line.detail())
+                    .contains("signal domain-agreement threshold=0.5")
+                    .contains(
+                        "merge located-in <- located-in (2 claims, 2 subjects), location (2 claims,"
+                            + " 2 subjects)")
+                    .contains("objects located-in ~ location 1/2 shared (Jaccard 0.500)"));
+  }
+
+  /**
+   * The evidence for a three-member merge with unequal counts: members in weight order with their
+   * own claim and subject counts (which differ here), and every directly linked pair, each with its
+   * shared objects over the union of both domains, not over one side's.
+   */
+  @Test
+  void aThreeMemberMergeJournalsEveryMembersCountsAndEveryDirectPair() {
+    // location {asia, europe}: 4 claims over 3 subjects.
+    claim("l1", "delhi", "location", "Asia", "Delhi is in Asia.", T0);
+    claim("l2", "delhi", "location", "Asia", "Delhi is still in Asia.", T1);
+    claim("l3", "paris", "location", "Europe", "Paris is in Europe.", T0);
+    claim("l4", "tokyo", "location", "Asia", "Tokyo is in Asia.", T0);
+    // located-in {asia, europe, africa}: 3 claims, 3 subjects.
+    claim("i1", "lima", "located-in", "Asia", "Lima is in Asia.", T0);
+    claim("i2", "rome", "located-in", "Europe", "Rome is in Europe.", T0);
+    claim("i3", "cairo", "located-in", "Africa", "Cairo is in Africa.", T0);
+    // area {africa}: 1 claim. Linked to located-in at 1/3, not to location at all (0/3).
+    claim("a1", "lagos", "area", "Africa", "Lagos is in Africa.", T0);
+    var plan = store.proposePredicateConsolidationByDomainAgreement(SCOPE, 0.3);
+    assertThat(plan.merges()).hasSize(1);
+    var journalled = journalLines().size();
+
+    store.applyPredicateConsolidation(plan, "operator", WriteAuthority.CONSOLIDATION, NOW);
+
+    var lines = journalLines().subList(journalled, journalLines().size());
+    assertThat(lines).isNotEmpty();
+    assertThat(lines)
+        .allSatisfy(
+            line ->
+                assertThat(line.detail())
+                    .contains(
+                        "; signal domain-agreement threshold=0.3; merge location <- location (4"
+                            + " claims, 3 subjects), located-in (3 claims, 3 subjects), area (1"
+                            + " claims, 1 subjects); objects area ~ located-in 1/3 shared (Jaccard"
+                            + " 0.333), located-in ~ location 2/3 shared (Jaccard 0.667)"));
+  }
+
+  @Test
+  void aStalePlanJournalsTheSignalThatProposedIt() {
+    bengaluru();
+    var plan = propose();
+    claim("later", "delhi", "located-in", "Delhi is in India.", T2);
+
+    assertThatThrownBy(
+            () ->
+                store.applyPredicateConsolidation(
+                    plan, "operator", WriteAuthority.CONSOLIDATION, NOW))
+        .isInstanceOf(StaleWriteException.class);
+
+    assertThat(journalLines().getLast().detail()).contains("signal vocabulary:test");
   }
 }
