@@ -447,10 +447,14 @@ attachments, and restored attachments cannot be read or certified purged. These 
 additional selective coverage; a failed purge remains pending. A writer startup rechecks restored
 long-term records and their source references before serving them. Direct out-of-band mutation of
 an open store is not a supported backup restoration procedure.
-A task's state is covered too. Its structural session data (its kind, its unsettled rule, and the
-ids of its parent, children and context records) names no one's words. A note is staged stamped
-with the principal that wrote it, so the request erases the author's notes, staged or promoted
-(a promoted note is its writer's, whoever settled the task), and keeps everyone else's. A settled
+A task's state is covered too. Its structural session data (its kind, its unsettled rule, the ids
+of its parent and children, and the engine-minted ids of its context records) names no one's words;
+a context listing any other id refuses the request. A note is staged stamped with the principal
+that wrote it, so the request erases the author's notes, staged or promoted (a promoted note is its
+writer's, whoever settled the task), and keeps everyone else's; a typed request selects a note by
+the type it is promoted as. A note may not take the id of a stored record or of another note of
+its task, and the request refuses while an id it would erase is also another writer's note or
+another author's record. A settled
 task's status is stamped with the principal that settled it, since its failure reason is theirs:
 the request deletes the statuses the author settled before it, and a status the author settles
 afterwards is a new write and stays. A restored copy of an erased status is hidden on read, reopens
