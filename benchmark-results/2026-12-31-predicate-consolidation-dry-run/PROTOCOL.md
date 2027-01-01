@@ -34,3 +34,19 @@ cohort at one threshold, on one dataset.
   goal), which stays open.
 - One dataset and one sample: the first 20 chunks of the 32k context. The extractions were
   stateless, with no known relations fed back.
+
+## Amendment A1 (after the first generated listing, so post hoc)
+
+The first listing showed merges at the screen's passing threshold (Gemma 3 4B, 0.10) that join
+relations with different meanings. Examples are `chairperson` with `produced-by`, and
+`headquarters-located-in` with `died-in` and `founded-in`. #812's label set did not cover most of
+those members: 24 of Gemma's 141 predicates are eligible for a label. So the screen could not
+count them as forbidden. The listing therefore also reports, from #812's own `labels.json.gz`,
+with no label added or changed:
+
+- each merge member's source relation label, or `unlabelled`
+- per plan: how many merges have at least one unlabelled member, and how many claims that would
+  move key carry an unlabelled predicate
+
+This amendment was written after the listing was seen. It adds a column and does not change any
+count above. It is reported as a post-hoc observation, not as a pre-registered test.
