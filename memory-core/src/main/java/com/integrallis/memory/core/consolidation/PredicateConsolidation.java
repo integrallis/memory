@@ -358,6 +358,77 @@ public final class PredicateConsolidation {
     return domains;
   }
 
+  /**
+   * The evidence a merge was decided on, as a journal line carries it (#53): the signal that
+   * proposed it, each member with its counts, and the object overlap of every pair the signal
+   * linked directly, over {@code domains} (what {@link #objectDomains} read from the segment the
+   * plan covers). The overlap is reported whatever the signal was, so a declared vocabulary's merge
+   * shows how far its members' objects agree too.
+   *
+   * @return each member predicate of each merge, mapped to its merge's evidence
+   */
+  public static Map<String, String> mergeEvidence(
+      PredicateConsolidationPlan plan, Map<String, Set<String>> domains) {
+    Objects.requireNonNull(plan, "plan");
+    Objects.requireNonNull(domains, "domains");
+    var evidence = new TreeMap<String, String>();
+    for (var merge : plan.merges()) {
+      var members = new StringBuilder();
+      for (var member : merge.members()) {
+        if (!members.isEmpty()) {
+          members.append(", ");
+        }
+        members
+            .append(member.predicate())
+            .append(" (")
+            .append(member.claims())
+            .append(" claims, ")
+            .append(member.subjects())
+            .append(" subjects)");
+      }
+      var pairs = new TreeSet<String>();
+      for (var edge : merge.signalEdges()) {
+        var ends = edge.split(" -> ", 2);
+        if (ends.length == 2) {
+          pairs.add(overlap(ends[0], ends[1], domains));
+        }
+      }
+      var line =
+          "signal "
+              + plan.signal()
+              + "; merge "
+              + merge.target()
+              + " <- "
+              + members
+              + "; objects "
+              + String.join(", ", pairs);
+      merge.members().forEach(member -> evidence.put(member.predicate(), line));
+    }
+    return evidence;
+  }
+
+  private static String overlap(String a, String b, Map<String, Set<String>> domains) {
+    var left = a.compareTo(b) <= 0 ? a : b;
+    var right = left.equals(a) ? b : a;
+    var leftObjects = domains.getOrDefault(left, Set.of());
+    var rightObjects = domains.getOrDefault(right, Set.of());
+    var shared = new TreeSet<>(leftObjects);
+    shared.retainAll(rightObjects);
+    var union = new TreeSet<>(leftObjects);
+    union.addAll(rightObjects);
+    var jaccard = union.isEmpty() ? 0.0 : (double) shared.size() / union.size();
+    return left
+        + " ~ "
+        + right
+        + " "
+        + shared.size()
+        + "/"
+        + union.size()
+        + " shared (Jaccard "
+        + String.format(java.util.Locale.ROOT, "%.3f", jaccard)
+        + ")";
+  }
+
   /** A claim that has not been re-keyed away: the version planning and application act on. */
   public static boolean isLiveClaim(MemoryRecord record) {
     return isClaim(record) && !record.metadata().containsKey(REKEYED_TO_KEY);
