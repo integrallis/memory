@@ -125,7 +125,9 @@ class SelectedErasureCoverageTest {
         settled,
         () -> {
           sessions.recordSettled(
-              WorkingMemory.create(settled, AT).withData("task", "settled"), Duration.ofHours(1));
+              WorkingMemory.create(settled, AT).withData("task", "settled"),
+              Duration.ofHours(1),
+              java.util.Map.of());
           return null;
         });
     var kinds = WorkingMemorySessions.SELECTED_ERASURE_COVERAGE.keySet();

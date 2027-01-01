@@ -139,7 +139,7 @@ class TaskStagingTest {
 
   @Test
   void aStagedNoteStaysOutOfLongTermMemoryUntilPromoted() {
-    sessions.stage(PARENT, note(PARENT, "n-1", "The build uses Gradle."), T0);
+    sessions.stage(PARENT, note(PARENT, "n-1", "The build uses Gradle."), T0, java.util.Map.of());
 
     assertThat(sessions.get(PARENT, T0).orElseThrow().staged())
         .extracting(MemoryRecord::id)
@@ -152,14 +152,15 @@ class TaskStagingTest {
   void stagingIntoASessionThatIsNotLiveIsRefused() {
     var absent = SEGMENT.withSession("no-such-task");
     assertThatIllegalStateException()
-        .isThrownBy(() -> sessions.stage(absent, note(absent, "n-1", "x"), T0))
+        .isThrownBy(() -> sessions.stage(absent, note(absent, "n-1", "x"), T0, java.util.Map.of()))
         .withMessageContaining("no-such-task");
   }
 
   @Test
   void aFailedTaskDiscardsThroughTheChokepointWithItsOwnReason() {
-    sessions.stage(PARENT, note(PARENT, "n-1", "The build uses Gradle."), T0);
-    sessions.stage(PARENT, note(PARENT, "n-2", "Tests live under src/test."), T0);
+    sessions.stage(PARENT, note(PARENT, "n-1", "The build uses Gradle."), T0, java.util.Map.of());
+    sessions.stage(
+        PARENT, note(PARENT, "n-2", "Tests live under src/test."), T0, java.util.Map.of());
 
     sessions.delete(PARENT, Discard.FAILED, "task task-1 failed: tests red", T0);
 
@@ -181,9 +182,9 @@ class TaskStagingTest {
 
   @Test
   void eachTaskReasonHasItsOwnCounter() {
-    sessions.stage(PARENT, note(PARENT, "n-1", "a"), T0);
+    sessions.stage(PARENT, note(PARENT, "n-1", "a"), T0, java.util.Map.of());
     sessions.delete(PARENT, Discard.ABANDONED, "closed without an outcome", T0);
-    sessions.stage(CHILD, note(CHILD, "n-2", "b"), T0);
+    sessions.stage(CHILD, note(CHILD, "n-2", "b"), T0, java.util.Map.of());
     sessions.delete(CHILD, Discard.UNVERIFIED, "outcome gate", T0);
 
     var discards = sessions.discards();
@@ -194,8 +195,8 @@ class TaskStagingTest {
 
   @Test
   void aChildsStagingAreaMovesIntoItsParentWithoutADiscard() {
-    sessions.stage(PARENT, note(PARENT, "n-1", "Parent's note."), T0);
-    sessions.stage(CHILD, note(CHILD, "n-2", "Child's note."), T0);
+    sessions.stage(PARENT, note(PARENT, "n-1", "Parent's note."), T0, java.util.Map.of());
+    sessions.stage(CHILD, note(CHILD, "n-2", "Child's note."), T0, java.util.Map.of());
 
     var moved = sessions.moveStaged(CHILD, PARENT, T0);
 
@@ -211,9 +212,12 @@ class TaskStagingTest {
 
   @Test
   void promotionStampsTheCallersAuthorityOnlyWhereNoneIsDeclared() {
-    sessions.stage(PARENT, note(PARENT, "n-1", "Unstated."), T0);
+    sessions.stage(PARENT, note(PARENT, "n-1", "Unstated."), T0, java.util.Map.of());
     sessions.stage(
-        PARENT, note(PARENT, "n-2", "Declared.").withMetadata(WriteAuthority.KEY, "HOOK"), T0);
+        PARENT,
+        note(PARENT, "n-2", "Declared.").withMetadata(WriteAuthority.KEY, "HOOK"),
+        T0,
+        java.util.Map.of());
 
     var result = promote(PARENT, WriteAuthority.VERIFIER);
 
@@ -227,7 +231,8 @@ class TaskStagingTest {
   @Test
   void promotionCountsWhatThePolicyRefused() {
     longTerm.writePolicies(WritePolicies.parse("HUMAN,AGENT", "ALL", ""));
-    sessions.stage(PARENT, note(PARENT, "n-1", "Refused for its authority."), T0);
+    sessions.stage(
+        PARENT, note(PARENT, "n-1", "Refused for its authority."), T0, java.util.Map.of());
 
     var result = promote(PARENT, WriteAuthority.VERIFIER);
 
@@ -249,7 +254,11 @@ class TaskStagingTest {
         T0,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
             "test: writes the engine directly"));
-    sessions.stage(PARENT, claim(PARENT, "n-1", "The build uses Gradle.", "untrusted"), T0);
+    sessions.stage(
+        PARENT,
+        claim(PARENT, "n-1", "The build uses Gradle.", "untrusted"),
+        T0,
+        java.util.Map.of());
 
     var result = promote(PARENT, WriteAuthority.AGENT);
 
@@ -271,7 +280,11 @@ class TaskStagingTest {
         T0,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
             "test: writes the engine directly"));
-    sessions.stage(PARENT, claim(PARENT, "n-1", "The build uses Gradle.", "untrusted"), T0);
+    sessions.stage(
+        PARENT,
+        claim(PARENT, "n-1", "The build uses Gradle.", "untrusted"),
+        T0,
+        java.util.Map.of());
 
     var result = promote(PARENT, WriteAuthority.AGENT);
 

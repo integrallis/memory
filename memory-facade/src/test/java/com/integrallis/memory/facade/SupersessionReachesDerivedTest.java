@@ -510,7 +510,8 @@ class SupersessionReachesDerivedTest {
                 staged.content(),
                 staged.metadata(),
                 T0.plusSeconds(3)),
-            LATER);
+            LATER,
+            java.util.Map.of());
 
     memory.promote(SELF, session);
 

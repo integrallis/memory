@@ -244,7 +244,8 @@ class AuthorErasureHttpTest {
                             .withData("task.outcome", "FAILED")
                             .withData("task.settlement", "DISCARDED")
                             .withData("task.reason", ERASED),
-                        Duration.ofHours(24));
+                        Duration.ofHours(24),
+                        java.util.Map.of());
                 return null;
               });
       var before = send(app, "GET", route, null, CONNECTOR.token());

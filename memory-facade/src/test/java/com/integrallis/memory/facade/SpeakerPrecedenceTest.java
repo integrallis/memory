@@ -713,7 +713,8 @@ class SpeakerPrecedenceTest {
 
       var session = JORDAN.withSession("s-forged");
       memory.append(SELF, session, MemoryMessage.assistant("Hello.", clock.tick()));
-      assertThatThrownBy(() -> memory.sessions().stage(session, record, clock.instant()))
+      assertThatThrownBy(
+              () -> memory.sessions().stage(session, record, clock.instant(), java.util.Map.of()))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("assertedBy");
       var viaStaging = new HashMap<>(claim("Acme"));
@@ -726,7 +727,8 @@ class SpeakerPrecedenceTest {
                           session,
                           MemoryRecord.create(
                               "staged", JORDAN, "semantic", text("Acme"), viaStaging, NOW),
-                          clock.instant()))
+                          clock.instant(),
+                          java.util.Map.of()))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining(WorkingMemorySessions.EXTRACTED_SPEAKER);
 

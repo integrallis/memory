@@ -177,7 +177,11 @@ class RestoredErasureCopiesTest {
               () ->
                   memory
                       .sessions()
-                      .stage(session, record("new-copy", "leaf", "private-late-canary"), AT))
+                      .stage(
+                          session,
+                          record("new-copy", "leaf", "private-late-canary"),
+                          AT,
+                          java.util.Map.of()))
           .isInstanceOf(IllegalStateException.class)
           .hasMessageContaining("erased");
       memory.engine().remember(record("new-dana", "", "new author record"), new float[] {1, 0});

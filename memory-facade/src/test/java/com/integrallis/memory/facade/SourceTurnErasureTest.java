@@ -734,7 +734,7 @@ class SourceTurnErasureTest {
       memory.purgePending();
       assertThat(store.keysWithPrefix("").stream().map(k -> store.get(k).orElseThrow()))
           .noneMatch(value -> value.contains("Willowglass"));
-      assertThatThrownBy(() -> memory.sessions().stage(SESSION, copy, AT))
+      assertThatThrownBy(() -> memory.sessions().stage(SESSION, copy, AT, java.util.Map.of()))
           .isInstanceOf(IllegalStateException.class);
     }
   }
@@ -886,7 +886,8 @@ class SourceTurnErasureTest {
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("only extraction stamps");
       assertThat(memory.sessions().get(target, AT)).contains(held);
-      assertThatThrownBy(() -> memory.sessions().stage(target, extracted.getFirst(), AT))
+      assertThatThrownBy(
+              () -> memory.sessions().stage(target, extracted.getFirst(), AT, java.util.Map.of()))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("only extraction stamps");
     }
@@ -947,7 +948,10 @@ class SourceTurnErasureTest {
       memory
           .sessions()
           .stage(
-              SESSION, stagedSource("unproven", "other", "Willowglass unproven private copy"), AT);
+              SESSION,
+              stagedSource("unproven", "other", "Willowglass unproven private copy"),
+              AT,
+              java.util.Map.of());
       var backup = new java.util.LinkedHashMap<String, String>();
       store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
       memory.sessions().save(held);
@@ -975,7 +979,8 @@ class SourceTurnErasureTest {
           .stage(
               SESSION,
               stagedSource("caller-note", "other", "Willowglass unproven private copy"),
-              AT);
+              AT,
+              java.util.Map.of());
       var before = memory.sessions().get(SESSION, AT).orElseThrow();
       assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
       assertThat(memory.sessions().get(SESSION, AT)).contains(before);
@@ -993,7 +998,11 @@ class SourceTurnErasureTest {
           source.replace("valid", known.metadata().get(WorkingMemorySessions.EXTRACTED_FROM));
       memory
           .sessions()
-          .stage(SESSION, known.withMetadata(WorkingMemorySessions.EXTRACTED_FROM, encoded), AT);
+          .stage(
+              SESSION,
+              known.withMetadata(WorkingMemorySessions.EXTRACTED_FROM, encoded),
+              AT,
+              java.util.Map.of());
       var before = memory.sessions().get(SESSION, AT).orElseThrow();
       assertThatThrownBy(() -> erase(memory)).isInstanceOf(UnsupportedOperationException.class);
       assertThat(memory.sessions().get(SESSION, AT)).contains(before);

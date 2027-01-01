@@ -563,7 +563,8 @@ class ErasureWindowDerivationTest {
                 MARKER + " is staged",
                 Map.of("subject", "jordan", "predicate", "staged"),
                 clock.instant()),
-            clock.instant());
+            clock.instant(),
+            java.util.Map.of());
   }
 
   private MemoryRecord episode(String id, String text, String subject) {

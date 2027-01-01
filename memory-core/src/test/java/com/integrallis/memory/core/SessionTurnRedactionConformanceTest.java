@@ -65,11 +65,11 @@ class SessionTurnRedactionConformanceTest {
           "replaceMessages/6",
           "saveWindowChange/7",
           "extendWindow/6",
-          "stage/3");
+          "stage/4");
 
   /** Public methods that take such a value but store no text of the caller's, with why. */
   private static final Map<String, String> EXEMPT =
-      Map.of("recordSettled/2", "refuses a session holding any message or staged memory");
+      Map.of("recordSettled/3", "refuses a session holding any message or staged memory");
 
   private static boolean takesTurnsOrStaged(java.lang.reflect.Method method) {
     for (var type : method.getGenericParameterTypes()) {
@@ -234,7 +234,10 @@ class SessionTurnRedactionConformanceTest {
     sessions.save(WorkingMemory.create(SESSION, T0).append(MemoryMessage.user("a hunter2", T0)));
     var staged =
         sessions.stage(
-            SESSION, MemoryRecord.create("m1", SESSION, "semantic", "b hunter2", Map.of(), T0), T0);
+            SESSION,
+            MemoryRecord.create("m1", SESSION, "semantic", "b hunter2", Map.of(), T0),
+            T0,
+            java.util.Map.of());
 
     assertThat(stored()).containsExactly("a [REDACTED:secret]");
     assertThat(staged.staged())

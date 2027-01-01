@@ -92,6 +92,7 @@ class SelectedRecordErasureTest {
                       "dana",
                       Optional.empty(),
                       Set.of(),
+                      Set.of(),
                       WorkingMemorySessions.Replies.none()))
           .isInstanceOf(UnsupportedOperationException.class)
           .hasMessageContaining("review provenance is unknown");
@@ -261,7 +262,12 @@ class SelectedRecordErasureTest {
           record("leaf", "tom").withMetadata("derivedFrom", "derived"), new float[] {0, 1});
       var preview =
           store.selectForErasure(
-              SHARED, "dana", Optional.empty(), Set.of(), WorkingMemorySessions.Replies.none());
+              SHARED,
+              "dana",
+              Optional.empty(),
+              Set.of(),
+              Set.of(),
+              WorkingMemorySessions.Replies.none());
       assertThat(preview.recordIds()).containsExactly("source");
       assertThat(preview.copyIds()).containsExactlyInAnyOrder("derived", "leaf");
       assertThat(store.records(SHARED)).hasSize(4);

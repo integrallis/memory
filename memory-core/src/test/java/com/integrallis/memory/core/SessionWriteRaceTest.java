@@ -268,7 +268,8 @@ class SessionWriteRaceTest {
         sessions.stage(
             scope,
             MemoryRecord.create(id, scope, MemoryType.SEMANTIC, "note " + id, Map.of(), NOW),
-            NOW);
+            NOW,
+            java.util.Map.of());
         accepted.add(id);
       } catch (IllegalStateException refused) {
         // The task settled or merged first; the caller was told.

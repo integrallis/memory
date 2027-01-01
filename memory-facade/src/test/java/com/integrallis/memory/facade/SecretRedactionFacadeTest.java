@@ -204,7 +204,8 @@ class SecretRedactionFacadeTest {
                 "The deploy token is " + GITHUB_TOKEN,
                 Map.of("authority", "AGENT"),
                 T0),
-            Instant.now());
+            Instant.now(),
+            java.util.Map.of());
 
     var promoted = memory.promote(SELF, session);
 
@@ -317,7 +318,8 @@ class SecretRedactionFacadeTest {
                 "Locker 12.",
                 Map.of("authority", "AGENT", "derivedFrom", LONG_ID),
                 T0),
-            Instant.now());
+            Instant.now(),
+            java.util.Map.of());
 
     assertThat(memory.sessions().get(session, Instant.now()).orElseThrow().staged())
         .singleElement()

@@ -65,6 +65,10 @@ class RecordIdKeysConformanceTest {
     keys.put(
         "wm.summarySources",
         "engine-only session data: summary hash and source-turn identities, not record ids");
+    keys.put(
+        "wm.settledPriorErasures",
+        "engine-only settlement data: erasure request ids known when it was written, not record ids"
+            + " (#460)");
     keys.put("memory.repeatedAt", "when the repetition counter last counted a repeat (#85)");
     keys.put("memory.repetitions", "how many repeats the repetition counter counted (#85)");
     keys.put("attestation.attester", "who attested a computation");

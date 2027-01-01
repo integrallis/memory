@@ -1727,6 +1727,31 @@ public final class MemoryStore implements AutoCloseable {
         .count();
   }
 
+  /** The request ids of the selected erasures of {@code author} in {@code scope}'s partition. */
+  java.util.Set<String> selectedErasuresOf(MemoryScope scope, String author) {
+    var ids = new java.util.HashSet<String>();
+    for (var entry : erasureLedger.entries()) {
+      if (entry.segment().equals(scope.segment())
+          && entry.selection().filter(selection -> selection.author().equals(author)).isPresent())
+        ids.add(entry.requestId());
+    }
+    return java.util.Set.copyOf(ids);
+  }
+
+  /** Reopens the purge of every selected erasure of {@code author}: a restored copy was seen. */
+  void reopenSelectionsOf(MemoryScope scope, String author) {
+    synchronized (writeLock) {
+      for (var entry : erasureLedger.entries()) {
+        if (!entry.segment().equals(scope.segment())
+            || entry.selection().filter(selection -> selection.author().equals(author)).isEmpty())
+          continue;
+        installSelection(
+            erasureLedger.observeCopies(scope.tenantId(), entry.requestId(), java.util.Set.of()));
+        erasureCopyListener.run();
+      }
+    }
+  }
+
   /** Unknown restored state may contain any selected record; certify none until it is covered. */
   void rememberUnattributedRestoredState(MemoryScope scope) {
     synchronized (writeLock) {
@@ -11418,8 +11443,10 @@ public final class MemoryStore implements AutoCloseable {
       String author,
       Optional<String> typeId,
       java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
+      java.util.Set<String> authoredStaged,
       WorkingMemorySessions.Replies replies) {
     Objects.requireNonNull(authoredTurns, "authoredTurns");
+    Objects.requireNonNull(authoredStaged, "authoredStaged");
     Objects.requireNonNull(replies, "replies");
     synchronized (writeLock) {
       var validated = new ErasureCertificate.Selection(author, typeId, java.util.Set.of());
@@ -11435,6 +11462,23 @@ public final class MemoryStore implements AutoCloseable {
                               .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR)))
           .filter(r -> typeId.isEmpty() || typeId.get().equals(r.typeId()))
           .forEach(r -> ids.add(r.id()));
+      // The author's staged notes (#460), selected by the sessions that hold them: their ids are
+      // frozen with the author's records, so the purge drops every staged copy. An id that also
+      // names another author's stored record would delete that record too (#460 review): refused.
+      for (var staged : authoredStaged) {
+        if (records.stream()
+            .anyMatch(
+                r ->
+                    r.id().equals(staged)
+                        && !validated
+                            .author()
+                            .equals(
+                                r.metadata()
+                                    .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR))))
+          throw new UnsupportedOperationException(
+              "a staged note's id also names another author's stored record");
+      }
+      ids.addAll(authoredStaged);
       var allIds = selectedClosure(ids, records);
       var copies = new java.util.HashSet<>(allIds);
       copies.removeAll(ids);
@@ -11538,6 +11582,7 @@ public final class MemoryStore implements AutoCloseable {
         at,
         issuedBy,
         java.util.Set.of(),
+        java.util.Set.of(),
         WorkingMemorySessions.Replies.none(),
         selection -> {
           if (!selection.sourceTurns().isEmpty())
@@ -11558,10 +11603,12 @@ public final class MemoryStore implements AutoCloseable {
       Instant at,
       String issuedBy,
       java.util.Set<ErasureCertificate.SourceTurn> authoredTurns,
+      java.util.Set<String> authoredStaged,
       WorkingMemorySessions.Replies replies,
       java.util.function.Consumer<ErasureCertificate.Selection> validateSources) {
     Objects.requireNonNull(validateSources, "validateSources");
     Objects.requireNonNull(authoredTurns, "authoredTurns");
+    Objects.requireNonNull(authoredStaged, "authoredStaged");
     Objects.requireNonNull(replies, "replies");
     synchronized (writeLock) {
       var segment = scope.segment();
@@ -11579,7 +11626,8 @@ public final class MemoryStore implements AutoCloseable {
         }
         return finishRecordErasure(entry);
       }
-      var selection = selectForErasure(segment, author, typeId, authoredTurns, replies);
+      var selection =
+          selectForErasure(segment, author, typeId, authoredTurns, authoredStaged, replies);
       validateSources.accept(selection);
       var begun =
           new ErasureCertificate(

@@ -113,7 +113,8 @@ class TaskSettleCommitTest {
                                 "Raw note " + k + ".",
                                 Map.of(),
                                 memory.now()),
-                            memory.now());
+                            memory.now(),
+                            java.util.Map.of());
                     accepted.add(id);
                   } catch (IllegalStateException settled) {
                     return null;
