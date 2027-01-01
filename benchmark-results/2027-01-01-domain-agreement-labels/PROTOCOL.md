@@ -111,3 +111,15 @@ domain agreement, since one predicate used in both directions has no single obje
 other splits are not evidence of a second relation.
 
 A corrected labelling rule is a new protocol, frozen before it is run, and not an edit of this one.
+
+## Correction to amendment A1 (from review)
+
+A1 says an orientation-mixed predicate "has no single object domain". That holds only for
+relations whose direction matters. Spouse (Wikidata P26, which carries a symmetric constraint,
+stated `{S} is married to {O}`) is the same relation in both directions, so a predicate mixed only
+through it keeps one object domain: people.
+
+The record now reports the split. At Gemma 3 4B, 18 of the 20 orientation-mixed predicates are
+mixed through an asymmetric relation; `married` and `spouse` are mixed only through spouse. The
+other cohorts are in `table.md` ("A1 correction"). Any later frozen label protocol treats mixed
+predicates as symmetric or asymmetric from the start.

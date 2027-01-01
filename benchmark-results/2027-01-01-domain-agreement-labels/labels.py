@@ -130,6 +130,18 @@ def orientation_mixed(templates):
     return any(swap(t) in seen for t in seen if swap(t) != t)
 
 
+# A1 correction (from review): relations whose two directions are the same relation. Wikidata's
+# spouse (P26) carries a symmetric constraint; FactConsolidation states it "{S} is married to {O}".
+SYMMETRIC_TEMPLATES = frozenset({'{S} is married to {O}'})
+
+
+def asymmetric_mixed(templates):
+    """Orientation-mixed through at least one relation whose direction matters."""
+    seen = set(templates)
+    return any(swap(t) in seen and swap(t) != t and t not in SYMMETRIC_TEMPLATES
+               and swap(t) not in SYMMETRIC_TEMPLATES for t in seen)
+
+
 def covered(moves, unlabelled):
     """The protocol's coverage condition: at least 80% of moving claims carry a labelled predicate."""
     return moves > 0 and (moves - unlabelled) / moves >= COVERAGE_FLOOR

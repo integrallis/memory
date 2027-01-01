@@ -20,6 +20,19 @@ Inventory relations that produced more than one masked template: none.
 | qwen3.5-2b | 0 | 0 | 0 |
 | qwen3.5-4b | 35 | 23 | 22 |
 
+### A1 correction (from review): symmetric relations
+
+Spouse (`{S} is married to {O}`) is symmetric, so a predicate mixed only through it keeps one object domain.
+
+| Cohort | Orientation-mixed | Mixed through an asymmetric relation | Mixed only through spouse |
+|---|---:|---:|---:|
+| google-gemma-3-4b-it | 20 | 18 | 2 (`married`, `spouse`) |
+| smollm3-3b | 4 | 4 | 0 |
+| granite-4.1-3b | 2 | 2 | 0 |
+| qwen3-1.7b | 15 | 14 | 1 (`married`) |
+| qwen3.5-2b | 0 | 0 | 0 |
+| qwen3.5-4b | 22 | 21 | 1 (`spouse`) |
+
 ## google-gemma-3-4b-it
 
 | Threshold | Merges | Moving claims (unlabelled) | Forbidden fusions | Must-merge recall | Verdict |

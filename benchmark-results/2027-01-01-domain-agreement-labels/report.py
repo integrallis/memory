@@ -84,7 +84,8 @@ def report():
                 continue
             seen = set(wider[p['name']]['observedRelations'])
             a1.append({'predicate': p['name'], 'label812': p['label'], 'widerTemplates': len(seen),
-                       'orientationMixed': L.orientation_mixed(seen), 'ambiguousFacts': wider[p['name']]['ambiguousFacts']})
+                       'orientationMixed': L.orientation_mixed(seen),
+                       'asymmetricMixed': L.asymmetric_mixed(seen), 'ambiguousFacts': wider[p['name']]['ambiguousFacts']})
         cohorts.append({
             'cohort': cohort_name(cohort['name']), 'input': cohort['name'],
             'amendmentA1': a1,

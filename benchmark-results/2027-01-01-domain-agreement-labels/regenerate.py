@@ -27,6 +27,15 @@ for c in result['cohorts']:
     multi = [r for r in rows if r['widerTemplates'] > 1]
     lines.append(f"| {c['cohort']} | {len(rows)} | {len(multi)} | {sum(r['orientationMixed'] for r in multi)} |")
 lines.append('')
+lines += ['### A1 correction (from review): symmetric relations', '',
+          'Spouse (`{S} is married to {O}`) is symmetric, so a predicate mixed only through it keeps one object domain.', '',
+          '| Cohort | Orientation-mixed | Mixed through an asymmetric relation | Mixed only through spouse |', '|---|---:|---:|---:|']
+for c in result['cohorts']:
+    mixed = [r for r in c['amendmentA1'] if r['widerTemplates'] > 1 and r['orientationMixed']]
+    asym = [r for r in mixed if r['asymmetricMixed']]
+    only = ', '.join(f"`{r['predicate']}`" for r in mixed if not r['asymmetricMixed'])
+    lines.append(f"| {c['cohort']} | {len(mixed)} | {len(asym)} | {len(mixed) - len(asym)}{' (' + only + ')' if only else ''} |")
+lines.append('')
 for c in result['cohorts']:
     lines += [f"## {c['cohort']}", '', '| Threshold | Merges | Moving claims (unlabelled) | Forbidden fusions | Must-merge recall | Verdict |', '|---:|---:|---:|---:|---:|---|']
     for r in c['thresholds']:
