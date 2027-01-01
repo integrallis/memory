@@ -14,13 +14,13 @@ def emit(result, title):
     lines = [f"# {title}", '',
              f"Statements in the 20 chunks: {s['matched']} matched one published relation, {s['unmatched']} matched none, "
              f"{s['ambiguous']} matched more than one; {len(s['byRelation'])} relations seen.", '',
-             '| Cohort | Eligible predicates (#812 / v1 / this) | Supported facts | Orientation-mixed predicates | Positive / negative pairs | Thresholds passing the screen | Of those, covered |',
+             '| Cohort | Eligible predicates (#812 / v1 / this) | Supported facts | Orientation-mixed predicates (through an asymmetric relation, A2) | Positive / negative pairs | Thresholds passing the screen | Of those, covered |',
              '|---|---:|---:|---:|---:|---|---|']
     for c in result['cohorts']:
         e, cov, first = c['eligible'], c['coverage'], c['thresholds'][0]
         screen = [r for r in c['thresholds'] if r['screenPass']]
         lines.append(f"| {c['cohort']} | {e['812']} / {e['v1']} / {e['v2']} of {cov['predicates']} | "
-                     f"{cov['supportedFacts']} of {cov['facts']} | {cov['orientationMixedPredicates']} | "
+                     f"{cov['supportedFacts']} of {cov['facts']} | {cov['orientationMixedPredicates']} ({cov['asymmetricMixedPredicates']}) | "
                      f"{first['mustMergePairs']} / {first['mustNotMergePairs']} | {fmt(screen)} | "
                      f"{fmt([r for r in screen if r['covered']])} |")
     odd = {k: v for k, v in result['inventoryMap'].items() if len(v) != 1 or not v[0].startswith('P')}

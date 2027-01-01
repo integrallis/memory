@@ -113,5 +113,19 @@ class DisqualifierTest(unittest.TestCase):
         self.assertIsNone(result['predicates'][0]['label'])
 
 
+class SymmetricTest(unittest.TestCase):
+    def test_spouse_both_ways_is_mixed_but_not_asymmetric(self):
+        inventory = dict(INVENTORY, P26=['{} is married to'])
+        chunk = "0. Ann is married to Bob.\n1. Cy is married to Di.\n2. Ed is married to Flo.\n"
+        facts = [fact('ann', 'married', 'Bob'), fact('di', 'married', 'Cy'), fact('ed', 'married', 'Flo')]
+        row = L.labels([{'chunk': 0, 'extracted': facts}], [chunk], inventory)['predicates'][0]
+        self.assertTrue(row['orientationMixed'])
+        self.assertFalse(row['asymmetricMixed'])
+        founder = L.labels([{'chunk': 0, 'extracted': [fact('scientology', 'x', 'L. Ron Hubbard'),
+                                                        fact('L. Ron Hubbard', 'x', 'Scientology')]}],
+                           [CHUNK], INVENTORY)['predicates'][0]
+        self.assertTrue(founder['asymmetricMixed'])
+
+
 if __name__ == '__main__':
     unittest.main()

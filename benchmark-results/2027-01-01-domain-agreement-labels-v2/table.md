@@ -2,14 +2,14 @@
 
 Statements in the 20 chunks: 1047 matched one published relation, 0 matched none, 407 matched more than one; 22 relations seen.
 
-| Cohort | Eligible predicates (#812 / v1 / this) | Supported facts | Orientation-mixed predicates | Positive / negative pairs | Thresholds passing the screen | Of those, covered |
+| Cohort | Eligible predicates (#812 / v1 / this) | Supported facts | Orientation-mixed predicates (through an asymmetric relation, A2) | Positive / negative pairs | Thresholds passing the screen | Of those, covered |
 |---|---:|---:|---:|---:|---|---|
-| google-gemma-3-4b-it | 24 / 10 / 8 of 141 | 376 of 975 | 28 | 0 / 28 | none | none |
-| smollm3-3b | 7 / 4 / 5 of 464 | 118 of 1435 | 7 | 0 / 10 | none | none |
-| granite-4.1-3b | 15 / 15 / 18 of 53 | 155 of 252 | 3 | 2 / 151 | 0.25 | none |
-| qwen3-1.7b | 27 / 14 / 16 of 262 | 609 of 1269 | 19 | 3 / 117 | none | none |
-| qwen3.5-2b | 0 / 0 / 0 of 5 | 0 of 55 | 0 | 0 / 0 | none | none |
-| qwen3.5-4b | 35 / 18 / 16 of 81 | 955 of 1424 | 24 | 1 / 119 | none | none |
+| google-gemma-3-4b-it | 24 / 10 / 8 of 141 | 376 of 975 | 28 (26) | 0 / 28 | none | none |
+| smollm3-3b | 7 / 4 / 5 of 464 | 118 of 1435 | 7 (7) | 0 / 10 | none | none |
+| granite-4.1-3b | 15 / 15 / 18 of 53 | 155 of 252 | 3 (3) | 2 / 151 | 0.25 | none |
+| qwen3-1.7b | 27 / 14 / 16 of 262 | 609 of 1269 | 19 (18) | 3 / 117 | none | none |
+| qwen3.5-2b | 0 / 0 / 0 of 5 | 0 of 55 | 0 (0) | 0 / 0 | none | none |
+| qwen3.5-4b | 35 / 18 / 16 of 81 | 955 of 1424 | 24 (23) | 1 / 119 | none | none |
 
 #812's inventory relations that did not map to exactly one published relation: `author` -> ['ambiguous'], `capital` -> ['ambiguous'], `ceo` -> ['ambiguous'], `continent` -> ['P30', 'ambiguous'], `director` -> ['ambiguous'], `educated-at` -> ['ambiguous'], `official-language` -> ['ambiguous'].
 
@@ -173,14 +173,14 @@ Statements in the 20 chunks: 1047 matched one published relation, 0 matched none
 
 Statements in the 20 chunks: 1454 matched one published relation, 0 matched none, 0 matched more than one; 37 relations seen.
 
-| Cohort | Eligible predicates (#812 / v1 / this) | Supported facts | Orientation-mixed predicates | Positive / negative pairs | Thresholds passing the screen | Of those, covered |
+| Cohort | Eligible predicates (#812 / v1 / this) | Supported facts | Orientation-mixed predicates (through an asymmetric relation, A2) | Positive / negative pairs | Thresholds passing the screen | Of those, covered |
 |---|---:|---:|---:|---:|---|---|
-| google-gemma-3-4b-it | 24 / 10 / 16 of 141 | 519 of 975 | 38 | 1 / 119 | none | none |
-| smollm3-3b | 7 / 4 / 6 of 464 | 137 of 1435 | 7 | 0 / 15 | none | none |
-| granite-4.1-3b | 15 / 15 / 18 of 53 | 177 of 252 | 5 | 2 / 151 | 0.25 | none |
-| qwen3-1.7b | 27 / 14 / 17 of 262 | 727 of 1269 | 29 | 2 / 134 | none | none |
-| qwen3.5-2b | 0 / 0 / 0 of 5 | 0 of 55 | 0 | 0 / 0 | none | none |
-| qwen3.5-4b | 35 / 18 / 19 of 81 | 1324 of 1424 | 40 | 2 / 169 | none | none |
+| google-gemma-3-4b-it | 24 / 10 / 16 of 141 | 519 of 975 | 38 (36) | 1 / 119 | none | none |
+| smollm3-3b | 7 / 4 / 6 of 464 | 137 of 1435 | 7 (7) | 0 / 15 | none | none |
+| granite-4.1-3b | 15 / 15 / 18 of 53 | 177 of 252 | 5 (5) | 2 / 151 | 0.25 | none |
+| qwen3-1.7b | 27 / 14 / 17 of 262 | 727 of 1269 | 29 (28) | 2 / 134 | none | none |
+| qwen3.5-2b | 0 / 0 / 0 of 5 | 0 of 55 | 0 (0) | 0 / 0 | none | none |
+| qwen3.5-4b | 35 / 18 / 19 of 81 | 1324 of 1424 | 40 (39) | 2 / 169 | none | none |
 
 #812's inventory relations that did not map to exactly one published relation: none.
 

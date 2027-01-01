@@ -46,6 +46,24 @@ These rows are copied from [table.md](table.md).
   predicates that can be labelled. What the labels do show, in every cohort, is predicates used in
   both directions, whose object domains mix the two sides.
 
+## Amendment A2 (from review, post hoc): symmetric relations
+
+Spouse (P26) is symmetric: both directions of a spouse fact are the same relation, so a predicate
+mixed only through it keeps one object domain. This protocol was frozen and run before that review.
+The split below is a reported count, and no verdict depends on it.
+
+| Cohort | Orientation-mixed, frozen (through an asymmetric relation) | A1 |
+|---|---:|---:|
+| google-gemma-3-4b-it | 28 (26) | 38 (36) |
+| smollm3-3b | 7 (7) | 7 (7) |
+| granite-4.1-3b | 3 (3) | 5 (5) |
+| qwen3-1.7b | 19 (18) | 29 (28) |
+| qwen3.5-2b | 0 (0) | 0 (0) |
+| qwen3.5-4b | 24 (23) | 40 (39) |
+
+These rows are from [table.md](table.md). The orientation-mixed figures quoted above (28, 38, 40)
+include the spouse-only predicates.
+
 ## What this means for #53
 
 The acceptance wants a threshold with zero must-not-merge fusions and a stated must-merge recall,

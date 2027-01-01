@@ -74,3 +74,13 @@ them came from one degenerate published prompt, P1308 `The {} is`, which matches
 
 A1 adds a sensitivity arm: among matching prompts, the one with the most literal text wins, and a
 tie stays ambiguous. Both arms are reported. The frozen verdict is not replaced.
+
+## Amendment A2 (from review, post hoc)
+
+Review of the v1 record found that orientation mixing does not always mix object domains. Spouse
+(P26, which Wikidata gives a symmetric constraint) is the same relation in both directions.
+
+This protocol had already been frozen and run when that review arrived, so the split enters here
+as a reported count, not a frozen rule. Each predicate is reported as orientation-mixed, and
+separately as mixed through an asymmetric relation (any relation other than P26). Eligibility,
+pairs, scoring and verdicts are unchanged.

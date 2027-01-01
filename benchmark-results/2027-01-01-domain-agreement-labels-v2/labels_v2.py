@@ -18,6 +18,10 @@ norm = v1.norm
 AMBIGUOUS = 'ambiguous'
 INVERSE = '^-1'
 
+# Amendment A2 (from review, post hoc): relations whose two directions are the same relation.
+# Wikidata's spouse (P26) carries a symmetric constraint.
+SYMMETRIC_RELATIONS = frozenset({'P26'})
+
 
 def matchers(inventory):
     """(relation, compiled pattern) for every prompt: the prompt with {} as the subject, then the object."""
@@ -105,9 +109,12 @@ def labels(rows, chunks, inventory, minimum=3, most_specific=False):
     for name, item in sorted(evidence.items()):
         relations = {lab.removesuffix(INVERSE) for lab in item['labels']}
         mixed = any(r in item['labels'] and r + INVERSE in item['labels'] for r in relations)
+        asymmetric = any(r in item['labels'] and r + INVERSE in item['labels'] and r not in SYMMETRIC_RELATIONS
+                         for r in relations)
         eligible = len(item['labels']) == 1 and len(item['sources']) >= minimum and not item['ambiguous']
         predicates.append({'name': name, 'label': next(iter(item['labels'])) if eligible else None,
                            'observedLabels': sorted(item['labels']), 'orientationMixed': mixed,
+                           'asymmetricMixed': asymmetric,
                            'sourceStatements': len(item['sources']), 'ambiguousFacts': item['ambiguous'],
                            'unsupportedFacts': item['unsupported']})
     eligible = [p for p in predicates if p['label'] is not None]
@@ -118,6 +125,7 @@ def labels(rows, chunks, inventory, minimum=3, most_specific=False):
             'coverage': {'facts': len(claims), 'predicates': len(predicates), 'eligiblePredicates': len(eligible),
                          'supportedFacts': sum(1 for p in proofs if p['labels']),
                          'orientationMixedPredicates': sum(p['orientationMixed'] for p in predicates),
+                         'asymmetricMixedPredicates': sum(p['asymmetricMixed'] for p in predicates),
                          'ambiguousFacts': sum(p['ambiguousFacts'] for p in predicates),
                          'unsupportedFacts': sum(p['unsupportedFacts'] for p in predicates)}}
 
