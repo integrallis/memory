@@ -1,17 +1,21 @@
 name: recency-opt-in
 source: "#842: recency stays available; memory.server.retrieval.recency takes a weight on relevance in [0, 1]"
 story: >-
-  Started with a recency weight, the server blends recency into the ranking and says so on
-  /config, at the weight it was given.
+  Started with a recency weight of 0.80, the server blends recency into the ranking and says so on
+  /config: on 275-recency-off-by-default's corpus the fresh memory now leads the more relevant one
+  that is more than a year old.
 server:
   env:
+    MEMORY_RETRIEVAL: semantic
     MEMORY_RECENCY: "0.80"
   config:
     facts: "false"
     rerank: "false"
-    retrieval: "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 *"
+    retrieval: "semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 *"
 steps:
-  - remember: {userId: dana, authority: HUMAN, text: "The release train leaves every second Tuesday."}
-  - recall: {userId: dana, query: "when does the release train leave", limit: 1}
+  - remember: {userId: dana, authority: HUMAN, text: "The release train leaves every Tuesday.", occurredAt: "2025-06-01T00:00:00Z"}
+  - remember: {userId: dana, authority: HUMAN, text: "The release train departs on Thursdays now."}
+  - note: the recency blend lifts the fresh memory above the older, more relevant one
+    recall: {userId: dana, query: "When does the release train leave?", limit: 2}
     expect:
-      top: {k: 1, text: "The release train leaves every second Tuesday."}
+      top: {k: 1, text: "The release train departs on Thursdays now."}
