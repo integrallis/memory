@@ -741,6 +741,14 @@ public class ConfigController {
     // Counted off the start-up path (#529): "pending" until the count is done, never a guess.
     config.put("trust.raisedWithoutCredentialAtStart", trustAudit.report());
     config.put("trunks", trunks.describe());
+    // Trunks are embedded outside the segment's trunk lock and committed under it (#656): how
+    // often a write changed a trunk meanwhile and the work was prepared again, how often the
+    // attempts ran out and it was embedded under the lock, and the attempt limit.
+    config.put("trunkEmbeddingRetries", String.valueOf(memory.trunkEmbeddingRetries()));
+    config.put("trunkEmbeddingLockFallbacks", String.valueOf(memory.trunkEmbeddingLockFallbacks()));
+    config.put(
+        "trunkEmbeddingMaxAttempts",
+        String.valueOf(com.integrallis.memory.facade.Memory.MAX_TRUNK_EMBEDDING_ATTEMPTS));
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
     if (journalFile != null && !journalFile.isBlank()) {
       // A torn final line cut off when the journal was opened (#234).

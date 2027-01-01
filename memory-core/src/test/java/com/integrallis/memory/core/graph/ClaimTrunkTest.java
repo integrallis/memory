@@ -374,7 +374,7 @@ class ClaimTrunkTest {
             store,
             SCOPE,
             java.util.List.of("c2"),
-            at,
+            () -> at,
             "test",
             record -> true,
             record ->
@@ -385,7 +385,8 @@ class ClaimTrunkTest {
                     MemoryGovernor.none(),
                     at,
                     com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                        "test: writes the engine directly")));
+                        "test: writes the engine directly")),
+            plan -> true);
 
     assertThat(done.retired()).containsExactly("t1");
     assertThat(done.retiredForEndTime()).isEqualTo(1);
@@ -443,7 +444,7 @@ class ClaimTrunkTest {
             store,
             SCOPE,
             java.util.List.of("c3"),
-            at,
+            () -> at,
             "test",
             record -> true,
             record ->
@@ -454,7 +455,8 @@ class ClaimTrunkTest {
                     MemoryGovernor.none(),
                     at,
                     com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                        "test: writes the engine directly")));
+                        "test: writes the engine directly")),
+            plan -> true);
 
     assertThat(done.retired()).containsExactly("t1");
     assertThat(done.written()).hasSize(2);
@@ -509,7 +511,7 @@ class ClaimTrunkTest {
             store,
             SCOPE,
             java.util.List.of("c3"),
-            at,
+            () -> at,
             "test",
             record -> record.access().ownerId().isEmpty(),
             record ->
@@ -520,7 +522,8 @@ class ClaimTrunkTest {
                     MemoryGovernor.none(),
                     at,
                     com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                        "test: writes the engine directly")));
+                        "test: writes the engine directly")),
+            plan -> true);
 
     assertThat(done.written()).hasSize(1);
     assertThat(done.leftOut())
@@ -583,7 +586,7 @@ class ClaimTrunkTest {
             store,
             SCOPE,
             java.util.List.of("c1"),
-            at,
+            () -> at,
             "test",
             record -> true,
             record ->
@@ -597,7 +600,8 @@ class ClaimTrunkTest {
                         MemoryGovernor.none(),
                         at,
                         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                            "test: writes the engine directly")));
+                            "test: writes the engine directly")),
+            plan -> true);
 
     assertThat(done.retired()).isEmpty();
     assertThat(done.written()).isEmpty();

@@ -1639,30 +1639,154 @@ public final class Memory implements AutoCloseable {
   /** {@link ClaimTrunk#rederiveSuperseded} for {@code ids}, as the caller (#267). */
   private void trunksSuperseded(Principal who, MemoryScope scope, List<String> ids) {
     var now = clock.instant();
+    // The question admission asks, whole (#633): access, attachment, ownership, PII.
+    java.util.function.Predicate<MemoryRecord> mayWrite =
+        trunk -> secured.mayAdmitDerived(engineToken, who, trunk);
     deriveTrunks(
         scope,
         "a supersession",
         readEpoch ->
-            ClaimTrunk.rederiveSuperseded(
-                engine,
-                scope,
-                ids,
-                now,
-                MemoryStore.DERIVATION_WRITER,
-                // The question admission asks, whole (#633): access, attachment, ownership, PII.
-                trunk -> secured.mayAdmitDerived(engineToken, who, trunk),
-                trunk -> admitTrunk(who, trunk, now, readEpoch)));
+            optimistically(
+                who,
+                () -> ClaimTrunk.planSuperseded(engine, scope, ids, laterOf(now), mayWrite),
+                (ready, embed) ->
+                    ClaimTrunk.rederiveSuperseded(
+                        engine,
+                        scope,
+                        ids,
+                        () -> laterOf(now),
+                        MemoryStore.DERIVATION_WRITER,
+                        mayWrite,
+                        trunk -> admitTrunk(who, trunk, now, readEpoch, embed),
+                        ready)));
   }
 
   /** A re-derived trunk, admitted on the engine's path for the caller (CONSOLIDATION, #22). */
   private AdmissionDecision admitTrunk(
-      Principal who, MemoryRecord trunk, java.time.Instant now, long readEpoch) {
+      Principal who,
+      MemoryRecord trunk,
+      java.time.Instant now,
+      long readEpoch,
+      java.util.function.Function<String, float[]> embed) {
     return secured.admitDerived(
-        engineToken, who, trunk, embedder::embed, DERIVED_RECORDS, governor, now, readEpoch);
+        engineToken, who, trunk, embed, DERIVED_RECORDS, governor, now, readEpoch);
+  }
+
+  /**
+   * A trunk re-derivation with its embeddings prepared outside the segment's trunk lock (#656,
+   * owner decision 2026-12-31). {@code plan} reads, without the lock, the replacements the
+   * re-derivation would admit; each is prepared as admission would store it and embedded here. The
+   * re-derivation then runs under the lock with a {@code ready} check that its own plan's texts are
+   * all embedded: a write that changed a trunk meanwhile makes them differ, nothing is changed, and
+   * the work is prepared again, at most {@link #MAX_TRUNK_EMBEDDING_ATTEMPTS} times. After that it
+   * runs under the lock embedding what is missing there, as before #656.
+   *
+   * <p>An embedding is looked up by the exact text admission embeds, so the one stored with a trunk
+   * is always the embedding of the text stored, whenever it was computed; and what is committed is
+   * decided under the lock from the store as it is then, so no write is lost.
+   */
+  private ClaimTrunk.Rederived optimistically(
+      Principal who,
+      java.util.function.Supplier<List<MemoryRecord>> plan,
+      java.util.function.BiFunction<
+              java.util.function.Predicate<List<MemoryRecord>>,
+              java.util.function.Function<String, float[]>,
+              ClaimTrunk.Rederived>
+          locked) {
+    var prepared = new java.util.concurrent.ConcurrentHashMap<String, float[]>();
+    for (var attempt = 1; attempt <= MAX_TRUNK_EMBEDDING_ATTEMPTS; attempt++) {
+      try {
+        for (var record : plan.get()) {
+          var text = textToEmbed(who, record);
+          if (text != null) {
+            prepared.computeIfAbsent(text, embedder::embed);
+          }
+        }
+      } catch (RuntimeException unprepared) {
+        // A preparation that fails (the embedder down, say) changes nothing; the work runs under
+        // the lock as before #656, so a removal still retires the trunk narrating what was removed
+        // before the same failure reaches deriveTrunks.
+        break;
+      }
+      var done =
+          locked.apply(
+              planned ->
+                  planned.stream()
+                      .map(record -> textToEmbed(who, record))
+                      .allMatch(text -> text == null || prepared.containsKey(text)),
+              text -> preparedOrEmbedded(prepared, text));
+      if (done != ClaimTrunk.Rederived.NOT_READY) {
+        return done;
+      }
+      trunkEmbeddingRetries.incrementAndGet();
+    }
+    trunkEmbeddingLockFallbacks.incrementAndGet();
+    return locked.apply(planned -> true, text -> preparedOrEmbedded(prepared, text));
+  }
+
+  /**
+   * The embedding prepared for {@code text}, or one computed now. Checked plans find every text
+   * prepared; this only embeds under the lock on the fallback after the last attempt, or if
+   * admission asks for a text its plan did not name, and then the embedding is still of that text.
+   */
+  private float[] preparedOrEmbedded(java.util.Map<String, float[]> prepared, String text) {
+    var ready = prepared.get(text);
+    return ready != null ? ready : embedder.embed(text);
+  }
+
+  /**
+   * The later of {@code requested} and this facade's clock: the instant a trunk is narrated and
+   * retired as of, read when the work is prepared and again under the lock, so a trunk committed
+   * after a concurrent write is never narrated as of an instant before it (#656).
+   */
+  private Instant laterOf(Instant requested) {
+    var clockNow = clock.instant();
+    return clockNow.isAfter(requested) ? clockNow : requested;
+  }
+
+  /**
+   * The text admission will embed for a derived trunk: its content as admission would store it (the
+   * PII policy may redact it); null when admission would refuse it, and then nothing is embedded
+   * for it.
+   */
+  private String textToEmbed(Principal who, MemoryRecord trunk) {
+    try {
+      return secured.admissibleDerived(engineToken, who, trunk).content();
+    } catch (RuntimeException refused) {
+      return null;
+    }
   }
 
   private final java.util.concurrent.atomic.AtomicLong trunkDerivationFailures =
       new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * How many times a trunk operation (a rebuild, or the re-derivation after a write) prepares its
+   * embeddings outside the segment's trunk lock before it commits under the lock, embedding there,
+   * as before #656 (owner decision 2026-12-31).
+   */
+  public static final int MAX_TRUNK_EMBEDDING_ATTEMPTS = 3;
+
+  private final java.util.concurrent.atomic.AtomicLong trunkEmbeddingRetries =
+      new java.util.concurrent.atomic.AtomicLong();
+  private final java.util.concurrent.atomic.AtomicLong trunkEmbeddingLockFallbacks =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * Optimistic trunk preparations found stale under the lock and prepared again since start (#656):
+   * a write changed what the trunk must say while its embedding ran outside the lock.
+   */
+  public long trunkEmbeddingRetries() {
+    return trunkEmbeddingRetries.get();
+  }
+
+  /**
+   * Trunk operations that committed under the lock, embedding there, after {@link
+   * #MAX_TRUNK_EMBEDDING_ATTEMPTS} stale preparations (#656).
+   */
+  public long trunkEmbeddingLockFallbacks() {
+    return trunkEmbeddingLockFallbacks.get();
+  }
 
   /** Trunk re-derivations that failed after the write that caused them (review of #645). */
   long trunkDerivationFailures() {
@@ -1782,19 +1906,26 @@ public final class Memory implements AutoCloseable {
     }
     var now = clock.instant();
     retireFromTiers(scope, ids);
+    // The question admission asks, whole (#633): access, attachment, ownership, PII.
+    java.util.function.Predicate<MemoryRecord> mayWrite =
+        trunk -> secured.mayAdmitDerived(engineToken, who, trunk);
     deriveTrunks(
         scope,
         "a removal",
         readEpoch ->
-            ClaimTrunk.rederiveCiting(
-                engine,
-                scope,
-                ids,
-                now,
-                MemoryStore.DERIVATION_WRITER,
-                // The question admission asks, whole (#633): access, attachment, ownership, PII.
-                trunk -> secured.mayAdmitDerived(engineToken, who, trunk),
-                trunk -> admitTrunk(who, trunk, now, readEpoch)));
+            optimistically(
+                who,
+                () -> ClaimTrunk.planCiting(engine, scope, ids, laterOf(now), mayWrite),
+                (ready, embed) ->
+                    ClaimTrunk.rederiveCiting(
+                        engine,
+                        scope,
+                        ids,
+                        () -> laterOf(now),
+                        MemoryStore.DERIVATION_WRITER,
+                        mayWrite,
+                        trunk -> admitTrunk(who, trunk, now, readEpoch, embed),
+                        ready)));
   }
 
   private final List<com.integrallis.memory.store.embedded.FileDocumentStore> fileStores;
@@ -1893,14 +2024,98 @@ public final class Memory implements AutoCloseable {
       int maxClaims,
       Instant now) {
     requireCurates(who, scope, "rebuild trunks");
-    // Under the segment's trunk lock, as every re-derivation is (review of #645): a supersession
-    // committed while the rebuild reads its claims is re-derived over the rebuild's trunks once
-    // the rebuild has written them, so no rebuilt trunk narrates a superseded claim as current.
+    // Committed under the segment's trunk lock, as every re-derivation is (review of #645): a
+    // supersession committed while the rebuild reads its claims is re-derived over the rebuild's
+    // trunks once the rebuild has written them, so no rebuilt trunk narrates a superseded claim as
+    // current. The trunks it will write are embedded first, outside the lock (#656), and the lock
+    // is held to plan again, check the plan's texts are the ones embedded, and commit.
+    // Captured before any claim is read, the preparations' included (#317, #340): a trunk is
+    // refused if the segment is erased while the rebuild runs.
+    var readEpoch = engine.erasureEpoch(scope);
+    var prepared = new java.util.HashMap<String, float[]>();
+    for (var attempt = 1; attempt <= MAX_TRUNK_EMBEDDING_ATTEMPTS; attempt++) {
+      // The instant asked for, unless a write changed the trunks while this rebuild prepared: then
+      // the instant the write is not before (laterOf), as the write's own re-derivation already
+      // ran and this commit replaces it. Before #656 the write waited for the rebuild instead.
+      var at = attempt == 1 ? now : laterOf(now);
+      try {
+        for (var text : rebuildPlan(who, scope, strategy, maxHops, maxClaims, at).textsToEmbed()) {
+          prepared.computeIfAbsent(text, embedder::embed);
+        }
+      } catch (RuntimeException unprepared) {
+        // The rebuild runs under the lock as before #656, and meets the same failure there.
+        break;
+      }
+      var written =
+          ClaimTrunk.underSegmentLock(
+              scope,
+              () ->
+                  rebuildTrunksLocked(
+                      who, scope, strategy, maxHops, maxClaims, at, readEpoch, prepared));
+      if (written != null) {
+        return written;
+      }
+      trunkEmbeddingRetries.incrementAndGet();
+    }
+    trunkEmbeddingLockFallbacks.incrementAndGet();
     return ClaimTrunk.underSegmentLock(
-        scope, () -> rebuildTrunksLocked(who, scope, strategy, maxHops, maxClaims, now));
+        scope,
+        () -> {
+          var at = laterOf(now);
+          var plan = rebuildPlan(who, scope, strategy, maxHops, maxClaims, at);
+          return commitRebuild(
+              who, scope, at, plan, readEpoch, text -> preparedOrEmbedded(prepared, text));
+        });
   }
 
+  /**
+   * What a rebuild would do as the segment stands now, changing nothing: the current trunks it may
+   * replace, its candidates with each as admission would store it, and which candidate keeps which
+   * current trunk (#840).
+   */
+  private record RebuildPlan(
+      List<MemoryRecord> replaceable,
+      List<MemoryRecord> candidates,
+      java.util.IdentityHashMap<MemoryRecord, MemoryRecord> asAdmitted,
+      java.util.IdentityHashMap<MemoryRecord, String> keptFor,
+      java.util.Map<String, java.util.ArrayDeque<MemoryRecord>> unchanged) {
+
+    /**
+     * The texts admission will embed: each candidate that keeps no trunk, as admission stores it.
+     */
+    List<String> textsToEmbed() {
+      var texts = new java.util.ArrayList<String>();
+      for (var candidate : candidates) {
+        if (!keptFor.containsKey(candidate)) {
+          texts.add(asAdmitted.get(candidate).content());
+        }
+      }
+      return texts;
+    }
+  }
+
+  /**
+   * The rebuild, under the lock, when every text it must embed is in {@code prepared}; null, with
+   * nothing changed, when one is not (#656).
+   */
   private List<String> rebuildTrunksLocked(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.core.graph.TrunkStrategy strategy,
+      int maxHops,
+      int maxClaims,
+      Instant now,
+      long readEpoch,
+      java.util.Map<String, float[]> prepared) {
+    var plan = rebuildPlan(who, scope, strategy, maxHops, maxClaims, now);
+    if (!prepared.keySet().containsAll(plan.textsToEmbed())) {
+      return null;
+    }
+    return commitRebuild(
+        who, scope, now, plan, readEpoch, text -> preparedOrEmbedded(prepared, text));
+  }
+
+  private RebuildPlan rebuildPlan(
       Principal who,
       MemoryScope scope,
       com.integrallis.memory.core.graph.TrunkStrategy strategy,
@@ -1922,10 +2137,6 @@ public final class Memory implements AutoCloseable {
     var agentPrivate = secured.isolation().agentPrivate();
     java.util.function.Predicate<MemoryRecord> shared =
         record -> !agentPrivate || record.scope().agentId().isEmpty();
-    var written = new java.util.ArrayList<String>();
-    // Captured before the claims are read (#317, #340): a trunk is refused if the segment is
-    // erased while the rebuild runs.
-    var readEpoch = engine.erasureEpoch(scope);
     // Claims are narrated per access group (review of #630), as the consolidation tier condenses
     // per group: one restricted claim gets a trunk of its own and never takes its entity's open
     // claims out of theirs. A trunk restates its claims, so it carries their access (the meet of
@@ -1996,6 +2207,25 @@ public final class Memory implements AutoCloseable {
         keptFor.put(record, same.poll().id());
       }
     }
+    return new RebuildPlan(
+        List.copyOf(replaceable), List.copyOf(candidates), asAdmitted, keptFor, unchanged);
+  }
+
+  /** Retires what the plan replaces and admits its new trunks, embedding through {@code embed}. */
+  private List<String> commitRebuild(
+      Principal who,
+      MemoryScope scope,
+      Instant now,
+      RebuildPlan plan,
+      long readEpoch,
+      java.util.function.Function<String, float[]> embed) {
+    // An erasure while the rebuild prepared refuses it, as one while it admits does (#317): the
+    // plan was read after the erasure, but its preparation may not have been.
+    engine.requireEpoch(scope, readEpoch);
+    var written = new java.util.ArrayList<String>();
+    var unchanged = plan.unchanged();
+    var keptFor = plan.keptFor();
+    var candidates = plan.candidates();
     // Retired at `now`, the instant the new trunks start at, not at the clock's later reading: a
     // trunk still valid at its successor's start is that successor's exact duplicate, so a rebuild
     // would admit nothing and leave no trunk current.
@@ -2025,7 +2255,7 @@ public final class Memory implements AutoCloseable {
               engineToken,
               who,
               record,
-              embedder::embed,
+              embed,
               DERIVED_RECORDS,
               governor,
               clock.instant(),

@@ -153,3 +153,12 @@ What this does and does not show:
   claims sit in large trunks.
 - It makes no production-traffic, SLA or answer-quality claim, and it is not combined with any
   earlier attempt.
+
+## Attempt 5: paired rerun with the optimistic trunk embedding build (frozen before its data)
+
+After attempt 4's material signal, the owner chose optimistic pre-embedding with validation and
+retry (#656). [AMENDMENT-optimistic-rerun.md](AMENDMENT-optimistic-rerun.md) reruns the unchanged
+short plan, with the paged state check, on that build, with a fresh baseline arm on the same box.
+It fixes two rules before data. The first is the within-run rule, unchanged. The second is an
+improvement rule against attempt 4's median paired ratios, using the same 1.20 threshold. The
+amendment also lists its correctness controls.
