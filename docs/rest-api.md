@@ -378,7 +378,11 @@ The same trigger reaches the two other cases left: an erased turn re-sent after 
 non-continuing window shares with what is stored, and words of a turn compaction folded re-sent
 after every stored turn of a continuing window; each is stamped as the current speaker. LangChain4j
 and Spring AI window memories save from what they read back, so they do not re-send erased turns;
-an application that holds its own history must drop erased turns from it. A later turn whose
+an application that holds its own history must drop erased turns from it. A window memory that
+saves a shorter window over the store (a LangChain4j `MessageWindowChatMemory` on the chat-memory
+store) deletes the turns it evicts; when it drops a question but keeps a plain assistant answer to
+it, that answer no longer answers any held turn, cannot be told from a greeting, and stays after the
+asker is erased. (A tool round trip left that way refuses the request, as above.) A later turn whose
 identity (derived from its time) is an erased turn's is refused with 409.
 Consolidation tiers discard their cached state and rebuild from surviving records. A summary
 already in flight cannot write back erased content, and later summaries cannot reuse erased IDs.
