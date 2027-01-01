@@ -224,6 +224,13 @@
         }
       ]
     },
+    "2027-01-01-domain-agreement-labels-v2": {
+      "steps": [
+        {"run": ["python3", "test_labels_v2.py"]},
+        {"run": ["python3", "regenerate.py"]}
+      ],
+      "not_run": {"inventory.py": "re-derives mquake-relations.json from the pinned MQuAKE-CF-3k-v2 download (github.com/princeton-nlp/MQuAKE @ fb43dadc2d8c, datasets/MQuAKE-CF-3k-v2.json), which is not committed"}
+    },
     "2027-01-01-domain-agreement-labels": {
       "steps": [
         {"run": ["python3", "test_labels.py"]},

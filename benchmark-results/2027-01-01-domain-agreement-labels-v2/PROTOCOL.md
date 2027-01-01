@@ -65,3 +65,12 @@ default.
 - The relation of each statement comes from the generator's templates, not from human
   adjudication of what the extractor meant.
 - A fact whose subject or object the extractor rewrote gets no label.
+
+## Amendment A1 (after the frozen result, so post hoc)
+
+Under the frozen rule, 407 statements matched more than one relation and were dropped. Nearly all of
+them came from one degenerate published prompt, P1308 `The {} is`, which matches every
+"The ... of X is Y" statement.
+
+A1 adds a sensitivity arm: among matching prompts, the one with the most literal text wins, and a
+tie stays ambiguous. Both arms are reported. The frozen verdict is not replaced.
