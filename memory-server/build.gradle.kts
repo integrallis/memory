@@ -52,6 +52,9 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     // RealWeightsTrap and RealWeightsDiscovery (the real-weights split) use the launcher API.
     testImplementation("org.junit.platform:junit-platform-launcher")
+    // RealWeightsTrapTest opens a ModelJar with an explicit cache directory, which memory-inference
+    // never offers; the same pinned version memory-inference brings.
+    testImplementation("org.modeljars:modeljars:${property("modeljarsVersion")}")
     // The object-store floor's restore against a real S3-compatible server (#61): SeaweedFS in a
     // container, version from Spring Boot's dependency management. Skipped without Docker
     // locally; CI (ubuntu runners, Docker present) runs it and fails if Docker is missing there.

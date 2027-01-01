@@ -18,6 +18,7 @@ package com.integrallis.memory.server.realweights;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.integrallis.memory.inference.ModelTokenizer;
 import com.integrallis.memory.server.LocalModels;
 import com.integrallis.memory.server.MemoryServerConfig;
 import java.nio.file.Files;
@@ -36,6 +37,10 @@ import org.junit.platform.launcher.TestIdentifier;
  * reaches it however that test then handles the failure.
  */
 class RealWeightsTrapTest {
+
+  /** The tokenizer marker on memory-server's runtime classpath (build.gradle.kts). */
+  private static final String QWEN3_TOKENIZER =
+      "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1";
 
   private static final String QWEN3_0_6B =
       "modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1";
@@ -71,6 +76,74 @@ class RealWeightsTrapTest {
   void aChatModelRouteReachesTheTrap() {
     assertThat(RealWeightsTrap.expectingTrap(() -> LocalModels.modelJars().chat(QWEN3_0_6B, 1024)))
         .isPositive();
+  }
+
+  @Test
+  void theMarkerPathTokenizerRouteReachesTheTrap() {
+    // ModelJarInstaller.install(ModelJar) installs to the descriptor's localPath, not the cache.
+    assertThat(RealWeightsTrap.expectingTrap(() -> ModelTokenizer.open(QWEN3_TOKENIZER)))
+        .isPositive();
+  }
+
+  @Test
+  void theServersProjectionTokenizerRouteReachesTheTrap() {
+    // memory.server.projection.index-tokenizer (MemoryServerConfig.projectionPolicy).
+    assertThat(
+            RealWeightsTrap.expectingTrap(
+                () -> MemoryServerConfig.projectionPolicy(0, 100, QWEN3_TOKENIZER)))
+        .isPositive();
+  }
+
+  @Test
+  void anExplicitCacheDirectoryRouteReachesTheTrap(@TempDir Path cache) {
+    // No modeljars.cache read at all: the descriptor is still resolved from the registry.
+    assertThat(
+            RealWeightsTrap.expectingTrap(
+                () ->
+                    org.modeljars.ModelJars.openRuntime(
+                        org.modeljars.ModelJar.of(QWEN3_TOKENIZER),
+                        org.modeljars.ModelLoadOptions.builder()
+                            .cacheDirectory(cache)
+                            .offline(true)
+                            .build())))
+        .isPositive();
+  }
+
+  @Test
+  void otherReadsOfUserHomeAreUntouched() {
+    assertThat(
+            RealWeightsTrap.expectingTrap(
+                () -> assertThat(System.getProperty("user.home")).isNotEqualTo(trapPath())))
+        .isZero();
+  }
+
+  @Test
+  void replacingTheSystemPropertiesIsReportedAndTheTrapReinstalled(@TempDir Path dir)
+      throws Exception {
+    var violations = dir.resolve("violations.txt");
+    var listener = new RealWeightsTrap(trapPath(), violations.toString());
+    var replacer = identifier("[test:replacer]");
+    var original = System.getProperties();
+    listener.executionStarted(replacer);
+    var copy = new java.util.Properties();
+    copy.putAll(original);
+    System.setProperties(copy);
+    try {
+      listener.executionFinished(replacer, TestExecutionResult.successful());
+      assertThat(RealWeightsTrap.installed()).isTrue();
+      assertThat(Files.readAllLines(violations))
+          .singleElement()
+          .asString()
+          .contains("System.setProperties replaced the trapped system properties");
+    } finally {
+      if (!RealWeightsTrap.installed()) {
+        System.setProperties(original);
+      }
+    }
+  }
+
+  private static String trapPath() {
+    return System.getProperty(RealWeightsTrap.TRAP_PROPERTY);
   }
 
   @Test

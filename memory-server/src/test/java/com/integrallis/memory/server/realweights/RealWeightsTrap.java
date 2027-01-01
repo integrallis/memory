@@ -37,19 +37,35 @@ import org.junit.platform.launcher.TestPlan;
 
 /**
  * Fails, through the {@code test} task's check of the file it writes, every test in the shared test
- * JVM that tried to reach real model weights, whatever route it took and whatever it then did with
- * the failure.
+ * JVM that reached real model weights through ModelJars, whatever it then did with the failure.
  *
- * <p>The hook is the lowest point every ModelJars load passes: the weights cache root, which
- * ModelJars reads from the {@code modeljars.cache} system property on every resolution ({@code
- * ModelJarCache.CACHE_DIRECTORY_PROPERTY}, {@code ModelJarCache.defaultDirectory()}, modeljars-core
- * 0.1.86, ModelJarCache.java:25 and 41-42). In the shared JVM that property is read through {@link
- * TrappedProperties}, which records the test running at the time and answers with a path below a
- * regular file, so the load fails before any download ({@code ModelJarInstaller.install} creates
- * the bundle directory first, ModelJarInstaller.java:218).
+ * <p>Two reads every ModelJars route to weights makes are answered by {@link TrappedProperties},
+ * which records the test running at the time and answers with a path below a regular file, so the
+ * load fails before any download ({@code ModelJarInstaller.install} creates the bundle directory
+ * first, ModelJarInstaller.java:218). Both are in modeljars-core 0.1.86:
+ *
+ * <ul>
+ *   <li>the weights-cache root, {@code modeljars.cache}, read by {@code
+ *       ModelJarCache.defaultDirectory()} (ModelJarCache.java:41-42) on every load that uses the
+ *       default cache: {@code ModelJars.open*}, {@code ModelLoadOptions} built without a cache
+ *       directory;
+ *   <li>descriptor resolution: {@code ModelJarRegistry.fromClasspath()} is not cached
+ *       (ModelJarRegistry.java:45-46) and re-parses every marker's {@code registry.properties} on
+ *       each call, reading {@code user.home} and {@code modeljars.home} in {@code
+ *       PropertiesModelJarRegistry.expandPath} (PropertiesModelJarRegistry.java:279-287). That
+ *       covers the marker-path route ({@code ModelJarInstaller.install(ModelJar)} installing to the
+ *       descriptor's {@code localPath()}, as {@code ModelTokenizer.open} and the server's
+ *       projection tokenizer do), an explicit {@code ModelLoadOptions.cacheDirectory(Path)}, and
+ *       {@code ModelJarInstaller.install(descriptor, root)} with a descriptor from the registry.
+ * </ul>
+ *
+ * <p>Out of scope: a {@code ModelJarDescriptor} a test builds by hand and installs to a path of its
+ * own, and a raw {@code GgufParser.parse(Path)} of a file the test already has, neither of which
+ * resolves a ModelJar.
  *
  * <p>Registered for the whole module through {@code META-INF/services}; inactive unless {@link
- * #TRAP_PROPERTY} is set, which only memory-server's {@code test} task does.
+ * #TRAP_PROPERTY} is set, which only memory-server's {@code test} task does. A test that replaces
+ * the system properties ({@code System.setProperties}) and so removes the trap is itself reported.
  */
 public final class RealWeightsTrap implements TestExecutionListener {
 
@@ -61,6 +77,12 @@ public final class RealWeightsTrap implements TestExecutionListener {
 
   /** ModelJars' weights-cache property (ModelJarCache.CACHE_DIRECTORY_PROPERTY). */
   static final String CACHE_PROPERTY = "modeljars.cache";
+
+  /** The properties descriptor resolution expands marker paths with. */
+  static final Set<String> MARKER_PATH_PROPERTIES = Set.of("user.home", "modeljars.home");
+
+  /** Where descriptor resolution reads them (PropertiesModelJarRegistry.expandPath). */
+  static final String RESOLVER = "org.modeljars.PropertiesModelJarRegistry";
 
   private static final ThreadLocal<List<String>> EXPECTED = new ThreadLocal<>();
 
@@ -100,6 +122,13 @@ public final class RealWeightsTrap implements TestExecutionListener {
   @Override
   public void executionFinished(TestIdentifier identifier, TestExecutionResult result) {
     running.remove(identifier);
+    if (trap != null && !installed()) {
+      // Something replaced the system properties, and with them the trap.
+      reads
+          .computeIfAbsent(identifier, k -> new CopyOnWriteArrayList<>())
+          .add("System.setProperties replaced the trapped system properties");
+      System.setProperties(new TrappedProperties(System.getProperties(), trap));
+    }
     var seen = reads.remove(identifier);
     if (seen == null || seen.isEmpty() || violations == null) {
       return;
@@ -107,9 +136,7 @@ public final class RealWeightsTrap implements TestExecutionListener {
     var line =
         identifier.getUniqueId()
             + " reached real model weights in the shared test JVM; tag it @Tag(\"real-weights\")"
-            + " so it runs in realWeightsTest. First read of "
-            + CACHE_PROPERTY
-            + ": "
+            + " so it runs in realWeightsTest. First: "
             + seen.getFirst()
             + System.lineSeparator();
     try {
@@ -130,7 +157,7 @@ public final class RealWeightsTrap implements TestExecutionListener {
    *
    * @return how many times the weights cache was reached
    */
-  public static int expectingTrap(Runnable action) {
+  static int expectingTrap(Runnable action) {
     var seen = new ArrayList<String>();
     EXPECTED.set(seen);
     try {
@@ -144,7 +171,7 @@ public final class RealWeightsTrap implements TestExecutionListener {
   }
 
   /** Whether the shared JVM's property reads go through the trap. */
-  public static boolean installed() {
+  static boolean installed() {
     return System.getProperties() instanceof TrappedProperties;
   }
 
@@ -185,7 +212,11 @@ public final class RealWeightsTrap implements TestExecutionListener {
     @Override
     public String getProperty(String key) {
       if (CACHE_PROPERTY.equals(key)) {
-        reached(TrappedProperties::caller);
+        reached(() -> key + " read at " + caller());
+        return trap;
+      }
+      if (MARKER_PATH_PROPERTIES.contains(key) && resolvingDescriptor()) {
+        reached(() -> key + " read resolving a ModelJar at " + caller());
         return trap;
       }
       return super.getProperty(key);
@@ -193,10 +224,26 @@ public final class RealWeightsTrap implements TestExecutionListener {
 
     @Override
     public String getProperty(String key, String defaultValue) {
-      if (CACHE_PROPERTY.equals(key)) {
+      if (CACHE_PROPERTY.equals(key)
+          || (MARKER_PATH_PROPERTIES.contains(key) && resolvingDescriptor())) {
         return getProperty(key);
       }
       return super.getProperty(key, defaultValue);
+    }
+
+    /** Whether the read comes straight from ModelJars' descriptor resolution. */
+    private static boolean resolvingDescriptor() {
+      return StackWalker.getInstance()
+          .walk(
+              frames ->
+                  frames
+                      .dropWhile(
+                          f ->
+                              f.getClassName().equals(TrappedProperties.class.getName())
+                                  || f.getClassName().startsWith("java."))
+                      .findFirst()
+                      .map(f -> f.getClassName().equals(RESOLVER))
+                      .orElse(false));
     }
 
     private static String caller() {
