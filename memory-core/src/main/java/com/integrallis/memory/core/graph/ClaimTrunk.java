@@ -687,6 +687,7 @@ public final class ClaimTrunk {
       }
       var mine = new ArrayList<String>();
       var uncovered = 0;
+      var itself = false;
       try {
         for (var replacement : plan.records()) {
           var decision = admit.apply(replacement);
@@ -694,6 +695,14 @@ public final class ClaimTrunk {
             mine.add(replacement.id());
           } else {
             notAdmitted++;
+            // The replacement is this trunk itself (#656): a re-derivation that ran first already
+            // wrote what this one would, so retiring it would leave its claims in no trunk.
+            if (decision
+                    instanceof
+                    com.integrallis.memory.api.admission.AdmissionDecision.ExactDuplicate same
+                && same.existingId().equals(trunk.id())) {
+              itself = true;
+            }
             // An exact duplicate is a current trunk that already narrates the group, so its claims
             // stay covered; any other answer (a refusal) leaves them in no trunk.
             if (!(decision
@@ -719,6 +728,9 @@ public final class ClaimTrunk {
         continue;
       }
       written.addAll(mine);
+      if (itself) {
+        continue;
+      }
       if (retire(store, trunk, at, writerId, targets.get(trunk.id()))) {
         retired.add(trunk.id());
       }
