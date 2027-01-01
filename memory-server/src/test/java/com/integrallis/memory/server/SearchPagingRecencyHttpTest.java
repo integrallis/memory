@@ -37,13 +37,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Pages of one search partition its results with recency on, the default (#699). The route fetches
- * {@code offset + limit} records, and recall used to re-sort that window by the recency blend
- * before cutting it, so a larger window ordered records differently: a recent memory just below the
- * first page's window jumped to the top of the second page's, and one record was shown twice while
- * another was never shown. Semantic retrieval only, so the one ranking is meaning and recency.
+ * Pages of one search partition its results with recency on (#699), set here since recency is off
+ * by default (#842). The route fetches {@code offset + limit} records, and recall used to re-sort
+ * that window by the recency blend before cutting it, so a larger window ordered records
+ * differently: a recent memory just below the first page's window jumped to the top of the second
+ * page's, and one record was shown twice while another was never shown. Semantic retrieval only, so
+ * the one ranking is meaning and recency.
  */
-@SpringBootTest(properties = {"memory.server.retrieval.mode=semantic"})
+@SpringBootTest(
+    properties = {"memory.server.retrieval.mode=semantic", "memory.server.retrieval.recency=0.80"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class SearchPagingRecencyHttpTest {

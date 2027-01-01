@@ -208,7 +208,8 @@ public final class IndexScaleReplay {
       }
     }
 
-    var retrieval = RetrievalSettings.defaults().hybrid();
+    // The recorded runs had recency on at 0.80, the default until #842; pinned to replay them.
+    var retrieval = RetrievalSettings.defaults().hybrid().withRecency(0.8);
     var admission = AdmissionSettings.defaults();
     requireEqual("retrieval", RECORDED_RETRIEVAL, retrieval.describe());
     requireEqual("admission", RECORDED_ADMISSION, admission.describe());

@@ -395,11 +395,13 @@ memory:
       # 2026-09-06: identical claims either way -- at equal depth a walk and a trunk retrieve the
       # same thing -- for 33% fewer tokens. Switchable because it changes what the model reads.
       narrate-expansion: ${MEMORY_NARRATE_EXPANSION:true}
-      # Recency re-ranking: a weight on relevance in [0,1] -- 0.80 is the shipped balance, so the
-      # default here is a restatement and not a change -- or `off` to remove the stage. Exposed
-      # because E62 needs it ablatable: the harness derives occurredAt from chunk position, so on a
-      # self-correcting corpus this stage already favours later statements.
-      recency: ${MEMORY_RECENCY:0.80}
+      # Recency re-ranking: `off` (the default, #842) or a weight on relevance in [0,1] to blend
+      # in recency, e.g. 0.80, the previous default. Off because, measured on LongMemEval-S, LoCoMo
+      # and BEAM (benchmark-results/2026-12-31-842-recency-weight), recall without the blend was
+      # better on two datasets and worse on none. Exposed because E62 needs it ablatable: the harness
+      # derives occurredAt from chunk position, so on a self-correcting corpus this stage favours
+      # later statements.
+      recency: ${MEMORY_RECENCY:off}
       # How the channels' rankings are combined (#71, #12): rrf (reciprocal rank, k=1, the measured
       # default), additive (each channel's scores min-max normalised and summed) or adaptive
       # (additive, each channel weighted by how far its top hit stands clear). additive and adaptive

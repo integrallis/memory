@@ -36,12 +36,12 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Pages of one search partition its results in the server's default retrieval (#699, review of
- * #719): hybrid, fused by reciprocal rank, recency on. Each retriever fetches a depth that grows
- * with {@code offset + limit}, and fusion over deeper rankings used to order records differently,
- * so pages cut from recalls of different depths repeated and skipped records. Two hundred memories
- * whose order by meaning is their order by words shifted by 130 make the two rankings disagree.
- * With fusion over the whole fetch, limit 15 began r100, r230 and its first page of 5 began r230,
- * r100.
+ * #719): hybrid, fused by reciprocal rank, recency off since #842 (recency on is covered by {@code
+ * SearchPagingRecencyHttpTest}). Each retriever fetches a depth that grows with {@code offset +
+ * limit}, and fusion over deeper rankings used to order records differently, so pages cut from
+ * recalls of different depths repeated and skipped records. Two hundred memories whose order by
+ * meaning is their order by words shifted by 130 make the two rankings disagree. With fusion over
+ * the whole fetch, limit 15 began r100, r230 and its first page of 5 began r230, r100.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

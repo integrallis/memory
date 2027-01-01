@@ -1,0 +1,17 @@
+name: recency-opt-in
+source: "#842: recency stays available; memory.server.retrieval.recency takes a weight on relevance in [0, 1]"
+story: >-
+  Started with a recency weight, the server blends recency into the ranking and says so on
+  /config, at the weight it was given.
+server:
+  env:
+    MEMORY_RECENCY: "0.80"
+  config:
+    facts: "false"
+    rerank: "false"
+    retrieval: "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 *"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "The release train leaves every second Tuesday."}
+  - recall: {userId: dana, query: "when does the release train leave", limit: 1}
+    expect:
+      top: {k: 1, text: "The release train leaves every second Tuesday."}

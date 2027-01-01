@@ -61,7 +61,7 @@ class RecencyLookaheadPropertyTest {
             new InMemoryDocumentStore(),
             new BruteForceVectorIndex(4),
             new Bm25TextIndex(),
-            RetrievalSettings.defaults().semanticOnly());
+            RetrievalSettings.defaults().semanticOnly().withRecency(0.8));
     var ids = "abcdefghijk".chars().mapToObj(c -> String.valueOf((char) c)).toList();
     for (var i = 0; i < ids.size(); i++) {
       seed(store, ids.get(i), 1.0 - 0.005 * i, 400);
@@ -165,7 +165,7 @@ class RecencyLookaheadPropertyTest {
             new InMemoryDocumentStore(),
             index,
             new Bm25TextIndex(),
-            RetrievalSettings.defaults())) {
+            RetrievalSettings.defaults().withRecency(0.8))) {
       for (var i = 0; i < 150; i++) {
         seed(store, "r" + i, 1.0 - 0.001 * i, i);
       }

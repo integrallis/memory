@@ -53,7 +53,9 @@ final class Ablations {
    * -Dmemory.bench.recencyLookahead}, not per configuration, since a store reads it when built.
    */
   private static List<Case> lookahead() {
-    var base = RetrievalSettings.defaults();
+    // #723 measured these with recency on at 0.80, the default until #842; pinned so the group
+    // keeps its meaning now that recency is off by default.
+    var base = RetrievalSettings.defaults().withRecency(0.8);
     return List.of(
         new Case("hybrid", base.hybrid()),
         new Case("semantic-only", base.semanticOnly()),
