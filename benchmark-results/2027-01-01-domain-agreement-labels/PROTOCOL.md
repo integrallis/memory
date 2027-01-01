@@ -91,3 +91,23 @@ a retrospective screen on one dataset. A pass is only a candidate for the held-o
   two ways splits it, and the consistency check reports whether the 25 inventory relations do.
 - A fact whose subject or object the extractor rewrote (a paraphrase, or a dropped word) still gets
   no label.
+
+## Amendment A1 (after the first result, so post hoc)
+
+Under the frozen rule, eligible predicates fell in every cohort with labels (Gemma 3 4B: 24 to 10)
+even as supported facts rose. Reading the observed templates of a few predicates shows why. A
+masked template depends on how much text the extractor put in the object span: with object
+"religion of X" the template is `{S} is affiliated with the {O}`, not
+`{S} is affiliated with the religion of {O}`. It also splits on orientation when one predicate is
+extracted in both directions.
+
+So the frozen rule conflates span boundaries with relations. Its labels are reported as computed,
+and its verdicts stand as a null for this labelling method.
+
+A1 adds one descriptive count and changes no rule. For each predicate #812 found eligible, the
+record reports how many templates the wider support observes for it, and whether those include
+both orientations of one template (`orientationMixed`). Orientation mixing is a real defect for
+domain agreement, since one predicate used in both directions has no single object domain. The
+other splits are not evidence of a second relation.
+
+A corrected labelling rule is a new protocol, frozen before it is run, and not an edit of this one.

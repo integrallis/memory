@@ -329,6 +329,7 @@ UNCOVERED_REASON = {
     "2026-12-30-judge-agreement": "retrospective complete paired-verdict agreement on E112 answers; GPT-5 changes model and prompt, no vendor-score correction or LoCoMo qualification",
     "2026-12-30-tiered-context": "native-session representation and scoped-expansion conformance; actual-token overruns and additional expansion costs retained, no reader-quality or hard-token-budget qualification",
     "2026-12-30-dream-stage-applicability": "per-stage native-dialogue proposal counts and citation conformance; no accepted generation or reader-quality qualification",
+    "2027-01-01-domain-agreement-labels": "frozen wider source-grounded labels for the domain-agreement screen: a null for the method (span-dependent templates), with orientation-mixed predicates counted post hoc; no threshold, accuracy or default claim",
     "2026-12-30-domain-agreement": "retrospective source-grounded predicate safety screen and production dry-run evidence counts; incomplete label coverage, no applied-pass CR accuracy or cross-dataset qualification",
     "2026-12-30-recipe-rebuild": "full equal-dimension embedding-recipe rebuild, real-model parity and descriptive component cost on one native scope; no retrieval-quality or deployment latency claim",
     "2026-12-30-claim-neighbourhood": "same-host indexed claim-graph preparation comparison with ordered walk oracle; no scope-union, retrieval-quality or server latency claim",
