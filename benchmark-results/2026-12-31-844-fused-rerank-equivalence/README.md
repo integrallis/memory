@@ -4,7 +4,7 @@
 (`MemoryStore.rerankByFusedScore`, window `FUSED_RERANK_WINDOW` = 9). It used to happen as a side
 effect of the recency lookahead. With no recency or importance blend, the step now has its own
 window, so the lookahead no longer changes the order. With a blend, placement is unchanged. Does the
-change keep every list #723 measured at the shipped settings, and with them the re-rank's MRR gain?
+change keep #723's `L9` lists (k = 2, 5, 10) and `L0` lists (k = 10) for its four `lookahead` configurations on LongMemEval-S and LoCoMo, and with them the re-rank's MRR gain?
 Retrieval only. This README is written and committed before the runs.
 
 ## Protocol
@@ -48,3 +48,16 @@ Retrieval only. This README is written and committed before the runs.
 Equivalent at the shipped settings. Every #723 list is reproduced with recency on and with it off,
 the lookahead still bounds the recency blend, and the fused-score re-rank keeps its measured gain
 as a named step independent of the lookahead.
+- 2027-01-01, **corrections and a repeat (review of #852)**:
+  - **Times and commit.** The first runs went from 2026-12-31T20:07:16Z (`lme-a-k2-L9`) to
+    20:31:32Z (`locomo-k10-L0`), not 20:00Z-20:35Z. They ran at `68d89eb6`, which the rebase onto
+    main left on no branch. Those logs and per-query files are moved, unedited, to
+    `attempts/first-run-68d89eb6/`. Between `68d89eb6` and the rebased code commit, `memory-api`,
+    `memory-core` and `memory-store-embedded` are unchanged; only #850's bench additions differ.
+  - **Scope.** The "Outcome" below said "every #723 list". It covers #723's `L9` lists at
+    k = 2, 5, 10 and its `L0` lists at k = 10, for the four `lookahead` configurations on
+    LongMemEval-S and LoCoMo. It does not cover #723's other arms (3, 4, 19, 27, `m719`, `pre719`)
+    or the controls.
+  - **Repeat.** The owner made the re-rank switchable (`RetrievalSettings.withFusedRerankWindow`,
+    default 9). The same 12 runs are repeated, unchanged, on this branch's head, where the window
+    is a setting at its default. `raw/` is that repeat, and its commit is in each log.
