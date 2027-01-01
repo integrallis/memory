@@ -408,6 +408,44 @@ class SelectedErasureCoverageTest {
     }
   }
 
+  /**
+   * #460: every kind of session data is classified for author erasure, exhaustively. The engine's
+   * own keys and an adapter's registered turn data for a held turn are covered; a caller-written
+   * summary, a key nothing classifies, and turn data whose turn is not held each refuse, naming
+   * why, before anything is mutated.
+   */
+  @Test
+  void sessionDataIsCoveredOnlyWhenItsTurnIsHeldAndOtherwiseRefusesWithItsReason() {
+    sessions.registerTurnData("adapter.part:");
+    say("dana", "Dana's words");
+    var held = sessions.get(SESSION, AT).orElseThrow();
+    var turn = held.messages().get(0).turnId();
+
+    sessions.save(held.withData("adapter.part:" + turn, "{\"image\":\"...\"}"));
+    assertThatCode(() -> sessions.requireSelectedErasureSupport(SHARED, nothingSelected()))
+        .as("registered turn data of a held turn")
+        .doesNotThrowAnyException();
+
+    for (var refused :
+        java.util.List
+            .<java.util.Map.Entry<java.util.function.UnaryOperator<WorkingMemory>, String>>of(
+                Map.entry(
+                    memory -> memory.withSummary("A summary the caller wrote"), "caller-written"),
+                Map.entry(
+                    memory -> memory.withData("app.note", "Dana's private note"),
+                    "does not classify"),
+                Map.entry(
+                    memory -> memory.withData("adapter.part:not-a-held-turn", "{}"),
+                    "does not classify"))) {
+      var base = sessions.get(SESSION, AT).orElseThrow();
+      sessions.save(refused.getKey().apply(base));
+      assertThatThrownBy(() -> sessions.requireSelectedErasureSupport(SHARED, nothingSelected()))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining(refused.getValue());
+      sessions.save(base);
+    }
+  }
+
   @Test
   void authoredTurnsNameExactlyTheAuthorsStampedTurns() {
     say("dana", "Dana mentions her leave dates");

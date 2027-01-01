@@ -397,10 +397,15 @@ turn would remove its evidence. A request also refuses before mutation when sour
 authorship is missing or ambiguous, the partition has summaries without complete source coverage, custom session
 data, unproven staging or task/upload state, or a deployment restore guard has not implemented
 selected-record coverage. Sessions holding only stamped turns, traced summaries and engine-owned
-staging do not block a request. Any session-store key of a kind author erasure does not classify
-refuses, wherever it is. Guarded or
-structured deployments and CANTOR receipts currently fall in that last category. It also refuses
-journals that cannot redact, or relevant legacy journal/review entries with unknown provenance.
+staging do not block a request. The data a framework adapter registers about one turn (the
+LangChain4j chat memory's content parts and tool calls, keyed by the turn's id) is that turn's and
+is erased with it; such data for a turn the session no longer holds refuses. Any session-store key
+of a kind author erasure does not classify refuses, wherever it is. Each of these refusals names its
+reason. Some are kept by design, because the data records no author and no link to a record or
+turn that has one: a summary the caller wrote (only compaction's summaries name their source
+turns), session data the engine does not classify, CANTOR model receipts (they keep the requests
+sent for a segment, with no author or source-record link), guarded or structured deployment stores,
+journals that cannot redact, and legacy journal or review entries that do not name their records.
 These are coverage limits, not permission to erase the whole shared partition. After a selection
 is installed, journal appends with unknown provenance in that partition are refused as well as
 appends naming selected records.

@@ -3128,14 +3128,39 @@ public final class WorkingMemorySessions {
     }
   }
 
-  private static void requireSelectedSessionCoverage(WorkingMemory memory) {
+  /**
+   * Refuses, naming why (#460), a session holding content no author can be told for: a summary the
+   * caller wrote (only compaction's summaries name their source turns), or session data the engine
+   * does not classify. Turn data an adapter registered ({@link #registerTurnData}) is its turn's
+   * while that turn is held, and leaves with it.
+   */
+  private void requireSelectedSessionCoverage(WorkingMemory memory) {
     var summarySources = SessionSummarySources.read(memory);
-    if ((memory.summary().filter(value -> !value.isBlank()).isPresent() && summarySources.isEmpty())
-        || memory.data().entrySet().stream()
-            .anyMatch(entry -> !isCoveredSessionMetadata(entry.getKey(), entry.getValue()))) {
+    if (memory.summary().filter(value -> !value.isBlank()).isPresent()
+        && summarySources.isEmpty()) {
       throw new UnsupportedOperationException(
-          "opaque session summary or data requires selective-erasure coverage");
+          "opaque session summary or data requires selective-erasure coverage: a caller-written"
+              + " summary names no source turns");
     }
+    var held = new java.util.HashSet<String>();
+    memory.messages().forEach(turn -> held.add(turn.turnId()));
+    if (memory.data().entrySet().stream()
+        .anyMatch(
+            entry ->
+                !isCoveredSessionMetadata(entry.getKey(), entry.getValue())
+                    && !isHeldTurnData(entry.getKey(), held))) {
+      throw new UnsupportedOperationException(
+          "opaque session summary or data requires selective-erasure coverage: session data the"
+              + " engine does not classify names no author");
+    }
+  }
+
+  /** Whether {@code key} is registered turn data ({@link #registerTurnData}) for a held turn. */
+  private boolean isHeldTurnData(String key, java.util.Set<String> held) {
+    for (var prefix : turnDataPrefixes) {
+      if (key.startsWith(prefix) && held.contains(key.substring(prefix.length()))) return true;
+    }
+    return false;
   }
 
   private static boolean isCoveredSessionMetadata(String key, String value) {
@@ -3274,6 +3299,8 @@ public final class WorkingMemorySessions {
     for (var id : removed) {
       data.remove(TURN_TRUST_PREFIX + id);
       data.remove(REPLY_TO_PREFIX + id);
+      // What an adapter keeps about the turn (its content parts, its tool calls) goes with it.
+      for (var prefix : turnDataPrefixes) data.remove(prefix + id);
       data.remove(WorkingMemory.HIDDEN_PREFIX + id);
       for (var authorKey : com.integrallis.memory.api.provenance.Authorship.KEYS)
         data.remove(turnAuthorKey(authorKey, id));

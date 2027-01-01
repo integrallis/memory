@@ -42,6 +42,12 @@ public class ErasureRestoreGuard {
               }
 
               @Override
+              public String recordErasureRefusal() {
+                return "CANTOR model receipts keep the requests sent for a segment (documents,"
+                    + " questions and evidence) with no author or source-record link";
+              }
+
+              @Override
               public int eraseRestored(
                   com.integrallis.memory.api.erasure.ErasureCertificate erasure) {
                 var model = cantor.getIfAvailable();
