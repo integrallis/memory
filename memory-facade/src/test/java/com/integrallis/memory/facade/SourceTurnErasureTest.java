@@ -481,7 +481,17 @@ class SourceTurnErasureTest {
     var store = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
     try (var memory = builder().sessionStore(store).build()) {
       seed(memory);
-      var attachment = memory.sessions().putAttachment(SESSION, "Willowglass old attachment");
+      // An attachment an earlier build wrote: linked to no turn.
+      var content = "Willowglass old attachment";
+      var attachment = WorkingMemorySessions.attachmentId(content);
+      store.put(
+          String.join(
+              "\u001f",
+              "wm-attachment",
+              SESSION.segmentKey(),
+              SESSION.sessionId().orElseThrow(),
+              attachment),
+          content);
       var backup = new java.util.LinkedHashMap<String, String>();
       store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
       store.keysWithPrefix("").stream()

@@ -197,10 +197,34 @@ class AttachmentErasureTest {
     assertThat(kept(DANA_IMAGE)).isFalse();
   }
 
+  /**
+   * The later speaker's put adds a link and keeps the earlier one: erasing Tom first keeps it. (On
+   * the set path Tom's placeholder question is followed by Dana's turn, so whose answer "Hi." is
+   * cannot be told and erasing Tom refuses; the add path shows the link merge.)
+   */
+  @Test
+  void aSharedAttachmentStaysWhicheverSpeakerIsErasedFirst() {
+    converse(Path.ADD, DANA_IMAGE, DANA_IMAGE);
+
+    memory.eraseRecords(OWNER, CHANNEL, "tom", Optional.empty(), "offboard-tom");
+
+    assertThat(stored(DANA_IMAGE)).isTrue();
+    assertThat(kept(DANA_IMAGE)).isTrue();
+  }
+
   @Test
   void anAttachmentPutWithNoTurnKeepsRefusing() {
     converse(Path.ADD, DANA_IMAGE, TOM_IMAGE);
-    memory.sessions().putAttachment(SESSION, "an older build's image, linked to no turn");
+    // An attachment an earlier build wrote: linked to no turn.
+    var content = "an older build's image, linked to no turn";
+    documents.put(
+        String.join(
+            "\u001f",
+            "wm-attachment",
+            SESSION.segmentKey(),
+            SESSION.sessionId().orElseThrow(),
+            WorkingMemorySessions.attachmentId(content)),
+        content);
 
     assertThatThrownBy(
             () -> memory.eraseRecords(OWNER, CHANNEL, "dana", Optional.empty(), "offboard"))

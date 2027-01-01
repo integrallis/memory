@@ -4910,18 +4910,11 @@ public final class WorkingMemorySessions {
   }
 
   /**
-   * Keeps {@code content} as an attachment of {@code session}, out of the session's own document,
-   * and answers its id: the SHA-256 of the content, so the same content is kept once (#349). A
-   * framework adapter keeps large message parts (an image's base64 data) here, so appending a turn
-   * does not rewrite them. Attachments are deleted with their session, whether it is cleared,
-   * expires, is erased with its segment or ends with a task; until then an attachment no turn
-   * refers to any more stays.
-   *
-   * <p>An attachment kept this way names no turn, so an author erasure of the session's partition
-   * is refused while it is held: nothing shows whose it is. {@link #putAttachment(MemoryScope,
-   * String, String)} links it to its turn instead.
+   * An attachment linked to no turn, as builds before #460 kept every one: kept for tests of how
+   * such state is treated. An author erasure of the session's partition is refused while one is
+   * held, since nothing shows whose it is.
    */
-  public String putAttachment(MemoryScope session, String content) {
+  String putAttachment(MemoryScope session, String content) {
     Objects.requireNonNull(content, "content");
     var id = attachmentId(content);
     var key = attachmentPrefix(session) + id;
@@ -4942,10 +4935,16 @@ public final class WorkingMemorySessions {
   }
 
   /**
-   * As {@link #putAttachment(MemoryScope, String)}, linked to {@code turnId}: the turn of {@code
-   * session} the content is kept for (#460). The same content put for several turns is kept once,
-   * linked to each. An author erasure deletes it once every turn linked to it is erased (or no
-   * longer held by the session), and keeps it while another turn still links it.
+   * Keeps {@code content} as an attachment of {@code session}, out of the session's own document,
+   * and answers its id: the SHA-256 of the content, so the same content is kept once (#349). A
+   * framework adapter keeps large message parts (an image's base64 data) here, so appending a turn
+   * does not rewrite them. Attachments are deleted with their session, whether it is cleared,
+   * expires, is erased with its segment or ends with a task; until then an attachment no turn
+   * refers to any more stays.
+   *
+   * <p>It is linked to {@code turnId}, the turn of {@code session} the content is kept for (#460).
+   * The same content put for several turns is kept once, linked to each. An author erasure deletes
+   * it once no turn the session still holds links it, and keeps it while another turn does.
    */
   public String putAttachment(MemoryScope session, String turnId, String content) {
     Objects.requireNonNull(turnId, "turnId");

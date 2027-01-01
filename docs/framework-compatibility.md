@@ -328,10 +328,11 @@ summary; memory-server's session response marks it `hidden`.
   each by URL or base64 data with its mime type). A part of any other type is refused when the
   message is added, not dropped.
 - Base64 data over 64 KiB is kept as an attachment of the session
-  (`WorkingMemorySessions.putAttachment`, content-addressed), not in the session's own document,
-  so appending a turn does not rewrite it; attachments are deleted with the session (cleared,
-  expired, erased, or ended with a task). Until then an attachment of a turn compaction folded
-  stays. Parts count toward the view's budget at their stored size, four characters a token as
+  (`WorkingMemorySessions.putAttachment`, content-addressed, linked to the turn it is kept for),
+  not in the session's own document, so appending a turn does not rewrite it; attachments are
+  deleted with the session (cleared, expired, erased, or ended with a task), and an author erasure
+  deletes one once no turn the session holds links it. Until then an attachment of a turn
+  compaction folded stays. Parts count toward the view's budget at their stored size, four characters a token as
   for text, which overstates what a vision model charges: a large image leaves the view early, and
   as part of the current exchange is counted as oversized.
 - When an invocation fails, every turn it added on its thread is marked failed: its question, its
