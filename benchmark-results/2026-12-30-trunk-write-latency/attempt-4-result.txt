@@ -1,0 +1,19 @@
+host: ccx33 fsn1, 8 CPUs, source 8fce49c04119, plan short, paged state check
+pilot: setup 207.0 s, baseline arm 18.9 s, contended arm 35.5 s (20 warm-up writes each); projected 2881 s against budget 79200 s: admitted
+qualification receipt: pass; report.py re-derived every fork summary and result.json
+fork               method  n    p50 ms   p99 ms  overlap n  overlap p99 ms  rebuilds  rebuild p50 ms
+fork-1-baseline   PUT    100     51.2  37877.1          0               -         0               -
+fork-1-baseline   DELETE 100     14.8   4765.4          0               -         0               -
+fork-2-contended  PUT    100    758.2  73589.2        100         73589.2       210           747.4
+fork-2-contended  DELETE 100    719.0  37208.0        100         37208.0       210           747.4
+fork-3-contended  PUT    100    772.4  71186.8        100         71186.8       210           763.6
+fork-3-contended  DELETE 100    733.1  31036.8        100         31036.8       210           763.6
+fork-4-baseline   PUT    100     55.2  37717.4          0               -         0               -
+fork-4-baseline   DELETE 100     14.9   4770.5          0               -         0               -
+fork-5-baseline   PUT    100     60.0  37467.1          0               -         0               -
+fork-5-baseline   DELETE 100     15.1   4709.3          0               -         0               -
+fork-6-contended  PUT    100    740.5  71167.2        100         71167.2       210           726.7
+fork-6-contended  DELETE 100    695.8  26009.2        100         26009.2       210           726.7
+PUT: paired p99 ratios (pairs 1-2, 4-3, 5-6) 1.943, 1.887, 1.899; median 1.899; material True
+DELETE: paired p99 ratios (pairs 1-2, 4-3, 5-6) 7.808, 6.506, 5.523; median 6.506; material True
+decision rule (contended p99 above baseline in all three pairs and median paired ratio >= 1.20 for at least one method): material contention signal

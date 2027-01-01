@@ -349,6 +349,8 @@ jobs:
         run: python3 benchmark-results/2026-12-30-context-slices/fetch_data.py
       - name: Fetch and verify native tier-summary inputs
         run: python3 benchmark-results/2026-12-30-tiered-context/fetch_data.py
+      - name: Fetch and verify the native trunk-contention dataset
+        run: python3 benchmark-results/2026-12-30-trunk-write-latency/fetch_data.py
       - name: Every evidence record regenerates to its committed bytes
         # #303: each record's regenerate.sh / reproduce.sh / summarize.py, as listed in
         # benchmark-results/regeneration.json, runs in a copy of the repository; a changed or added

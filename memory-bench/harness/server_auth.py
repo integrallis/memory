@@ -177,12 +177,13 @@ def request(method, url, **kwargs):
     return response
 
 
-def principal_request(method, port, path, token, *, body=None, timeout=120):
+def principal_request(method, port, path, token, *, body=None, timeout=120, with_headers=False):
     """Use a caller-created principal against its local test server, without global token lookup.
 
     The destination is fixed to 127.0.0.1; only an origin-form path and a port are accepted.
     This does not follow redirects, consult environment credentials, or mutate the shared token.
-    Return the raw status/body so conformance callers can retain refused requests too.
+    Return the raw status/body so conformance callers can retain refused requests too; with
+    ``with_headers=True`` also the response headers, as a dict with lower-case names.
     """
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
         raise ValueError("principal test request requires a valid local port")
@@ -193,10 +194,11 @@ def principal_request(method, port, path, token, *, body=None, timeout=120):
         connection.request(method, path, body=body, headers=headers)
         response = connection.getresponse()
         status, raw = response.status, response.read()
+        received = {name.lower(): value for name, value in response.getheaders()}
     if status in _REDIRECTS:
         # Do not echo a server-controlled Location, which may contain a credential.
         raise Redirected("the local principal test server answered with a redirect; nothing was forwarded")
-    return status, raw
+    return (status, raw, received) if with_headers else (status, raw)
 
 
 def get(url, **kwargs):

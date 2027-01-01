@@ -12,7 +12,13 @@
         {"run": ["python3", "verify_archive.py"]},
         {"run": ["python3", "regenerate_capacity.py"], "stdout": "attempt-2-capacity.txt"},
         {"run": ["python3", "power_short.py"], "stdout": "power-short.txt"},
-        {"run": ["python3", "regenerate_short.py"], "stdout": "attempt-3-short.txt"}
+        {"run": ["python3", "regenerate_short.py"], "stdout": "attempt-3-short.txt"},
+        {
+          "run": ["python3", "regenerate_attempt4.py"],
+          "stdout": "attempt-4-result.txt",
+          "requires": {"MEMORY_DATASETS": ["cache/trunk-write-latency/MQuAKE-CF-3k-v2.json"]},
+          "fetch": "python3 benchmark-results/2026-12-30-trunk-write-latency/fetch_data.py"
+        }
       ]
     },
     "2026-12-30-judge-agreement": {

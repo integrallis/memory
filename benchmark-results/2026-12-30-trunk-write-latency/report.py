@@ -39,6 +39,8 @@ def report(out, dataset):
     chosen = trunk_capacity.plan(plan_name)
     if plan_name == 'short':
         require(receipt['shortProtocolSha256'] == sha(HERE / 'PROTOCOL-short.md'), 'short protocol differs')
+        require(receipt.get('pagedInventoryAmendmentSha256') == sha(HERE / 'AMENDMENT-paged-inventory.md'),
+                'paged-inventory amendment differs or is absent (attempt 4 onward)')
     if receipt['capacity'] == 'vps-qualify':
         trunk_capacity.require_capacity(load(out / 'capacity-pilot.json'), source=receipt['sourceCommit'],
                                         hardware=receipt['hostIdentity'], budget_seconds=receipt['budgetSeconds'],
