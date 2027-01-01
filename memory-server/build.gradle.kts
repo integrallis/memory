@@ -124,6 +124,46 @@ tasks.withType<Test> {
     }
 }
 
+// A test that opens real model weights runs in its own JVM with its own heap, one class per JVM, not
+// in the shared test JVM beside every cached Spring context, where whether a model fits depended on
+// which tests ran first (LocalModelsContextBoundTest: OutOfMemoryError on CI). Such a class carries
+// @Tag("real-weights"); RealWeightsTestsRunAloneTest fails any class that opens weights without it.
+val realWeightsTest =
+    tasks.register<Test>("realWeightsTest") {
+        group = "verification"
+        description = "Tests that open real model weights, one class per JVM with its own heap."
+        testClassesDirs = sourceSets["test"].output.classesDirs
+        classpath = sourceSets["test"].runtimeClasspath
+        useJUnitPlatform { includeTags("real-weights") }
+        // Gradle forks per scanned class, and the tag is only seen inside the fork; without this
+        // filter forkEvery = 1 would start a JVM for every test class. Narrowed to the classes that
+        // carry the tag, read from the sources RealWeightsTestsRunAloneTest checks.
+        val testSources = layout.projectDirectory.dir("src/test/java")
+        inputs.dir(testSources)
+        doFirst {
+            val root = testSources.asFile
+            val tagged =
+                root
+                    .walkTopDown()
+                    .filter { it.isFile && it.name.endsWith(".java") }
+                    .filter { file -> file.readLines().any { it.trim() == "@Tag(\"real-weights\")" } }
+                    .map { it.relativeTo(root).path.removeSuffix(".java").replace(File.separatorChar, '.') }
+                    .toList()
+            if (tagged.isEmpty()) {
+                throw GradleException("realWeightsTest: no test class carries @Tag(\"real-weights\")")
+            }
+            tagged.forEach { (this as Test).filter.includeTestsMatching(it) }
+            logger.lifecycle("realWeightsTest: one JVM per class for " + tagged.joinToString())
+        }
+        forkEvery = 1
+        maxHeapSize = "2g"
+        mustRunAfter(tasks.test)
+    }
+
+tasks.named<Test>("test") { useJUnitPlatform { excludeTags("real-weights") } }
+
+tasks.named("check") { dependsOn(realWeightsTest) }
+
 tasks.jacocoTestReport {
     dependsOn(tasks.test)
     reports {

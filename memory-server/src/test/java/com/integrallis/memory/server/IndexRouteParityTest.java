@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -60,6 +61,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * results, the same set. Three embedders: the one-hot stub {@code CliParityTest} boots the server
  * with (the trigger), memory-cli's hashed bag of words, and a real model when its weights load.
  */
+// Opens real weights: runs alone in realWeightsTest (RealWeightsTestsRunAloneTest).
+@Tag("real-weights")
 class IndexRouteParityTest {
 
   private static final String TENANT = "acme";
