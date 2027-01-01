@@ -266,5 +266,10 @@ What this shows:
   is cited by many trunks. The rebuild embeds the changed candidates, most of which a write then
   touches, so they are deferred.
 - The closed-loop client makes this visible as rebuild latency: fewer, longer rebuilds.
-- The frozen rule says the rebuild is slower than attempt 4's. Under the owner's requirement, this
-  build does not qualify.
+- The frozen rule says the rebuild is slower than attempt 4's, and that is the result as measured.
+  The median contended rebuild p50 is 4,498.9 ms against a bound of 896.9 ms, and the p99 is
+  45,732.7 ms against 45,718.7 ms. The rule is not re-read after the fact.
+- **Owner decision, 2027-01-01, after this result:** option B is accepted, with rebuild latency
+  treated as background work. The rebuild-latency rule still failed. Accepting the build is a
+  product decision made knowing that, not a change of rule. Cutting rebuild latency under write
+  load is a follow-up with its own frozen rerun.
