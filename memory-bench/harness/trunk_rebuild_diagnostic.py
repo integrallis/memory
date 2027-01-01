@@ -18,10 +18,29 @@ import time
 import trunk_latency as driver
 import trunk_workload
 
+# The optimistic-retry build's line (13adec599, the 2027-01-01 diagnostic); kept so that run's
+# archived log still parses.
 LINE = re.compile(
     r'trunk rebuild (?P<segment>.+?): outcome=(?P<outcome>\S+) attempts=(?P<attempts>\d+)'
     r' embedded=(?P<embedded>\d+) phases\(prepare/lockWait/lockHold ms\)=\[(?P<phases>[^\]]*)\]')
 PHASE = re.compile(r'(?P<kind>\w+)\((?P<prepare>\d+)/(?P<wait>\d+)/(?P<hold>\d+)/(?P<end>\w+)\)')
+
+
+# The option-B build's line (#656, owner decision 2027-01-01): one prepare, one lock hold, anchors
+# deferred and forced.
+DEFERRAL_LINE = re.compile(
+    r'trunk rebuild (?P<segment>.+?): outcome=(?P<outcome>\S+) deferred=(?P<deferred>\d+)'
+    r' forced=(?P<forced>\d+) embedded=(?P<embedded>\d+) embeddedUnderLock=(?P<under>\d+)'
+    r' prepareMs=(?P<prepare>\d+) lockWaitMs=(?P<wait>\d+) lockHoldMs=(?P<hold>\d+)')
+
+
+def rebuild_lines(log_text):
+    """Per rebuild of the option-B build: outcome, anchors deferred and forced, texts embedded
+    while preparing and under the lock, and the prepare / lock-wait / lock-hold milliseconds."""
+    return [{'outcome': m['outcome'], 'deferred': int(m['deferred']), 'forced': int(m['forced']),
+             'embedded': int(m['embedded']), 'embeddedUnderLock': int(m['under']),
+             'prepareMs': int(m['prepare']), 'lockWaitMs': int(m['wait']), 'lockHoldMs': int(m['hold'])}
+            for m in DEFERRAL_LINE.finditer(log_text)]
 
 
 def phases(log_text):
@@ -60,8 +79,10 @@ def main():
               'writeMs': [(w['endNs'] - w['startNs']) / 1e6 for w in writes],
               'rebuildMs': [(r['endNs'] - r['startNs']) / 1e6 for r in rebuilds],
               'counters': {k: config.get(k) for k in
-                           ['trunkEmbeddingRetries', 'trunkEmbeddingLockFallbacks', 'trunkEmbeddingMaxAttempts']},
-              'rebuildPhases': phases((out / 'server.log').read_text())}
+                           ['trunkEmbeddingRetries', 'trunkEmbeddingLockFallbacks', 'trunkEmbeddingMaxAttempts',
+                            'trunkRebuildDeferrals', 'trunkRebuildForcedAnchors', 'trunkRebuildMaxDeferrals']},
+              'rebuildPhases': phases((out / 'server.log').read_text()),
+              'rebuilds': rebuild_lines((out / 'server.log').read_text())}
     (out / 'diagnostic.json').write_text(json.dumps(report, indent=1, sort_keys=True) + '\n')
     print(json.dumps({'rebuilds': len(rebuilds), 'counters': report['counters']}, sort_keys=True))
 

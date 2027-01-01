@@ -1650,15 +1650,26 @@ public final class Memory implements AutoCloseable {
                 who,
                 () -> ClaimTrunk.planSuperseded(engine, scope, ids, laterOf(now), mayWrite),
                 (ready, embed) ->
-                    ClaimTrunk.rederiveSuperseded(
-                        engine,
+                    // Noted again under the lock once committed (review of #856): a rebuild that
+                    // prepared before this re-derivation ran then defers what it rewrote.
+                    ClaimTrunk.underSegmentLock(
                         scope,
-                        ids,
-                        () -> laterOf(now),
-                        MemoryStore.DERIVATION_WRITER,
-                        mayWrite,
-                        trunk -> admitTrunk(who, trunk, now, readEpoch, embed),
-                        ready)));
+                        () -> {
+                          var done =
+                              ClaimTrunk.rederiveSuperseded(
+                                  engine,
+                                  scope,
+                                  ids,
+                                  () -> laterOf(now),
+                                  MemoryStore.DERIVATION_WRITER,
+                                  mayWrite,
+                                  trunk -> admitTrunk(who, trunk, now, readEpoch, embed),
+                                  ready);
+                          if (done != ClaimTrunk.Rederived.NOT_READY) {
+                            trunkChanges(scope).record(rewrote(ids, done));
+                          }
+                          return done;
+                        })));
   }
 
   /** A re-derived trunk, admitted on the engine's path for the caller (CONSOLIDATION, #22). */
@@ -1770,6 +1781,33 @@ public final class Memory implements AutoCloseable {
    * as before #656 (owner decision 2026-12-31).
    */
   public static final int MAX_TRUNK_EMBEDDING_ATTEMPTS = 3;
+
+  /**
+   * How many rebuilds in a row may leave an anchor a write touched to that write's re-derivation
+   * (#656, option B): the next rebuild takes it under the segment's trunk lock.
+   */
+  public static final int MAX_TRUNK_DEFERRALS = 3;
+
+  private final java.util.concurrent.atomic.AtomicLong trunkRebuildDeferrals =
+      new java.util.concurrent.atomic.AtomicLong();
+  private final java.util.concurrent.atomic.AtomicLong trunkRebuildForcedAnchors =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * Anchors a rebuild left to the writes' own re-derivations since start, because a write touched
+   * them while it prepared (#656).
+   */
+  public long trunkRebuildDeferrals() {
+    return trunkRebuildDeferrals.get();
+  }
+
+  /**
+   * Anchors a rebuild took under the lock since start, because {@link #MAX_TRUNK_DEFERRALS}
+   * rebuilds in a row had deferred them (#656).
+   */
+  public long trunkRebuildForcedAnchors() {
+    return trunkRebuildForcedAnchors.get();
+  }
 
   private final java.util.concurrent.atomic.AtomicLong trunkEmbeddingRetries =
       new java.util.concurrent.atomic.AtomicLong();
@@ -1922,15 +1960,26 @@ public final class Memory implements AutoCloseable {
                 who,
                 () -> ClaimTrunk.planCiting(engine, scope, ids, laterOf(now), mayWrite),
                 (ready, embed) ->
-                    ClaimTrunk.rederiveCiting(
-                        engine,
+                    // Noted again under the lock once committed (review of #856): a rebuild that
+                    // prepared before this re-derivation ran then defers what it rewrote.
+                    ClaimTrunk.underSegmentLock(
                         scope,
-                        ids,
-                        () -> laterOf(now),
-                        MemoryStore.DERIVATION_WRITER,
-                        mayWrite,
-                        trunk -> admitTrunk(who, trunk, now, readEpoch, embed),
-                        ready)));
+                        () -> {
+                          var done =
+                              ClaimTrunk.rederiveCiting(
+                                  engine,
+                                  scope,
+                                  ids,
+                                  () -> laterOf(now),
+                                  MemoryStore.DERIVATION_WRITER,
+                                  mayWrite,
+                                  trunk -> admitTrunk(who, trunk, now, readEpoch, embed),
+                                  ready);
+                          if (done != ClaimTrunk.Rederived.NOT_READY) {
+                            trunkChanges(scope).record(rewrote(ids, done));
+                          }
+                          return done;
+                        })));
   }
 
   private final List<com.integrallis.memory.store.embedded.FileDocumentStore> fileStores;
@@ -2029,131 +2078,194 @@ public final class Memory implements AutoCloseable {
       int maxClaims,
       Instant now) {
     requireCurates(who, scope, "rebuild trunks");
-    // Committed under the segment's trunk lock, as every re-derivation is (review of #645): a
-    // supersession committed while the rebuild reads its claims is re-derived over the rebuild's
-    // trunks once the rebuild has written them, so no rebuilt trunk narrates a superseded claim as
-    // current. The trunks it will write are embedded first, outside the lock (#656), and the lock
-    // is held to plan again, check the plan's texts are the ones embedded, and commit.
-    // Captured before any claim is read, the preparations' included (#317, #340): a trunk is
-    // refused if the segment is erased while the rebuild runs.
+    // #656, owner decision 2027-01-01 (option B): the rebuild plans and embeds outside the
+    // segment's trunk lock once. Under the lock it reads only the change log of claims the writes
+    // closed meanwhile, commits every candidate whose anchor no change touched, and leaves a
+    // touched anchor to those writes' own re-derivations, which keep it current; an anchor deferred
+    // MAX_TRUNK_DEFERRALS times in a row is taken under the lock. Under the lock as every
+    // re-derivation is (review of #645), so no rebuilt trunk narrates a superseded claim as
+    // current.
+    // Captured before any claim is read (#317, #340): a trunk is refused if the segment is erased
+    // while the rebuild runs, its preparation included.
+    var changes = trunkChanges(scope);
     var readEpoch = engine.erasureEpoch(scope);
-    var prepared = new java.util.HashMap<String, float[]>();
+    var since = changes.watch();
     var timing = new RebuildTiming(scope);
     try {
-      return rebuildOptimistically(
-          who, scope, strategy, maxHops, maxClaims, now, readEpoch, prepared, timing);
+      var started = System.nanoTime();
+      var prepared = new java.util.HashMap<String, float[]>();
+      RebuildPlan plan;
+      try {
+        plan = rebuildPlan(who, scope, strategy, maxHops, maxClaims, now);
+        // An anchor a change has touched will be deferred (the change log only grows), or forced
+        // and re-derived under the lock, so its candidate is not embedded here. The log is read
+        // again before each embedding, since writes keep touching anchors while the rebuild
+        // embeds; with a claim cited by many trunks, that is most of the changed candidates.
+        var touchedSoFar =
+            touchedAnchors(scope, plan, changes.since(since), new java.util.HashMap<>());
+        var read = changes.sequence();
+        var anchorsCiting = new java.util.HashMap<String, java.util.Set<String>>();
+        for (var candidate : plan.candidates()) {
+          for (var source : com.integrallis.memory.api.model.Derivation.sourceIdsOf(candidate)) {
+            anchorsCiting
+                .computeIfAbsent(source, k -> new java.util.HashSet<>())
+                .add(anchorOf(candidate));
+          }
+        }
+        for (var candidate : plan.candidates()) {
+          if (plan.keptFor().containsKey(candidate)) {
+            continue;
+          }
+          var latest = changes.sequence();
+          if (latest != read) {
+            for (var id : changes.since(read)) {
+              touchedSoFar.addAll(anchorsCiting.getOrDefault(id, java.util.Set.of()));
+              engine
+                  .get(scope, id)
+                  .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+                  .ifPresent(trunk -> touchedSoFar.add(anchorOf(trunk)));
+            }
+            read = latest;
+          }
+          if (touchedSoFar.contains(anchorOf(candidate))) {
+            continue;
+          }
+          var text = plan.asAdmitted().get(candidate).content();
+          if (!prepared.containsKey(text)) {
+            prepared.put(text, embedder.embed(text));
+            timing.embedded++;
+          }
+        }
+      } catch (RuntimeException failedPreparation) {
+        // A preparation that fails (the embedder down, say) changes nothing: the rebuild runs
+        // under the lock as before #656, and meets the same failure there.
+        timing.prepareNs = System.nanoTime() - started;
+        timing.outcome = "underLock";
+        return timedUnderLock(
+            scope,
+            timing,
+            () ->
+                commitRebuild(
+                    who,
+                    scope,
+                    now,
+                    rebuildPlan(who, scope, strategy, maxHops, maxClaims, now),
+                    readEpoch,
+                    text -> preparedOrEmbedded(prepared, text, timing)));
+      }
+      timing.prepareNs = System.nanoTime() - started;
+      timing.outcome = "prepared";
+      var ready = plan;
+      return timedUnderLock(
+          scope,
+          timing,
+          () ->
+              commitPrepared(who, scope, now, ready, readEpoch, prepared, changes, since, timing));
     } finally {
+      changes.unwatch();
       timing.log();
     }
   }
 
   /**
-   * One rebuild's phases (#656 diagnostics): per attempt, the time preparing outside the lock,
-   * waiting for the lock and holding it, and whether the attempt committed; logged at INFO once per
-   * rebuild so a benchmark's server log carries them beside its request intervals.
+   * What changed in a segment while a rebuild prepared (#656): every supersession's and removal's
+   * re-derivation notes, under the segment's lock as it commits, the claims it was asked about and
+   * the trunks it retired and wrote. A rebuild that takes the lock after a re-derivation committed
+   * therefore sees what it changed. One that commits first is corrected by that re-derivation,
+   * which runs after it and re-derives the trunks citing its claims, the rebuild's included. A
+   * rebuild's own retirements reach the log the same way, through {@link #sourcesRemoved}. Entries
+   * are kept only while a rebuild of the segment is in flight. The deferral counts are read and
+   * written only under the segment's lock.
    */
-  private static final class RebuildTiming {
-    private final MemoryScope scope;
-    private final StringBuilder attempts = new StringBuilder();
-    private int count;
-    private int embedded;
-    private String outcome = "failed";
+  private static final class TrunkChanges {
+    private long sequence;
+    private int watching;
+    private final java.util.ArrayList<java.util.Map.Entry<Long, List<String>>> entries =
+        new java.util.ArrayList<>();
+    final java.util.Map<String, Integer> deferrals = new java.util.HashMap<>();
 
-    RebuildTiming(MemoryScope scope) {
-      this.scope = scope;
-    }
-
-    void attempt(String kind, long prepareNs, long waitNs, long holdNs, boolean committed) {
-      count++;
-      attempts
-          .append(count == 1 ? "" : ",")
-          .append(kind)
-          .append('(')
-          .append(prepareNs / 1_000_000)
-          .append('/')
-          .append(waitNs / 1_000_000)
-          .append('/')
-          .append(holdNs / 1_000_000)
-          .append(committed ? "/commit" : "/stale")
-          .append(')');
-      if (committed) {
-        outcome = kind;
+    synchronized void record(java.util.Collection<String> ids) {
+      sequence++;
+      if (watching > 0 && !ids.isEmpty()) {
+        entries.add(java.util.Map.entry(sequence, List.copyOf(ids)));
       }
     }
 
-    void embedded(int n) {
-      embedded += n;
+    synchronized long sequence() {
+      return sequence;
+    }
+
+    synchronized long watch() {
+      watching++;
+      return sequence;
+    }
+
+    synchronized java.util.Set<String> since(long from) {
+      var ids = new java.util.HashSet<String>();
+      for (var entry : entries) {
+        if (entry.getKey() > from) {
+          ids.addAll(entry.getValue());
+        }
+      }
+      return ids;
+    }
+
+    synchronized void unwatch() {
+      if (--watching == 0) {
+        entries.clear();
+      }
+    }
+  }
+
+  private final java.util.concurrent.ConcurrentHashMap<String, TrunkChanges> trunkChanges =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  private TrunkChanges trunkChanges(MemoryScope scope) {
+    return trunkChanges.computeIfAbsent(scope.segment().segmentKey(), key -> new TrunkChanges());
+  }
+
+  /**
+   * One rebuild's phases (#656 diagnostics), logged at INFO once per rebuild so a benchmark's
+   * server log carries them beside its request intervals: how it ended, anchors deferred and
+   * forced, texts embedded while preparing and under the lock, and the milliseconds preparing,
+   * waiting for the lock and holding it.
+   */
+  private static final class RebuildTiming {
+    private final MemoryScope scope;
+    String outcome = "failed";
+    int deferred;
+    int forced;
+    int embedded;
+    int embeddedUnderLock;
+    long prepareNs;
+    long waitNs;
+    long holdNs;
+
+    RebuildTiming(MemoryScope scope) {
+      this.scope = scope;
     }
 
     void log() {
       System.getLogger(Memory.class.getName())
           .log(
               System.Logger.Level.INFO,
-              "trunk rebuild {0}: outcome={1} attempts={2} embedded={3}"
-                  + " phases(prepare/lockWait/lockHold ms)=[{4}]",
+              "trunk rebuild {0}: outcome={1} deferred={2} forced={3} embedded={4}"
+                  + " embeddedUnderLock={5} prepareMs={6} lockWaitMs={7} lockHoldMs={8}",
               scope.segmentKey(),
               outcome,
-              String.valueOf(count),
+              String.valueOf(deferred),
+              String.valueOf(forced),
               String.valueOf(embedded),
-              attempts.toString());
+              String.valueOf(embeddedUnderLock),
+              String.valueOf(prepareNs / 1_000_000),
+              String.valueOf(waitNs / 1_000_000),
+              String.valueOf(holdNs / 1_000_000));
     }
   }
 
-  private List<String> rebuildOptimistically(
-      Principal who,
-      MemoryScope scope,
-      com.integrallis.memory.core.graph.TrunkStrategy strategy,
-      int maxHops,
-      int maxClaims,
-      Instant now,
-      long readEpoch,
-      java.util.Map<String, float[]> prepared,
-      RebuildTiming timing) {
-    var unprepared = false;
-    for (var attempt = 1; attempt <= MAX_TRUNK_EMBEDDING_ATTEMPTS; attempt++) {
-      // The instant asked for, unless a write changed the trunks while this rebuild prepared: then
-      // the instant the write is not before (laterOf), as the write's own re-derivation already
-      // ran and this commit replaces it. Before #656 the write waited for the rebuild instead.
-      var at = attempt == 1 ? now : laterOf(now);
-      var started = System.nanoTime();
-      try {
-        for (var text : rebuildPlan(who, scope, strategy, maxHops, maxClaims, at).textsToEmbed()) {
-          if (!prepared.containsKey(text)) {
-            prepared.put(text, embedder.embed(text));
-            timing.embedded(1);
-          }
-        }
-      } catch (RuntimeException failedPreparation) {
-        // The rebuild runs under the lock as before #656, and meets the same failure there.
-        timing.attempt("unprepared", System.nanoTime() - started, 0, 0, false);
-        unprepared = true;
-        break;
-      }
-      var preparedAt = System.nanoTime();
-      var held = new long[1];
-      var written =
-          ClaimTrunk.underSegmentLock(
-              scope,
-              () -> {
-                held[0] = System.nanoTime();
-                return rebuildTrunksLocked(
-                    who, scope, strategy, maxHops, maxClaims, at, readEpoch, prepared);
-              });
-      var done = System.nanoTime();
-      timing.attempt(
-          "optimistic",
-          preparedAt - started,
-          held[0] - preparedAt,
-          done - held[0],
-          written != null);
-      if (written != null) {
-        return written;
-      }
-      trunkEmbeddingRetries.incrementAndGet();
-    }
-    if (!unprepared) {
-      trunkEmbeddingLockFallbacks.incrementAndGet();
-    }
+  /** Runs {@code work} under the segment's trunk lock, timing the wait and the hold. */
+  private <T> T timedUnderLock(
+      MemoryScope scope, RebuildTiming timing, java.util.function.Supplier<T> work) {
     var waiting = System.nanoTime();
     var held = new long[1];
     try {
@@ -2161,20 +2273,243 @@ public final class Memory implements AutoCloseable {
           scope,
           () -> {
             held[0] = System.nanoTime();
-            var at = laterOf(now);
-            var plan = rebuildPlan(who, scope, strategy, maxHops, maxClaims, at);
-            return commitRebuild(
-                who, scope, at, plan, readEpoch, text -> preparedOrEmbedded(prepared, text));
+            return work.get();
           });
     } finally {
       var done = System.nanoTime();
-      timing.attempt(
-          "underLock",
-          0,
-          (held[0] == 0 ? done : held[0]) - waiting,
-          held[0] == 0 ? 0 : done - held[0],
-          true);
+      timing.waitNs = (held[0] == 0 ? done : held[0]) - waiting;
+      timing.holdNs = held[0] == 0 ? 0 : done - held[0];
     }
+  }
+
+  private float[] preparedOrEmbedded(
+      java.util.Map<String, float[]> prepared, String text, RebuildTiming timing) {
+    var ready = prepared.get(text);
+    if (ready != null) {
+      return ready;
+    }
+    timing.embeddedUnderLock++;
+    return embedder.embed(text);
+  }
+
+  /**
+   * What a committed re-derivation changed, for the change log: the claims it was asked about and
+   * the trunks it retired and wrote, which an end-time re-derivation can name without citing those
+   * claims.
+   */
+  private static List<String> rewrote(List<String> ids, ClaimTrunk.Rederived done) {
+    var all = new java.util.ArrayList<String>(ids);
+    all.addAll(done.retired());
+    all.addAll(done.written());
+    return all;
+  }
+
+  private static String anchorOf(MemoryRecord trunk) {
+    return trunk.metadata().getOrDefault(ClaimTrunk.ANCHOR_KEY, "");
+  }
+
+  private boolean currentTrunk(MemoryScope scope, String id) {
+    return engine
+        .get(scope, id)
+        .map(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+        .orElse(false);
+  }
+
+  /**
+   * The anchors a rebuild must not commit from its plan (#656): those with a candidate citing, or a
+   * current trunk citing, something in {@code changed}; those whose kept trunk is no longer
+   * current; and those whose candidate narrates a claim changed after the rebuild's instant. {@code
+   * live} receives, per anchor, the current trunks the change log names or that cite a changed
+   * claim.
+   */
+  private java.util.Set<String> touchedAnchors(
+      MemoryScope scope,
+      RebuildPlan plan,
+      java.util.Set<String> changed,
+      java.util.Map<String, java.util.List<MemoryRecord>> live) {
+    var touched = new java.util.HashSet<String>();
+    for (var id : changed) {
+      // A trunk a re-derivation wrote or retired names its anchor directly; a claim names the
+      // anchors of the current trunks that cite it.
+      var record = engine.get(scope, id);
+      if (record.isPresent() && ClaimTrunk.TRUNK_TYPE.equals(record.get().typeId())) {
+        var trunk = record.get();
+        touched.add(anchorOf(trunk));
+        if (currentTrunk(scope, trunk.id())) {
+          live.computeIfAbsent(anchorOf(trunk), k -> new java.util.ArrayList<>()).add(trunk);
+        }
+        continue;
+      }
+      for (var derived : engine.currentDerivedOf(scope, id)) {
+        if (ClaimTrunk.TRUNK_TYPE.equals(derived.typeId())) {
+          touched.add(anchorOf(derived));
+          live.computeIfAbsent(anchorOf(derived), k -> new java.util.ArrayList<>()).add(derived);
+        }
+      }
+    }
+    for (var candidate : plan.candidates()) {
+      var anchor = anchorOf(candidate);
+      if (com.integrallis.memory.api.model.Derivation.sourceIdsOf(candidate).stream()
+          .anyMatch(changed::contains)) {
+        touched.add(anchor);
+      }
+      var kept = plan.keptFor().get(candidate);
+      if (kept != null && !currentTrunk(scope, kept)) {
+        touched.add(anchor);
+      }
+      // A claim changed after the instant the rebuild narrates: that write's re-derivation,
+      // narrated at its own later instant, is the trunk to keep (review of #856's stress probe).
+      if (plan.changedAfterNow().contains(candidate)) {
+        touched.add(anchor);
+      }
+    }
+    return touched;
+  }
+
+  /**
+   * The prepared rebuild, under the lock (#656, option B). An anchor is touched when a claim one of
+   * its candidates cites, or one a current trunk of it cites, was closed since the rebuild began,
+   * or when the trunk its candidate keeps is no longer current. An untouched anchor is committed as
+   * prepared. A touched one is deferred: its current trunks, which the writes' re-derivations keep,
+   * stay, and nothing of the rebuild is written for it, unless {@link #MAX_TRUNK_DEFERRALS}
+   * rebuilds in a row deferred it; then it is taken here: re-derived from its candidate and the
+   * claims its current trunks cite, as the store stands now, and those trunks are retired.
+   */
+  private List<String> commitPrepared(
+      Principal who,
+      MemoryScope scope,
+      Instant now,
+      RebuildPlan plan,
+      long readEpoch,
+      java.util.Map<String, float[]> prepared,
+      TrunkChanges changes,
+      long since,
+      RebuildTiming timing) {
+    engine.requireEpoch(scope, readEpoch);
+    var changed = changes.since(since);
+    var live = new java.util.HashMap<String, java.util.List<MemoryRecord>>();
+    var touched = touchedAnchors(scope, plan, changed, live);
+    var anchorsWithCandidates = new java.util.HashSet<String>();
+    for (var candidate : plan.candidates()) {
+      anchorsWithCandidates.add(anchorOf(candidate));
+    }
+    var forced = new java.util.HashSet<String>();
+    var deferred = new java.util.HashSet<String>();
+    for (var anchor : touched) {
+      if (anchorsWithCandidates.contains(anchor)
+          && changes.deferrals.getOrDefault(anchor, 0) >= MAX_TRUNK_DEFERRALS) {
+        forced.add(anchor);
+      } else {
+        deferred.add(anchor);
+      }
+    }
+    // Retired at `now`, the instant the new trunks start at, not at the clock's later reading: a
+    // trunk still valid at its successor's start is that successor's exact duplicate, so a rebuild
+    // would admit nothing and leave no trunk current.
+    var keptIds = new java.util.HashSet<String>();
+    for (var candidate : plan.candidates()) {
+      var kept = plan.keptFor().get(candidate);
+      if (kept != null && !touched.contains(anchorOf(candidate))) {
+        keptIds.add(kept);
+      }
+    }
+    var retiring = new java.util.LinkedHashSet<String>();
+    for (var existing : plan.replaceable()) {
+      var anchor = anchorOf(existing);
+      if (!deferred.contains(anchor)
+          && !keptIds.contains(existing.id())
+          && currentTrunk(scope, existing.id())) {
+        retiring.add(existing.id());
+      }
+    }
+    for (var anchor : forced) {
+      for (var trunk : live.getOrDefault(anchor, List.of())) {
+        if (currentTrunk(scope, trunk.id())) {
+          retiring.add(trunk.id());
+        }
+      }
+    }
+    var retired = new java.util.ArrayList<String>();
+    for (var id : retiring) {
+      // A trunk a write's re-derivation wrote after the instant this rebuild narrates is retired
+      // at its own start, never before it (review of #856's stress probe).
+      var from = engine.get(scope, id).map(r -> r.validity().validFrom()).orElse(now);
+      var at = from.isAfter(now) ? from : now;
+      var claim =
+          com.integrallis.memory.api.temporal.InvalidationClaim.of(
+              at, com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED, who.id(), at);
+      if (secured.invalidate(who, scope, id, claim)) {
+        retired.add(id);
+      }
+    }
+    sourcesRemoved(who, scope, retired);
+    java.util.function.Function<String, float[]> embed =
+        text -> preparedOrEmbedded(prepared, text, timing);
+    java.util.function.Predicate<MemoryRecord> mayWrite =
+        trunk -> secured.mayAdmitDerived(engineToken, who, trunk);
+    var written = new java.util.ArrayList<String>();
+    for (var candidate : plan.candidates()) {
+      var anchor = anchorOf(candidate);
+      if (deferred.contains(anchor)) {
+        continue;
+      }
+      var records = List.of(candidate);
+      if (forced.contains(anchor)) {
+        // Taken under the lock: the candidate's claims and those the anchor's current trunks
+        // cite, re-derived as the store stands now (successors in, removed claims out).
+        var sources =
+            new java.util.LinkedHashSet<>(
+                com.integrallis.memory.api.model.Derivation.sourceIdsOf(candidate));
+        for (var trunk : live.getOrDefault(anchor, List.of())) {
+          sources.addAll(com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk));
+        }
+        // Narrated as of no earlier than the writes it now includes (laterOf), as a write's own
+        // re-derivation is.
+        records =
+            ClaimTrunk.rederivedFrom(
+                engine,
+                candidate.withMetadata(
+                    com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY,
+                    String.join(",", sources)),
+                laterOf(now),
+                mayWrite);
+      } else {
+        var kept = plan.keptFor().get(candidate);
+        if (kept != null) {
+          written.add(kept);
+          continue;
+        }
+      }
+      for (var record : records) {
+        var decision =
+            secured.admitDerived(
+                engineToken,
+                who,
+                record,
+                embed,
+                DERIVED_RECORDS,
+                governor,
+                clock.instant(),
+                readEpoch);
+        written.add(
+            decision instanceof AdmissionDecision.ExactDuplicate duplicate
+                ? duplicate.existingId()
+                : record.id());
+      }
+    }
+    for (var anchor : anchorsWithCandidates) {
+      if (deferred.contains(anchor)) {
+        changes.deferrals.merge(anchor, 1, Integer::sum);
+      } else {
+        changes.deferrals.remove(anchor);
+      }
+    }
+    timing.deferred = deferred.size();
+    timing.forced = forced.size();
+    timing.outcome = "committed";
+    trunkRebuildDeferrals.addAndGet(deferred.size());
+    trunkRebuildForcedAnchors.addAndGet(forced.size());
+    return List.copyOf(written);
   }
 
   /**
@@ -2187,7 +2522,8 @@ public final class Memory implements AutoCloseable {
       List<MemoryRecord> candidates,
       java.util.IdentityHashMap<MemoryRecord, MemoryRecord> asAdmitted,
       java.util.IdentityHashMap<MemoryRecord, String> keptFor,
-      java.util.Map<String, java.util.ArrayDeque<MemoryRecord>> unchanged) {
+      java.util.Map<String, java.util.ArrayDeque<MemoryRecord>> unchanged,
+      java.util.Set<MemoryRecord> changedAfterNow) {
 
     /**
      * The texts admission will embed: each candidate that keeps no trunk, as admission stores it.
@@ -2203,27 +2539,6 @@ public final class Memory implements AutoCloseable {
     }
   }
 
-  /**
-   * The rebuild, under the lock, when every text it must embed is in {@code prepared}; null, with
-   * nothing changed, when one is not (#656).
-   */
-  private List<String> rebuildTrunksLocked(
-      Principal who,
-      MemoryScope scope,
-      com.integrallis.memory.core.graph.TrunkStrategy strategy,
-      int maxHops,
-      int maxClaims,
-      Instant now,
-      long readEpoch,
-      java.util.Map<String, float[]> prepared) {
-    var plan = rebuildPlan(who, scope, strategy, maxHops, maxClaims, now);
-    if (!prepared.keySet().containsAll(plan.textsToEmbed())) {
-      return null;
-    }
-    return commitRebuild(
-        who, scope, now, plan, readEpoch, text -> preparedOrEmbedded(prepared, text));
-  }
-
   private RebuildPlan rebuildPlan(
       Principal who,
       MemoryScope scope,
@@ -2237,8 +2552,12 @@ public final class Memory implements AutoCloseable {
     // trunk.
     var replaceable = new java.util.ArrayList<MemoryRecord>();
     for (var existing : engine.records(scope)) {
+      // Current as a record, not only valid at `now` (review of #856's stress probe): a trunk a
+      // re-derivation wrote after the instant this rebuild narrates is still one it replaces, or
+      // the anchor would be left with two current trunks.
       if (ClaimTrunk.TRUNK_TYPE.equals(existing.typeId())
-          && existing.validity().isValidAt(now)
+          && existing.validity().isOpenValidity()
+          && existing.validity().isCurrentRecord()
           && secured.permits(who, existing, com.integrallis.memory.api.security.Permission.WRITE)) {
         replaceable.add(existing);
       }
@@ -2280,6 +2599,8 @@ public final class Memory implements AutoCloseable {
     // policy's redaction, annotation and sensitivity raise): a stored trunk is kept only when it
     // equals that, so a policy or detector change re-admits it rather than keeping it unchanged.
     var asAdmitted = new java.util.IdentityHashMap<MemoryRecord, MemoryRecord>();
+    var changedAfterNow =
+        java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<MemoryRecord, Boolean>());
     for (var trunk : trunks) {
       var access =
           com.integrallis.memory.api.security.AccessPolicy.narrowest(
@@ -2302,6 +2623,9 @@ public final class Memory implements AutoCloseable {
       }
       candidates.add(record);
       asAdmitted.put(record, secured.admissibleDerived(engineToken, who, record));
+      if (trunk.claims().stream().anyMatch(claim -> changedAfter(claim, now))) {
+        changedAfterNow.add(record);
+      }
     }
     var unchanged = new java.util.HashMap<String, java.util.ArrayDeque<MemoryRecord>>();
     for (var existing : replaceable) {
@@ -2317,7 +2641,24 @@ public final class Memory implements AutoCloseable {
       }
     }
     return new RebuildPlan(
-        List.copyOf(replaceable), List.copyOf(candidates), asAdmitted, keptFor, unchanged);
+        List.copyOf(replaceable),
+        List.copyOf(candidates),
+        asAdmitted,
+        keptFor,
+        unchanged,
+        changedAfterNow);
+  }
+
+  /**
+   * Whether a claim was recorded, stopped being current or was invalidated after {@code now}: a
+   * candidate narrating it as of {@code now} would show it as it was, not as it is, and the write
+   * that changed it re-derives its trunks itself (#656).
+   */
+  private static boolean changedAfter(MemoryRecord claim, Instant now) {
+    var validity = claim.validity();
+    return validity.recordedAt().isAfter(now)
+        || (!validity.isCurrentRecord() && validity.expiredAt().isAfter(now))
+        || validity.invalidations().stream().anyMatch(c -> c.recordedAt().isAfter(now));
   }
 
   /** Retires what the plan replaces and admits its new trunks, embedding through {@code embed}. */

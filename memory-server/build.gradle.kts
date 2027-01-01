@@ -114,10 +114,6 @@ tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    // LocalModelsContextBoundTest opens a real Qwen3 0.6B chat model in the shared test JVM. Under
-    // Gradle's default 512 MiB heap it ran out of heap in the full suite, on main (771209303)
-    // locally and on #856 in CI, while passing alone: the model fits only when little else is live.
-    maxHeapSize = "2g"
     // #680: every test JVM holds a hosted key, so a fallback gated on the key being present would
     // actually run here and be caught by the hosted-client count; the base URL points at TEST-NET-1
     // (RFC 5737), which routes nowhere, so nothing a test does can reach a vendor with it.

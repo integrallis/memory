@@ -125,6 +125,15 @@ class TrunkFlowTest {
             jsonPath("$.data.trunkEmbeddingLockFallbacks")
                 .value(String.valueOf(memory.trunkEmbeddingLockFallbacks())))
         .andExpect(
+            jsonPath("$.data.trunkRebuildDeferrals")
+                .value(String.valueOf(memory.trunkRebuildDeferrals())))
+        .andExpect(
+            jsonPath("$.data.trunkRebuildForcedAnchors")
+                .value(String.valueOf(memory.trunkRebuildForcedAnchors())))
+        .andExpect(
+            jsonPath("$.data.trunkRebuildMaxDeferrals")
+                .value(String.valueOf(com.integrallis.memory.facade.Memory.MAX_TRUNK_DEFERRALS)))
+        .andExpect(
             jsonPath("$.data.trunkEmbeddingMaxAttempts")
                 .value(
                     String.valueOf(

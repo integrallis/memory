@@ -12,9 +12,6 @@
   6.506) it materially reduces contention for both methods. Contended rebuilds ran 9 to 11 times
   per fork, with a p50 of 15 to 24 s, against attempt 4's 210 at about 0.75 s.
   `regenerate_attempt5.py` re-derives it.
-- memory-server's test JVMs get a 2 GiB heap. `LocalModelsContextBoundTest` opens a real Qwen3 0.6B
-  model and ran out of Gradle's default 512 MiB in the full suite, on main locally and on #856 in
-  CI, while passing alone.
 - A trunk rebuild logs one INFO line with its outcome, attempts, texts embedded and, per attempt,
   milliseconds preparing, waiting for the segment lock and holding it (#656 diagnostics).
   `trunkEmbeddingLockFallbacks` no longer counts a preparation that threw. The diagnostic harness
@@ -23,3 +20,10 @@
   Re-planning under the lock cost what a whole earlier rebuild did. Each rebuild embedded hundreds
   of trunk texts, because one claim is cited by many trunks. The under-lock fallback held the lock
   for 8 to 40 s. `regenerate_diagnostic.py` re-derives it (diagnostic only, no rule).
+- A trunk rebuild prepares and embeds outside the segment lock once. Under the lock it reads only a
+  change log of what write re-derivations changed meanwhile, commits every untouched anchor, and
+  leaves touched anchors to those re-derivations, which keep them current (#656, option B). An
+  anchor deferred `Memory.MAX_TRUNK_DEFERRALS` (3) rebuilds in a row is taken under the lock by
+  the next one. `/config` reports `trunkRebuildDeferrals`, `trunkRebuildForcedAnchors` and
+  `trunkRebuildMaxDeferrals`. A rebuild no longer retries, and the embedding retry counters now
+  count write re-derivations only.

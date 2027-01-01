@@ -654,6 +654,24 @@ public final class ClaimTrunk {
   }
 
   /**
+   * The trunks a re-derivation would write for {@code trunk} as the store stands now, one per
+   * access group the caller may write, changing nothing (#656): its cited claims that were not
+   * removed, and the current version each closed one was superseded into, within its claim limit.
+   * For a rebuild that takes a deferred anchor under the lock, with {@code trunk} its candidate.
+   */
+  public static List<MemoryRecord> rederivedFrom(
+      MemoryStore store,
+      MemoryRecord trunk,
+      Instant at,
+      java.util.function.Predicate<MemoryRecord> mayWrite) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(trunk, "trunk");
+    Objects.requireNonNull(at, "at");
+    Objects.requireNonNull(mayWrite, "mayWrite");
+    return replacements(store, trunk, at, mayWrite, new int[1]).records();
+  }
+
+  /**
    * A trunk's replacements, one per access group, and the lines for groups the caller may not
    * write.
    */

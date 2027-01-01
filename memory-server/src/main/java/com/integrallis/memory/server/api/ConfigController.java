@@ -751,6 +751,13 @@ public class ConfigController {
     config.put(
         "trunkEmbeddingMaxAttempts",
         String.valueOf(com.integrallis.memory.facade.Memory.MAX_TRUNK_EMBEDDING_ATTEMPTS));
+    // A rebuild leaves an anchor a write touched while it prepared to that write's re-derivation,
+    // and takes it under the lock after the bound (#656): anchors deferred, anchors forced, bound.
+    config.put("trunkRebuildDeferrals", String.valueOf(memory.trunkRebuildDeferrals()));
+    config.put("trunkRebuildForcedAnchors", String.valueOf(memory.trunkRebuildForcedAnchors()));
+    config.put(
+        "trunkRebuildMaxDeferrals",
+        String.valueOf(com.integrallis.memory.facade.Memory.MAX_TRUNK_DEFERRALS));
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
     if (journalFile != null && !journalFile.isBlank()) {
       // A torn final line cut off when the journal was opened (#234).

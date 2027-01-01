@@ -22,7 +22,6 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.security.Principal;
-import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.graph.ClaimGraph;
 import com.integrallis.memory.core.graph.ClaimTrunk;
 import com.integrallis.memory.core.graph.TrunkStrategy;
@@ -157,95 +156,6 @@ class OptimisticTrunkEmbeddingTest {
   }
 
   /**
-   * Parks a rebuild inside the embedder while it embeds the trunk that names Kyiv, runs {@code
-   * write} from this thread meanwhile, and returns once both are done. The write finishing while
-   * the rebuild is parked is the point: its embedding holds no lock.
-   */
-  private static void writeWhileARebuildEmbeds(Memory memory, Staged embedder, Runnable write)
-      throws Exception {
-    var parked = new CountDownLatch(1);
-    var release = new CountDownLatch(1);
-    var once = new AtomicBoolean();
-    embedder.when.set(text -> text.contains("Kyiv") && once.compareAndSet(false, true));
-    embedder.hook.set(
-        () -> {
-          parked.countDown();
-          try {
-            release.await(30, TimeUnit.SECONDS);
-          } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-          }
-        });
-    var pool = Executors.newSingleThreadExecutor();
-    try {
-      var rebuild = pool.submit(() -> rebuild(memory));
-      assertThat(parked.await(30, TimeUnit.SECONDS)).as("rebuild reached its embedding").isTrue();
-      var writer = Executors.newSingleThreadExecutor();
-      try {
-        var done = writer.submit(write);
-        // Under the old design the write's re-derivation waited here for the rebuild's lock.
-        done.get(10, TimeUnit.SECONDS);
-      } finally {
-        writer.shutdownNow();
-      }
-      release.countDown();
-      rebuild.get(30, TimeUnit.SECONDS);
-    } finally {
-      release.countDown();
-      pool.shutdownNow();
-    }
-  }
-
-  @Test
-  void aPutBesideARebuildIsNotHeldByItsEmbeddingAndTheRebuildRetries() throws Exception {
-    var embedder = new Staged();
-    try (var memory = memory(embedder)) {
-      igor(memory);
-      writeWhileARebuildEmbeds(
-          memory,
-          embedder,
-          () ->
-              memory.supersede(
-                  SELF,
-                  JORDAN,
-                  "spouse",
-                  null,
-                  claim("spouse-2", "igor-of-kiev", "spouse", "Nadia of Kiev", 4)));
-      assertThat(memory.trunkEmbeddingRetries()).isPositive();
-      var igor = currentTrunks(memory).stream().filter(t -> t.content().contains("Kyiv")).toList();
-      assertThat(igor).hasSize(1);
-      assertThat(igor.getFirst().content())
-          .contains("Nadia of Kiev [current]")
-          .doesNotContain("Olga of Kiev [current]");
-      assertNoStaleEmbedding(memory);
-    }
-  }
-
-  @Test
-  void aDeleteBesideARebuildIsNotHeldByItsEmbeddingAndTheRebuildRetries() throws Exception {
-    var embedder = new Staged();
-    try (var memory = memory(embedder)) {
-      igor(memory);
-      writeWhileARebuildEmbeds(
-          memory,
-          embedder,
-          () ->
-              assertThat(
-                      memory.invalidate(SELF, JORDAN, "birth", InvalidationReason.RETRACTED, null))
-                  .isTrue());
-      assertThat(memory.trunkEmbeddingRetries()).isPositive();
-      for (var trunk : currentTrunks(memory)) {
-        assertThat(com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk))
-            .as(trunk.content())
-            .doesNotContain("birth");
-        assertThat(trunk.content()).doesNotContain("Novgorod");
-      }
-      assertThat(currentTrunks(memory)).anyMatch(t -> t.content().contains("Kyiv"));
-      assertNoStaleEmbedding(memory);
-    }
-  }
-
-  /**
    * Two supersessions of claims one trunk cites: the first's re-derivation is parked in the
    * embedder, outside the lock, while the second commits. The first then finds the trunk changed,
    * prepares again and commits over it, so the one current trunk carries both new values.
@@ -318,23 +228,26 @@ class OptimisticTrunkEmbeddingTest {
   }
 
   /**
-   * A rebuild whose trunk changes during every optimistic preparation: after the bounded number of
-   * attempts it commits under the lock, as the design before #656 did, and says so in the counters.
+   * A supersession's re-derivation whose trunk changes during every preparation: after {@link
+   * Memory#MAX_TRUNK_EMBEDDING_ATTEMPTS} stale preparations it commits under the lock, as before
+   * #656, and the counters say so. Each intervening write is another thread's supersession, so it
+   * takes the lock as a real concurrent write does.
    */
   @Test
-  void aRebuildThatKeepsLosingTheRaceCommitsUnderTheLockAfterTheLimit() throws Exception {
+  void aReDerivationThatKeepsLosingTheRaceCommitsUnderTheLockAfterTheLimit() throws Exception {
     var embedder = new Staged();
     try (var memory = memory(embedder)) {
-      igor(memory);
+      memory.remember(SELF, claim("spouse", "igor-of-kiev", "spouse", "Olga of Kiev", 1));
+      memory.remember(SELF, claim("birth", "igor-of-kiev", "birth-place", "Novgorod", 2));
+      rebuild(memory);
+      var racing = new AtomicReference<Thread>();
       var outside = new AtomicInteger();
       var writer = Executors.newSingleThreadExecutor();
       try {
-        // Each optimistic preparation of the Kyiv trunk sees a new spouse written meanwhile, by
-        // another thread so the write takes the lock as a real concurrent write would.
         embedder.when.set(
             text ->
-                text.contains(" — ")
-                    && text.contains("Kyiv")
+                Thread.currentThread() == racing.get()
+                    && text.contains(" — ")
                     && outside.get() < Memory.MAX_TRUNK_EMBEDDING_ATTEMPTS);
         embedder.hook.set(
             () -> {
@@ -346,30 +259,38 @@ class OptimisticTrunkEmbeddingTest {
                             memory.supersede(
                                 SELF,
                                 JORDAN,
-                                n == 1 ? "spouse" : "spouse-" + (n - 1),
+                                n == 1 ? "birth" : "birth-" + (n - 1),
                                 null,
                                 claim(
-                                    "spouse-" + n,
+                                    "birth-" + n,
                                     "igor-of-kiev",
-                                    "spouse",
-                                    "Wife " + n + " of Kiev",
+                                    "birth-place",
+                                    "Town " + n,
                                     10 + n)))
                     .get(10, TimeUnit.SECONDS);
               } catch (Exception failed) {
                 throw new IllegalStateException(failed);
               }
             });
-        rebuild(memory);
+        racing.set(Thread.currentThread());
+        memory.supersede(
+            SELF,
+            JORDAN,
+            "spouse",
+            null,
+            claim("spouse-2", "igor-of-kiev", "spouse", "Nadia of Kiev", 4));
       } finally {
+        racing.set(null);
         writer.shutdownNow();
       }
       assertThat(outside.get()).isEqualTo(Memory.MAX_TRUNK_EMBEDDING_ATTEMPTS);
       assertThat(memory.trunkEmbeddingRetries()).isEqualTo(Memory.MAX_TRUNK_EMBEDDING_ATTEMPTS);
       assertThat(memory.trunkEmbeddingLockFallbacks()).isEqualTo(1);
-      var last = "Wife " + Memory.MAX_TRUNK_EMBEDDING_ATTEMPTS + " of Kiev [current]";
-      var igor = currentTrunks(memory).stream().filter(t -> t.content().contains("Kyiv")).toList();
+      var igor = currentTrunks(memory).stream().filter(t -> t.content().contains("igor")).toList();
       assertThat(igor).hasSize(1);
-      assertThat(igor.getFirst().content()).contains(last);
+      assertThat(igor.getFirst().content())
+          .contains("Nadia of Kiev [current]")
+          .contains("Town " + Memory.MAX_TRUNK_EMBEDDING_ATTEMPTS + " [current]");
       assertNoStaleEmbedding(memory);
     }
   }
