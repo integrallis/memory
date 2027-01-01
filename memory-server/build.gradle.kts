@@ -3,6 +3,8 @@
 // MemoryAgentBench first — can benchmark this system and the reference apples-to-apples.
 // An application: excluded from the library gates, never published.
 
+import java.util.Properties
+
 plugins {
     java
     jacoco
@@ -48,6 +50,8 @@ dependencies {
     )
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // RealWeightsTrap and RealWeightsDiscovery (the real-weights split) use the launcher API.
+    testImplementation("org.junit.platform:junit-platform-launcher")
     // The object-store floor's restore against a real S3-compatible server (#61): SeaweedFS in a
     // container, version from Spring Boot's dependency management. Skipped without Docker
     // locally; CI (ubuntu runners, Docker present) runs it and fails if Docker is missing there.
@@ -127,7 +131,61 @@ tasks.withType<Test> {
 // A test that opens real model weights runs in its own JVM with its own heap, one class per JVM, not
 // in the shared test JVM beside every cached Spring context, where whether a model fits depended on
 // which tests ran first (LocalModelsContextBoundTest: OutOfMemoryError on CI). Such a class carries
-// @Tag("real-weights"); RealWeightsTestsRunAloneTest fails any class that opens weights without it.
+// the JUnit tag "real-weights" in any form JUnit honours (inherited, @Nested, meta-annotation).
+//
+// - `test` excludes the tag, and points ModelJars' weights cache at a path below a regular file, so
+//   any route that reaches real weights there fails; RealWeightsTrap records each test whose
+//   failure or abort names that path, and `test` fails when any did.
+// - realWeightsClasses asks JUnit which classes carry the tag; realWeightsTest runs exactly those,
+//   one JVM per class.
+// - verifyRealWeightsSplit reads both tasks' results: no class in both, every tagged class in
+//   realWeightsTest, and each tag-shape fixture in the task real-weights-fixtures.properties names.
+val realWeightsTrapDir = layout.buildDirectory.dir("real-weights-trap")
+val realWeightsTrapFile = realWeightsTrapDir.map { it.file("not-a-directory") }
+val realWeightsTrapCache = realWeightsTrapFile.map { it.asFile.resolve("cache").absolutePath }
+val realWeightsViolations = realWeightsTrapDir.map { it.file("violations.txt") }
+val realWeightsClassList = layout.buildDirectory.file("real-weights/classes.txt")
+
+tasks.named<Test>("test") {
+    useJUnitPlatform { excludeTags("real-weights") }
+    val trapFile = realWeightsTrapFile
+    val violations = realWeightsViolations
+    systemProperty("modeljars.cache", realWeightsTrapCache.get())
+    systemProperty("memory.test.realWeightsTrap", realWeightsTrapCache.get())
+    systemProperty("memory.test.realWeightsViolations", violations.get().asFile.absolutePath)
+    doFirst {
+        val file = trapFile.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText("A regular file, so no weights cache can be created below it.\n")
+        violations.get().asFile.delete()
+    }
+    doLast {
+        val file = violations.get().asFile
+        if (file.isFile && file.readText().isNotBlank()) {
+            throw GradleException(
+                "tests in the shared test JVM tried to open real model weights:\n" + file.readText()
+            )
+        }
+    }
+}
+
+val realWeightsClasses =
+    tasks.register<JavaExec>("realWeightsClasses") {
+        group = "verification"
+        description = "Lists the test classes JUnit resolves the real-weights tag on."
+        classpath = sourceSets["test"].runtimeClasspath
+        mainClass = "com.integrallis.memory.server.realweights.RealWeightsDiscovery"
+        val classDirs = sourceSets["test"].output.classesDirs
+        val out = realWeightsClassList
+        inputs.files(classDirs)
+        outputs.file(out)
+        argumentProviders.add(
+            CommandLineArgumentProvider {
+                listOf(out.get().asFile.absolutePath) + classDirs.files.map { it.absolutePath }
+            }
+        )
+    }
+
 val realWeightsTest =
     tasks.register<Test>("realWeightsTest") {
         group = "verification"
@@ -135,37 +193,76 @@ val realWeightsTest =
         testClassesDirs = sourceSets["test"].output.classesDirs
         classpath = sourceSets["test"].runtimeClasspath
         useJUnitPlatform { includeTags("real-weights") }
-        // Gradle forks per scanned class, and the tag is only seen inside the fork; without this
-        // filter forkEvery = 1 would start a JVM for every test class. Narrowed to the classes that
-        // carry the tag, read from the sources RealWeightsTestsRunAloneTest checks.
-        val testSources = layout.projectDirectory.dir("src/test/java")
-        inputs.dir(testSources)
+        dependsOn(realWeightsClasses)
+        val list = realWeightsClassList
+        inputs.file(list)
+        // Gradle forks per scanned class, and the tag is only seen inside the fork: without this
+        // filter forkEvery = 1 would start a JVM for every test class in the module.
         doFirst {
-            val root = testSources.asFile
-            val tagged =
-                root
-                    .walkTopDown()
-                    .filter { it.isFile && it.name.endsWith(".java") }
-                    .filter { file -> file.readLines().any { it.trim() == "@Tag(\"real-weights\")" } }
-                    .map { it.relativeTo(root).path.removeSuffix(".java").replace(File.separatorChar, '.') }
-                    .toList()
+            val tagged = list.get().asFile.readLines().filter { it.isNotBlank() }
             if (tagged.isEmpty()) {
-                throw GradleException("realWeightsTest: no test class carries @Tag(\"real-weights\")")
+                throw GradleException("realWeightsTest: JUnit resolves the real-weights tag on no class")
             }
             tagged.forEach { (this as Test).filter.includeTestsMatching(it) }
             logger.lifecycle("realWeightsTest: one JVM per class for " + tagged.joinToString())
         }
         forkEvery = 1
         maxHeapSize = "2g"
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
         mustRunAfter(tasks.test)
     }
 
-tasks.named<Test>("test") { useJUnitPlatform { excludeTags("real-weights") } }
+val verifyRealWeightsSplit =
+    tasks.register("verifyRealWeightsSplit") {
+        group = "verification"
+        description = "Every test class ran in exactly one of test and realWeightsTest, as tagged."
+        dependsOn(tasks.test, realWeightsTest, realWeightsClasses)
+        val shared = layout.buildDirectory.dir("test-results/test")
+        val alone = layout.buildDirectory.dir("test-results/realWeightsTest")
+        val list = realWeightsClassList
+        val fixtures = layout.projectDirectory.file("src/test/resources/real-weights-fixtures.properties")
+        inputs.dir(shared)
+        inputs.dir(alone)
+        inputs.file(list)
+        inputs.file(fixtures)
+        doLast {
+            fun ran(dir: File): Set<String> {
+                val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+                return (dir.listFiles { f -> f.name.endsWith(".xml") } ?: emptyArray()).flatMap { xml ->
+                    val cases = factory.newDocumentBuilder().parse(xml).getElementsByTagName("testcase")
+                    (0 until cases.length).map { cases.item(it).attributes.getNamedItem("classname").nodeValue }
+                }.toSet()
+            }
+            val inShared = ran(shared.get().asFile)
+            val inAlone = ran(alone.get().asFile)
+            val tagged = list.get().asFile.readLines().filter { it.isNotBlank() }.toSet()
+            val problems = mutableListOf<String>()
+            (inShared intersect inAlone).forEach { problems += "$it ran in both test and realWeightsTest" }
+            (tagged - inAlone).forEach { problems += "$it carries the real-weights tag but did not run in realWeightsTest" }
+            (inAlone - tagged).forEach { problems += "$it ran in realWeightsTest but JUnit resolves no real-weights tag on it" }
+            val expected = Properties().apply { fixtures.asFile.reader().use { load(it) } }
+            for (name in expected.stringPropertyNames().sorted()) {
+                val want = expected.getProperty(name)
+                val where = listOfNotNull("test".takeIf { name in inShared }, "realWeightsTest".takeIf { name in inAlone })
+                if (where != listOf(want)) {
+                    problems += "fixture $name ran in $where, expected [$want]"
+                }
+            }
+            if (problems.isNotEmpty()) {
+                throw GradleException("real-weights split:\n" + problems.joinToString("\n"))
+            }
+            logger.lifecycle(
+                "real-weights split: ${inAlone.size} classes alone, ${inShared.size} shared, " +
+                    "${expected.size} fixtures where expected"
+            )
+        }
+    }
 
-tasks.named("check") { dependsOn(realWeightsTest) }
+tasks.named("check") { dependsOn(realWeightsTest, verifyRealWeightsSplit) }
 
 tasks.jacocoTestReport {
-    dependsOn(tasks.test)
+    dependsOn(tasks.test, realWeightsTest)
+    executionData(tasks.test.get(), realWeightsTest.get())
     reports {
         xml.required = true
         html.required = true
