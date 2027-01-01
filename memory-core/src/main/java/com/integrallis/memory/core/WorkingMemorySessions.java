@@ -2973,6 +2973,44 @@ public final class WorkingMemorySessions {
                     asked.add(question);
                   }
                 });
+            // Each tool result binds to the most recent unmatched call with its id (rr3 #861). Ids
+            // repeat (a local model numbers each response's calls from zero), so a match is
+            // consumed, and one made while two calls with the id are open is ambiguous, as is
+            // every later match of that id until none is open.
+            var boundTo = new int[turns.size()];
+            var ambiguous = new boolean[turns.size()];
+            java.util.Arrays.fill(boundTo, -1);
+            // Where each call turn's round trip is still open: the last result bound to it, or
+            // past the transcript while a call it opened has no result yet.
+            var openUntil = new int[turns.size()];
+            var open = new HashMap<String, java.util.ArrayDeque<Integer>>();
+            var tainted = new java.util.HashSet<String>();
+            for (int k = 0; k < turns.size(); k++) {
+              var turn = turns.get(k);
+              if (turn.role() == MemoryMessage.Role.ASSISTANT) {
+                for (var callId : callIdsOf(turn, memory.data()))
+                  open.computeIfAbsent(callId, x -> new java.util.ArrayDeque<>()).push(k);
+              } else if (turn.role() == MemoryMessage.Role.TOOL) {
+                var call = -1;
+                for (var callId : callIdsOf(turn, memory.data())) {
+                  var waiting = open.get(callId);
+                  if (waiting == null || waiting.isEmpty()) {
+                    call = -1;
+                    break;
+                  }
+                  if (waiting.size() > 1) tainted.add(callId);
+                  if (tainted.contains(callId)) ambiguous[k] = true;
+                  var matched = waiting.pop();
+                  if (waiting.isEmpty()) tainted.remove(callId);
+                  if (call != -1 && call != matched) ambiguous[k] = true;
+                  call = matched;
+                }
+                boundTo[k] = call;
+                if (call != -1) openUntil[call] = Math.max(openUntil[call], k);
+              }
+            }
+            for (var stillOpen : open.values())
+              for (var call : stillOpen) openUntil[call] = Integer.MAX_VALUE;
             for (int i = 0; i < turns.size(); i++) {
               var question = turns.get(i);
               if (question.role() != MemoryMessage.Role.USER) continue;
@@ -2989,14 +3027,14 @@ public final class WorkingMemorySessions {
                 // answers (a tool call) and comes before its last one (the final answer); one after
                 // the last linked answer means no final answer is held, and one after anything else
                 // may be another request's: both undecidable, so refused (rr #861).
-                // With call ids (rr2 #861), a tool result is this question's only when its ids were
-                // opened by the question's own linked calls.
-                var opened = new java.util.HashSet<String>();
-                for (var turn : turns) {
-                  if (question.turnId().equals(linked.get(turn.turnId())))
-                    opened.addAll(callIdsOf(turn, memory.data()));
+                // With call ids, a tool result is this question's only when it binds to one of the
+                // question's own linked calls (rr2, rr3 #861).
+                var linkedCalls = new java.util.HashSet<Integer>();
+                for (int k = 0; k < turns.size(); k++) {
+                  if (question.turnId().equals(linked.get(turns.get(k).turnId())))
+                    linkedCalls.add(k);
                 }
-                var taken = new java.util.HashSet<String>();
+                var taken = new java.util.HashSet<Integer>();
                 var trip = false;
                 var decided = true;
                 for (int j = i + 1; j < turns.size(); j++) {
@@ -3011,25 +3049,38 @@ public final class WorkingMemorySessions {
                     trip = question.turnId().equals(linked.get(next.turnId()));
                   }
                   if (next.role() == MemoryMessage.Role.TOOL) {
-                    var answers = callIdsOf(next, memory.data());
-                    if (!trip || j > lastAnswer || !opened.containsAll(answers)) {
+                    var own =
+                        !ambiguous[j]
+                            && (boundTo[j] == -1
+                                ? callIdsOf(next, memory.data()).isEmpty()
+                                : linkedCalls.contains(boundTo[j]));
+                    if (!trip || j > lastAnswer || !own) {
                       decided = false;
                       break;
                     }
-                    taken.add(next.turnId());
+                    taken.add(j);
                   }
                 }
-                if (decided && toolResultMayBeOurs(turns, i + 1, taken, opened, memory.data()))
-                  decided = false;
+                // Past the question, a result of its calls it did not take, an ambiguous one, or
+                // one bound to no call may be its round trip's.
+                for (int k = i + 1; decided && k < turns.size(); k++) {
+                  if (turns.get(k).role() != MemoryMessage.Role.TOOL || taken.contains(k)) continue;
+                  if (ambiguous[k] || boundTo[k] == -1 || linkedCalls.contains(boundTo[k]))
+                    decided = false;
+                }
                 if (decided) {
-                  taken.forEach(id -> of.get(ref.apply(question.turnId())).add(ref.apply(id)));
+                  for (var k : taken)
+                    of.get(ref.apply(question.turnId())).add(ref.apply(turns.get(k).turnId()));
                 } else {
                   unresolved.add(ref.apply(question.turnId()));
                 }
                 continue;
               }
               var author = memory.data().get(stamp + question.turnId());
+              // An earlier round trip still waiting for a result when this question is asked may
+              // be answered by the assistant turns that follow it (rr3 #861): undecidable.
               var doubtful = false;
+              for (int k = 0; k < i; k++) if (openUntil[k] > i) doubtful = true;
               for (int j = i + 1; j < turns.size(); j++) {
                 var next = turns.get(j);
                 if (next.role() == MemoryMessage.Role.ASSISTANT) {
@@ -3050,9 +3101,20 @@ public final class WorkingMemorySessions {
                   var decidable = true;
                   while (end + 1 < turns.size()
                       && turns.get(end + 1).role() != MemoryMessage.Role.USER) {
+                    var current = turns.get(end);
                     var after = turns.get(end + 1);
+                    // The final answer, an assistant turn that opens no call, ends the round trip
+                    // (rr3 #861), unless an id-less result follows it (then it may be a call whose
+                    // id was not kept); an assistant turn right after it is a second answer,
+                    // undecidable.
+                    if (current.role() == MemoryMessage.Role.ASSISTANT
+                        && callIdsOf(current, memory.data()).isEmpty()
+                        && (after.role() != MemoryMessage.Role.TOOL || boundTo[end + 1] != -1)) {
+                      if (after.role() == MemoryMessage.Role.ASSISTANT) decidable = false;
+                      break;
+                    }
                     if (after.role() == MemoryMessage.Role.ASSISTANT
-                        && (turns.get(end).role() == MemoryMessage.Role.ASSISTANT
+                        && (current.role() == MemoryMessage.Role.ASSISTANT
                             || linked.containsKey(after.turnId()))) {
                       decidable = false;
                       break;
@@ -3060,29 +3122,29 @@ public final class WorkingMemorySessions {
                     reply.add(after);
                     end++;
                   }
-                  if (turns.get(end).role() != MemoryMessage.Role.ASSISTANT) decidable = false;
-                  // Tool results bind to calls by id (rr2 #861): one in the run must answer a call
+                  // It must end in a final answer: one that opens a call has its results elsewhere.
+                  if (turns.get(end).role() != MemoryMessage.Role.ASSISTANT
+                      || !callIdsOf(turns.get(end), memory.data()).isEmpty()) decidable = false;
+                  // Tool results bind to calls (rr2, rr3 #861): one in the run must bind to a call
                   // of the run; one with no id in it is this run's only when no earlier question
-                  // could have opened it. Outside the run, one bound to this run's calls, or bound
-                  // to nothing, may be this round trip's.
-                  var opened = new java.util.HashSet<String>();
-                  var taken = new java.util.HashSet<String>();
-                  for (var turn : reply) {
-                    if (turn.role() == MemoryMessage.Role.ASSISTANT)
-                      opened.addAll(callIdsOf(turn, memory.data()));
-                    taken.add(turn.turnId());
-                  }
+                  // could have opened it. Past the question, a result of the run's calls outside
+                  // it, an ambiguous one, or one bound to no call may be this round trip's.
                   var earlierQuestion = false;
                   for (int k = 0; k < i; k++)
                     if (turns.get(k).role() == MemoryMessage.Role.USER) earlierQuestion = true;
-                  for (var turn : reply) {
-                    if (turn.role() != MemoryMessage.Role.TOOL) continue;
-                    var answers = callIdsOf(turn, memory.data());
-                    if (answers.isEmpty() ? earlierQuestion : !opened.containsAll(answers))
+                  for (int k = j; k <= end; k++) {
+                    if (turns.get(k).role() != MemoryMessage.Role.TOOL) continue;
+                    if (ambiguous[k]
+                        || (boundTo[k] == -1
+                            ? earlierQuestion || !callIdsOf(turns.get(k), memory.data()).isEmpty()
+                            : boundTo[k] < j || boundTo[k] > end)) decidable = false;
+                  }
+                  for (int k = i + 1; k < turns.size(); k++) {
+                    if (turns.get(k).role() != MemoryMessage.Role.TOOL || (k >= j && k <= end))
+                      continue;
+                    if (ambiguous[k] || boundTo[k] == -1 || (boundTo[k] >= j && boundTo[k] <= end))
                       decidable = false;
                   }
-                  if (toolResultMayBeOurs(turns, i + 1, taken, opened, memory.data()))
-                    decidable = false;
                   if (doubtful || !decidable) {
                     unresolved.add(ref.apply(question.turnId()));
                   } else {
@@ -3104,26 +3166,6 @@ public final class WorkingMemorySessions {
           }
           return new Replies(of, unresolved);
         });
-  }
-
-  /**
-   * Whether a tool result at or after {@code from}, outside {@code taken}, may belong to a round
-   * trip whose calls opened {@code opened} (rr2 #861): one bound to any of those ids, or one bound
-   * to no id at all, since then nothing shows whose call it answers.
-   */
-  private boolean toolResultMayBeOurs(
-      List<MemoryMessage> turns,
-      int from,
-      java.util.Set<String> taken,
-      java.util.Set<String> opened,
-      Map<String, String> data) {
-    for (int k = from; k < turns.size(); k++) {
-      var turn = turns.get(k);
-      if (turn.role() != MemoryMessage.Role.TOOL || taken.contains(turn.turnId())) continue;
-      var answers = callIdsOf(turn, data);
-      if (answers.isEmpty() || !java.util.Collections.disjoint(answers, opened)) return true;
-    }
-    return false;
   }
 
   /** Validates complete plain-text session coverage before a selected erasure mutates any store. */

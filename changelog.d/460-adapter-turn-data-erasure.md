@@ -15,3 +15,6 @@
   data holds, and the LangChain4j chat memory registers them. A round trip takes exactly the results
   its own calls opened; an interleaving of two invocations, or a result with no id past an earlier
   question, refuses.
+  Call ids need not be unique: a result binds to the most recent call with its id still waiting,
+  two such calls waiting at once make the binding doubtful, and one person's repeated round trips
+  with the same synthetic ids (as a local model mints them) are erased.
