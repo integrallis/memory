@@ -275,17 +275,19 @@ public final class MemoryStore implements AutoCloseable {
   static final String RECENCY_LOOKAHEAD_PROPERTY = "memory.bench.recencyLookahead";
 
   /**
-   * How many fused places hybrid recall re-ranks by fused score when no blend applies (#844): place
-   * n takes the best fused score among the first {@code n + FUSED_RERANK_WINDOW} positions not yet
-   * placed. {@code fuseByPlace} gives place n the score summed over only the first {@code n x
-   * perPlace} entries of each ranking, so a later place can carry a higher fused score than an
-   * earlier one; this step puts it first. It was a side effect of the recency lookahead until #844
-   * and is kept as its own step because #723's record measured it to help MRR on LongMemEval-S and
+   * The fused-score re-rank's default window (#844), {@link
+   * RetrievalSettings#DEFAULT_FUSED_RERANK_WINDOW}; the window a store uses is its settings' {@link
+   * RetrievalSettings#fusedRerankWindow()}. With no recency or importance blend, place n takes the
+   * best fused score among the first {@code n + window} positions not yet placed: {@code
+   * fuseByPlace} gives place n the score summed over only the first {@code n x perPlace} entries of
+   * each ranking, so a later place can carry a higher fused score than an earlier one, and this
+   * step puts it first. It was a side effect of the recency lookahead until #844, and is kept as
+   * its own switchable step because #723's record measured it to help MRR on LongMemEval-S and
    * LoCoMo. A single channel's scores fall with position, so there it changes nothing. With a
-   * recency or importance blend, the blend's own placement (within {@link #RECENCY_LOOKAHEAD})
-   * already orders by fused relevance and this step is not applied separately.
+   * blend, the blend's own placement (within {@link #RECENCY_LOOKAHEAD}) already orders by fused
+   * relevance and this step is not applied separately.
    */
-  public static final int FUSED_RERANK_WINDOW = 9;
+  public static final int FUSED_RERANK_WINDOW = RetrievalSettings.DEFAULT_FUSED_RERANK_WINDOW;
 
   /**
    * The lookahead this store places with and fetches for: {@link #RECENCY_LOOKAHEAD}, or {@link
@@ -9525,7 +9527,7 @@ public final class MemoryStore implements AutoCloseable {
    * fused-score re-rank's own window (#844), so with no blend the lookahead changes nothing.
    */
   private int placementWindow() {
-    return blends() ? recencyLookahead : FUSED_RERANK_WINDOW;
+    return blends() ? recencyLookahead : settings.fusedRerankWindow();
   }
 
   /** A hydrated hit in retrieval order, before recency and importance are blended. */
@@ -9549,12 +9551,13 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * The fused-score re-rank (#844): place n is the best fused score among the first {@code n +}
-   * {@link #FUSED_RERANK_WINDOW} positions not yet placed, ties by id. The same construction as the
-   * blend's placement, with relevance alone as the key, so results are those recall gave before the
-   * step was named (pinned by {@code FusedScoreRerankTest}).
+   * {@link RetrievalSettings#fusedRerankWindow()} positions not yet placed, ties by id; a window of
+   * 0 leaves fused place order. The same construction as the blend's placement, with relevance
+   * alone as the key, so results are those recall gave before the step was named (pinned by {@code
+   * FusedScoreRerankTest}).
    */
   private List<MemoryRecord> rerankByFusedScore(List<RankedHit> inPositionOrder, int window) {
-    return placeWithin(inPositionOrder, window, FUSED_RERANK_WINDOW, null);
+    return placeWithin(inPositionOrder, window, settings.fusedRerankWindow(), null);
   }
 
   /**
