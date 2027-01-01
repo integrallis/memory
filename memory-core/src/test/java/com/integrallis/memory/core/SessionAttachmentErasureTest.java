@@ -93,6 +93,29 @@ class SessionAttachmentErasureTest {
     }
   }
 
+  /** #460: an attachment linked to its turn goes with its session and with its segment. */
+  @Test
+  void aLinkedAttachmentGoesWithItsSessionAndItsSegment() {
+    try (var store = store()) {
+      var documents = new InMemoryDocumentStore();
+      var sessions = new WorkingMemorySessions(documents, store);
+      var other = MemoryScope.of("acme", "riley").withSession("s1");
+      sessions.save(WorkingMemory.create(SESSION, NOW));
+      var id = sessions.putAttachment(SESSION, "t1", "private image");
+      sessions.putAttachment(other, "t1", "private image");
+      assertThat(sessions.attachment(SESSION, id)).contains("private image");
+      store.beginErasure(SESSION, "erase", NOW, "test");
+      assertThat(sessions.attachment(SESSION, id)).isEmpty();
+      assertThat(sessions.attachment(other, id)).contains("private image");
+      sessions.eraseRestored(SESSION, store.erasureEpoch(SESSION));
+      assertThat(documents.keysWithPrefix("wm-attachment")).hasSize(1);
+
+      sessions.save(WorkingMemory.create(other, NOW));
+      sessions.delete(other, NOW);
+      assertThat(documents.keysWithPrefix("wm-attachment")).isEmpty();
+    }
+  }
+
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.ValueSource(strings = {"legacy image", "~999~private image"})
   void legacyUnstampedAttachmentsAreEpochZero(String content) {
