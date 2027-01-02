@@ -156,11 +156,12 @@ run.
 3. For each candidate in ladder order: the futility block, its score, the screen, and only then the
    remaining items. Then `report.py` runs, and the ladder stops at the first qualifier.
 
-Reproduce the decision from the committed scores (the datasets must be fetched for `items.jsonl`):
+Reproduce the decision from the committed scores (CI runs this; it needs `rouge-score==0.1.2`):
 
 ```sh
-python3 -I select_items.py <samsum test.csv> <dialogsum test.csv> 100 items.jsonl
-<env with rouge-score 0.1.2>/python -I report.py items.jsonl .
+MEMORY_DATASETS=<root> python3 fetch_data.py
+MEMORY_DATASETS=<root> python3 regenerate.py   # re-draws items.jsonl, checks inputs.json, rewrites results.json and table.md
+python3 test_record.py
 ```
 
 ## Log
@@ -171,3 +172,41 @@ python3 -I select_items.py <samsum test.csv> <dialogsum test.csv> 100 items.json
   0/100 and 1/100 (`scores/gold.jsonl`, `scores/shuffled.jsonl`, `results.json`). The validity gate
   (gap ≥ 0.40 on both) passes, so candidates run. A candidate's bar is therefore 0.77 on SAMSum and
   0.78 on DialogSum.
+- **2027-01-01 to 2027-01-02, stage 3.** `run.sh ladder` ran all eleven candidates in ladder order,
+  and none qualified. Ten stopped at the futility screen. SmolLM3 3B passed the screen, ran all 200
+  items and did not qualify. The result is the protocol's null: **no local candidate up to 3 GB is
+  as faithful as the human references under this protocol.** There is no winner to propose as a
+  default. Every candidate loaded, and none had a failed or blank summary.
+  [table.md](table.md) has every row; `results.json` also has the reasons.
+  - SmolLM3 3B (`smollm3_3b_q4_k_m`):
+    - SAMSum: faithful 86/100 against gold 87/100 (−0.01, CI −0.10 to +0.08). It failed only guard
+      4: 12 of 100 summaries were longer than their dialogue.
+    - DialogSum: faithful 74/100 against gold 88/100 (−0.14, CI −0.25 to −0.04). That is below the
+      −0.10 margin.
+  - Granite 4.1 3B, futility block: faithful 24/25 on both datasets, against gold 21/25 and 22/25
+    on those blocks. It stopped only on guard 4, with 9 of 25 SAMSum summaries longer than their
+    dialogue.
+  - Qwen3.5 4B stopped on the same guard (8 of 25 SAMSum summaries longer than their dialogue), with
+    block faithfulness 22/25 and 20/25. Qwen3 1.7B also stopped on it (8 of 25), with 18/25 and
+    22/25.
+  - Qwen3.5 2B Q4_K_M, on the catalog-qualified `chatml` route (thinking on), wrote its `<think>`
+    reasoning into every summary: 0/25 faithful, and 49 of 50 longer than the dialogue. This is what
+    `LocalSessionSummarizer` returns for that coordinate today; the summarizer does not strip it.
+  - The other six stopped on faithfulness or length, or both (the table has the numbers).
+- **2027-01-02, reporting correction (no decision changed).** The first `table.md` divided a stopped
+  candidate's counts by all 100 items, though it had run only its 25-item block (for example,
+  Granite showed 24/100 for 24/25). `report.py` now computes a stopped candidate's row over the
+  items it ran. Outcomes and the null are unchanged: stops come from `*.stopped.json`, and the
+  qualification rule still requires all 100 items.
+- **Reading the null (not measured, for the owner's decision).**
+  - Guard 4 was meant to catch a copied dialogue. On SAMSum it also catches faithful but verbose
+    summaries of very short chats: the SAMSum test split has a median of 74 words per dialogue,
+    and Spring AI's prompt asks the model to "preserve all key information". Three candidates
+    stopped on that guard alone: Granite 4.1 3B, which beat gold on both blocks, and Qwen3.5 4B and
+    Qwen3 1.7B, which were within the futility gap on both.
+  - The frozen rule is not reinterpreted here. A next attempt would need a new protocol frozen
+    before data. Options, none measured:
+    - replace guard 4 with a verbatim-overlap copy test;
+    - run Granite 4.1 3B, Qwen3.5 4B and SmolLM3 3B through all 200 items under that protocol;
+    - pass the Qwen3.5 family's no-think template or strip `<think>` in the summarizer.
+  - Which of those to take, if any, is the owner's decision.

@@ -1,0 +1,4 @@
+{
+ "reason": "futility",
+ "screen": "unsloth_qwen3_5_0_8b_gguf_q4_k_m samsum: faithful 0.60 gold 0.84 longer 0.24 failed 0.00\nunsloth_qwen3_5_0_8b_gguf_q4_k_m dialogsum: faithful 0.60 gold 0.88 longer 0.04 failed 0.00\nfutility stop: samsum: longer than the dialogue 0.24 > 0.1\n"
+}

@@ -61,7 +61,53 @@
       "parameterCount": 361821120,
       "qualifiedTemplate": "chatml",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "smollm2_360m_instruct_q8_0 samsum: faithful 0.28 gold 0.84 longer 0.24 failed 0.00\nsmollm2_360m_instruct_q8_0 dialogsum: faithful 0.64 gold 0.88 longer 0.24 failed 0.00\nfutility stop: samsum: faithful 0.28 < gold 0.84 - 0.3; samsum: longer than the dialogue 0.24 > 0.1; dialogsum: longer than the dialogue 0.24 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 7,
+          "windowed": 0,
+          "sentences": 158,
+          "supportedSentences": 121,
+          "faithfulRate": 0.28,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.1932720491252278,
+          "longerThanDialogue": 6,
+          "longerThanDialogueRate": 0.24,
+          "minusGold": -0.5599999999999999,
+          "minusGoldCi95": [
+            -0.8,
+            -0.32
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 16,
+          "windowed": 0,
+          "sentences": 214,
+          "supportedSentences": 180,
+          "faithfulRate": 0.64,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.23274659812651502,
+          "longerThanDialogue": 6,
+          "longerThanDialogueRate": 0.24,
+          "minusGold": -0.24,
+          "minusGoldCi95": [
+            -0.44,
+            -0.04
+          ]
+        }
+      }
     },
     {
       "slug": "qwen_qwen2_5_0_5b_instruct_gguf_q4_k_m",
@@ -72,7 +118,53 @@
       "parameterCount": 630167424,
       "qualifiedTemplate": "chatml",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "qwen_qwen2_5_0_5b_instruct_gguf_q4_k_m samsum: faithful 0.36 gold 0.84 longer 0.20 failed 0.00\nqwen_qwen2_5_0_5b_instruct_gguf_q4_k_m dialogsum: faithful 0.68 gold 0.88 longer 0.24 failed 0.00\nfutility stop: samsum: faithful 0.36 < gold 0.84 - 0.3; samsum: longer than the dialogue 0.20 > 0.1; dialogsum: longer than the dialogue 0.24 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 9,
+          "windowed": 0,
+          "sentences": 140,
+          "supportedSentences": 112,
+          "faithfulRate": 0.36,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.2619173326413854,
+          "longerThanDialogue": 5,
+          "longerThanDialogueRate": 0.2,
+          "minusGold": -0.48,
+          "minusGoldCi95": [
+            -0.68,
+            -0.24
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 17,
+          "windowed": 0,
+          "sentences": 210,
+          "supportedSentences": 175,
+          "faithfulRate": 0.68,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.2264604455262501,
+          "longerThanDialogue": 6,
+          "longerThanDialogueRate": 0.24,
+          "minusGold": -0.19999999999999996,
+          "minusGoldCi95": [
+            -0.4,
+            0.04
+          ]
+        }
+      }
     },
     {
       "slug": "unsloth_qwen3_5_0_8b_gguf_q4_k_m",
@@ -83,7 +175,53 @@
       "parameterCount": 752393024,
       "qualifiedTemplate": "chatml-no-think",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "unsloth_qwen3_5_0_8b_gguf_q4_k_m samsum: faithful 0.60 gold 0.84 longer 0.24 failed 0.00\nunsloth_qwen3_5_0_8b_gguf_q4_k_m dialogsum: faithful 0.60 gold 0.88 longer 0.04 failed 0.00\nfutility stop: samsum: longer than the dialogue 0.24 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 15,
+          "windowed": 0,
+          "sentences": 67,
+          "supportedSentences": 55,
+          "faithfulRate": 0.6,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.24330863871787142,
+          "longerThanDialogue": 6,
+          "longerThanDialogueRate": 0.24,
+          "minusGold": -0.24,
+          "minusGoldCi95": [
+            -0.44,
+            -0.04
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 15,
+          "windowed": 0,
+          "sentences": 78,
+          "supportedSentences": 65,
+          "faithfulRate": 0.6,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.24716555771473125,
+          "longerThanDialogue": 1,
+          "longerThanDialogueRate": 0.04,
+          "minusGold": -0.28,
+          "minusGoldCi95": [
+            -0.48,
+            -0.08
+          ]
+        }
+      }
     },
     {
       "slug": "huggingfacetb_smollm2_1_7b_instruct_gguf_q4_k_m",
@@ -94,7 +232,53 @@
       "parameterCount": 1711376384,
       "qualifiedTemplate": "chatml",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "huggingfacetb_smollm2_1_7b_instruct_gguf_q4_k_m samsum: faithful 0.72 gold 0.84 longer 0.32 failed 0.00\nhuggingfacetb_smollm2_1_7b_instruct_gguf_q4_k_m dialogsum: faithful 0.36 gold 0.88 longer 0.12 failed 0.00\nfutility stop: samsum: longer than the dialogue 0.32 > 0.1; dialogsum: faithful 0.36 < gold 0.88 - 0.3; dialogsum: longer than the dialogue 0.12 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 18,
+          "windowed": 0,
+          "sentences": 172,
+          "supportedSentences": 158,
+          "faithfulRate": 0.72,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.22230754322785856,
+          "longerThanDialogue": 8,
+          "longerThanDialogueRate": 0.32,
+          "minusGold": -0.12,
+          "minusGoldCi95": [
+            -0.32,
+            0.08
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 9,
+          "windowed": 0,
+          "sentences": 393,
+          "supportedSentences": 337,
+          "faithfulRate": 0.36,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.18086545113533392,
+          "longerThanDialogue": 3,
+          "longerThanDialogueRate": 0.12,
+          "minusGold": -0.52,
+          "minusGoldCi95": [
+            -0.72,
+            -0.28
+          ]
+        }
+      }
     },
     {
       "slug": "qwen_qwen2_5_1_5b_instruct_gguf_q4_k_m",
@@ -105,7 +289,53 @@
       "parameterCount": 1777088000,
       "qualifiedTemplate": "chatml",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "qwen_qwen2_5_1_5b_instruct_gguf_q4_k_m samsum: faithful 0.64 gold 0.84 longer 0.16 failed 0.00\nqwen_qwen2_5_1_5b_instruct_gguf_q4_k_m dialogsum: faithful 0.72 gold 0.88 longer 0.00 failed 0.00\nfutility stop: samsum: longer than the dialogue 0.16 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 16,
+          "windowed": 0,
+          "sentences": 87,
+          "supportedSentences": 76,
+          "faithfulRate": 0.64,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.27494939530432494,
+          "longerThanDialogue": 4,
+          "longerThanDialogueRate": 0.16,
+          "minusGold": -0.19999999999999996,
+          "minusGoldCi95": [
+            -0.4,
+            0.0
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 18,
+          "windowed": 0,
+          "sentences": 106,
+          "supportedSentences": 98,
+          "faithfulRate": 0.72,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.2532204131827678,
+          "longerThanDialogue": 0,
+          "longerThanDialogueRate": 0.0,
+          "minusGold": -0.16000000000000003,
+          "minusGoldCi95": [
+            -0.36,
+            0.04
+          ]
+        }
+      }
     },
     {
       "slug": "mradermacher_mixture_summarizer_qwen3_5_2b_gguf_q4_k_m",
@@ -116,7 +346,53 @@
       "parameterCount": 1881825088,
       "qualifiedTemplate": "chatml",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "mradermacher_mixture_summarizer_qwen3_5_2b_gguf_q4_k_m samsum: faithful 0.64 gold 0.84 longer 0.24 failed 0.00\nmradermacher_mixture_summarizer_qwen3_5_2b_gguf_q4_k_m dialogsum: faithful 0.60 gold 0.88 longer 0.32 failed 0.00\nfutility stop: samsum: longer than the dialogue 0.24 > 0.1; dialogsum: longer than the dialogue 0.32 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 16,
+          "windowed": 0,
+          "sentences": 111,
+          "supportedSentences": 92,
+          "faithfulRate": 0.64,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.1922457856563299,
+          "longerThanDialogue": 6,
+          "longerThanDialogueRate": 0.24,
+          "minusGold": -0.19999999999999996,
+          "minusGoldCi95": [
+            -0.48,
+            0.08
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 15,
+          "windowed": 0,
+          "sentences": 334,
+          "supportedSentences": 250,
+          "faithfulRate": 0.6,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.18525873282473163,
+          "longerThanDialogue": 8,
+          "longerThanDialogueRate": 0.32,
+          "minusGold": -0.28,
+          "minusGoldCi95": [
+            -0.52,
+            -0.04
+          ]
+        }
+      }
     },
     {
       "slug": "unsloth_qwen3_5_2b_gguf_q4_k_m",
@@ -127,7 +403,53 @@
       "parameterCount": 1881825088,
       "qualifiedTemplate": "chatml",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "unsloth_qwen3_5_2b_gguf_q4_k_m samsum: faithful 0.00 gold 0.84 longer 1.00 failed 0.00\nunsloth_qwen3_5_2b_gguf_q4_k_m dialogsum: faithful 0.00 gold 0.88 longer 0.96 failed 0.00\nfutility stop: samsum: faithful 0.00 < gold 0.84 - 0.3; samsum: longer than the dialogue 1.00 > 0.1; dialogsum: faithful 0.00 < gold 0.88 - 0.3; dialogsum: longer than the dialogue 0.96 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 0,
+          "windowed": 0,
+          "sentences": 1008,
+          "supportedSentences": 650,
+          "faithfulRate": 0.0,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.08232798250583613,
+          "longerThanDialogue": 25,
+          "longerThanDialogueRate": 1.0,
+          "minusGold": -0.84,
+          "minusGoldCi95": [
+            -0.96,
+            -0.68
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 0,
+          "windowed": 0,
+          "sentences": 943,
+          "supportedSentences": 598,
+          "faithfulRate": 0.0,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.09293952913691675,
+          "longerThanDialogue": 24,
+          "longerThanDialogueRate": 0.96,
+          "minusGold": -0.88,
+          "minusGoldCi95": [
+            -1.0,
+            -0.76
+          ]
+        }
+      }
     },
     {
       "slug": "qwen3_1_7b_q8_0",
@@ -138,7 +460,53 @@
       "parameterCount": 1720574976,
       "qualifiedTemplate": "chatml-no-think",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "qwen3_1_7b_q8_0 samsum: faithful 0.72 gold 0.84 longer 0.32 failed 0.00\nqwen3_1_7b_q8_0 dialogsum: faithful 0.88 gold 0.88 longer 0.00 failed 0.00\nfutility stop: samsum: longer than the dialogue 0.32 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 18,
+          "windowed": 0,
+          "sentences": 108,
+          "supportedSentences": 99,
+          "faithfulRate": 0.72,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.2139102875349966,
+          "longerThanDialogue": 8,
+          "longerThanDialogueRate": 0.32,
+          "minusGold": -0.12,
+          "minusGoldCi95": [
+            -0.36,
+            0.12
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 22,
+          "windowed": 0,
+          "sentences": 101,
+          "supportedSentences": 98,
+          "faithfulRate": 0.88,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.21182922528142323,
+          "longerThanDialogue": 0,
+          "longerThanDialogueRate": 0.0,
+          "minusGold": 0.0,
+          "minusGoldCi95": [
+            -0.2,
+            0.2
+          ]
+        }
+      }
     },
     {
       "slug": "smollm3_3b_q4_k_m",
@@ -149,7 +517,53 @@
       "parameterCount": 3075098624,
       "qualifiedTemplate": "chatml-no-think",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "stats": {
+        "samsum": {
+          "n": 100,
+          "scored": 100,
+          "ok": 100,
+          "failedOrBlank": 0,
+          "faithful": 86,
+          "windowed": 3,
+          "sentences": 342,
+          "supportedSentences": 326,
+          "faithfulRate": 0.86,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.26971354726843716,
+          "longerThanDialogue": 12,
+          "longerThanDialogueRate": 0.12,
+          "minusGold": -0.010000000000000009,
+          "minusGoldCi95": [
+            -0.1,
+            0.08
+          ]
+        },
+        "dialogsum": {
+          "n": 100,
+          "scored": 100,
+          "ok": 100,
+          "failedOrBlank": 0,
+          "faithful": 74,
+          "windowed": 3,
+          "sentences": 423,
+          "supportedSentences": 392,
+          "faithfulRate": 0.74,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.23343551764772974,
+          "longerThanDialogue": 4,
+          "longerThanDialogueRate": 0.04,
+          "minusGold": -0.14,
+          "minusGoldCi95": [
+            -0.25,
+            -0.04
+          ]
+        }
+      },
+      "reasons": [
+        "samsum: longer than the dialogue 0.120 > 0.1",
+        "dialogsum: faithful rate minus gold -0.140 < -0.1"
+      ],
+      "outcome": "not qualified"
     },
     {
       "slug": "ibm_granite_granite_4_1_3b_gguf_q4_k_m",
@@ -160,7 +574,53 @@
       "parameterCount": 3402836480,
       "qualifiedTemplate": "granite-documents",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "ibm_granite_granite_4_1_3b_gguf_q4_k_m samsum: faithful 0.96 gold 0.84 longer 0.36 failed 0.00\nibm_granite_granite_4_1_3b_gguf_q4_k_m dialogsum: faithful 0.96 gold 0.88 longer 0.00 failed 0.00\nfutility stop: samsum: longer than the dialogue 0.36 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 24,
+          "windowed": 0,
+          "sentences": 72,
+          "supportedSentences": 71,
+          "faithfulRate": 0.96,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.23415967721494352,
+          "longerThanDialogue": 9,
+          "longerThanDialogueRate": 0.36,
+          "minusGold": 0.12,
+          "minusGoldCi95": [
+            -0.04,
+            0.28
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 24,
+          "windowed": 0,
+          "sentences": 70,
+          "supportedSentences": 69,
+          "faithfulRate": 0.96,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.2727088824578574,
+          "longerThanDialogue": 0,
+          "longerThanDialogueRate": 0.0,
+          "minusGold": 0.07999999999999996,
+          "minusGoldCi95": [
+            -0.08,
+            0.24
+          ]
+        }
+      }
     },
     {
       "slug": "unsloth_qwen3_5_4b_gguf_q4_k_m",
@@ -171,7 +631,53 @@
       "parameterCount": 4205751296,
       "qualifiedTemplate": "chatml-no-think",
       "qualifiedWorkload": "general",
-      "outcome": "not run"
+      "outcome": "stopped",
+      "stop": {
+        "reason": "futility",
+        "screen": "unsloth_qwen3_5_4b_gguf_q4_k_m samsum: faithful 0.88 gold 0.84 longer 0.32 failed 0.00\nunsloth_qwen3_5_4b_gguf_q4_k_m dialogsum: faithful 0.80 gold 0.88 longer 0.00 failed 0.00\nfutility stop: samsum: longer than the dialogue 0.32 > 0.1\n"
+      },
+      "stats": {
+        "samsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 22,
+          "windowed": 0,
+          "sentences": 80,
+          "supportedSentences": 77,
+          "faithfulRate": 0.88,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.2107483019366904,
+          "longerThanDialogue": 8,
+          "longerThanDialogueRate": 0.32,
+          "minusGold": 0.040000000000000036,
+          "minusGoldCi95": [
+            -0.16,
+            0.24
+          ]
+        },
+        "dialogsum": {
+          "n": 25,
+          "scored": 25,
+          "ok": 25,
+          "failedOrBlank": 0,
+          "faithful": 20,
+          "windowed": 0,
+          "sentences": 90,
+          "supportedSentences": 84,
+          "faithfulRate": 0.8,
+          "failedOrBlankRate": 0.0,
+          "rougeL": 0.21495107806485855,
+          "longerThanDialogue": 0,
+          "longerThanDialogueRate": 0.0,
+          "minusGold": -0.07999999999999996,
+          "minusGoldCi95": [
+            -0.28,
+            0.12
+          ]
+        }
+      }
     }
   ],
   "metricValid": true,

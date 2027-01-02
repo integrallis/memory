@@ -1,0 +1,4 @@
+{
+ "reason": "futility",
+ "screen": "ibm_granite_granite_4_1_3b_gguf_q4_k_m samsum: faithful 0.96 gold 0.84 longer 0.36 failed 0.00\nibm_granite_granite_4_1_3b_gguf_q4_k_m dialogsum: faithful 0.96 gold 0.88 longer 0.00 failed 0.00\nfutility stop: samsum: longer than the dialogue 0.36 > 0.1\n"
+}

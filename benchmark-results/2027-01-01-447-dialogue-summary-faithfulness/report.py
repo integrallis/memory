@@ -56,10 +56,13 @@ def bootstrap(pairs):
     return diffs[int(0.025 * BOOTSTRAP)], diffs[int(0.975 * BOOTSTRAP) - 1]
 
 
-def arm_stats(items, scored, gold, scorer, model_arm):
+def arm_stats(items, scored, gold, scorer, model_arm, scored_only=False):
+    """Per-dataset stats over every drawn item, or, for a stopped candidate, over those it ran."""
     out = {}
     for dataset in DATASETS:
         keys = [it["key"] for it in items if it["dataset"] == dataset]
+        if scored_only:
+            keys = [k for k in keys if k in scored]
         by_key = {it["key"]: it for it in items}
         missing = [k for k in keys if k not in scored]
         ok = [k for k in keys if k in scored and scored[k]["status"] == "ok"]
@@ -176,7 +179,8 @@ def main(argv):
         if not path.exists():
             entry.setdefault("outcome", "not run")
         else:
-            entry["stats"] = arm_stats(items, rows(path), gold, scorer, True)
+            # A stopped candidate ran only its futility block: its stats cover those items alone.
+            entry["stats"] = arm_stats(items, rows(path), gold, scorer, True, "stop" in entry)
             if "stop" not in entry:
                 entry["reasons"] = qualifies(entry["stats"])
                 entry["outcome"] = "qualified" if not entry["reasons"] else "not qualified"
