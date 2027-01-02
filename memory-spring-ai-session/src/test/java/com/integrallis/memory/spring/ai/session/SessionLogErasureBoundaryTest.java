@@ -295,6 +295,114 @@ class SessionLogErasureBoundaryTest {
     assertThat(logHolds("chat-1", "Brackenford217")).isTrue();
   }
 
+  /**
+   * #873 review: an erasure runs between a capturing service's log write and its capture, and an
+   * earlier guard fails, leaving it BEGUN. The watermark was recorded at the freeze, so the capture
+   * refuses the event, and the retry erases it from the log and certifies PURGED with nothing left.
+   */
+  @Test
+  void anErasureBetweenALogWriteAndItsCaptureLeavesNothing() throws Exception {
+    open("chat-1", "jordan");
+    var fire = new java.util.concurrent.atomic.AtomicBoolean(true);
+    var first = new AtomicReference<String>("none");
+    var delegate =
+        (org.springframework.ai.session.SessionService)
+            java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {org.springframework.ai.session.SessionService.class},
+                (proxy, method, args) -> {
+                  Object out;
+                  try {
+                    out = method.invoke(service, args);
+                  } catch (java.lang.reflect.InvocationTargetException failure) {
+                    throw failure.getCause();
+                  }
+                  if (method.getName().equals("appendEvent") && fire.getAndSet(false)) {
+                    during.set(
+                        () -> {
+                          throw new IllegalStateException("structured.log unavailable");
+                        });
+                    var erasure =
+                        new Thread(
+                            () -> {
+                              try {
+                                memory.eraseRecords(
+                                    OWNER, JORDAN, "jordan", Optional.empty(), "e-1");
+                                first.set("completed");
+                              } catch (RuntimeException failed) {
+                                first.set("failed");
+                              }
+                            });
+                    erasure.start();
+                    erasure.join(30_000);
+                  }
+                  return out;
+                });
+    var capturing =
+        new SessionEventCapture(memory, repository, "guest", java.time.Clock.systemUTC())
+            .decorate(delegate);
+
+    capturing.appendEvent(event("chat-1", "e1", "My code is Quillmarsh562"));
+
+    assertThat(first.get()).isEqualTo("failed");
+    assertThat(status()).isEqualTo(PurgeStatus.BEGUN);
+    assertThat(workingMemoryHolds(JORDAN, "chat-1", "Quillmarsh562")).isFalse();
+    var retry = memory.eraseRecords(OWNER, JORDAN, "jordan", Optional.empty(), "e-1");
+    memory.purgePending();
+    assertThat(retry.complete()).isTrue();
+    assertThat(status()).isEqualTo(PurgeStatus.PURGED);
+    assertThat(workingMemoryHolds(JORDAN, "chat-1", "Quillmarsh562")).isFalse();
+    assertThat(logHolds("chat-1", "Quillmarsh562")).isFalse();
+    assertThat(storeHolds("Quillmarsh562")).isFalse();
+  }
+
+  /**
+   * A turn of the author's, logged before the erasure, that enters working memory inside the
+   * erasure (after its selection was frozen) is held but not selected: the log's erasure refuses it
+   * rather than keep it and certify the erasure.
+   */
+  @Test
+  void aTurnHeldAfterTheFreezeBelowTheWatermarkRefuses() {
+    open("chat-1", "jordan");
+    say("chat-1", "e1", "Hello Willowglass");
+    repository.appendEvent(event("chat-1", "e2", "My code is Quillmarsh562"));
+    during.set(
+        () ->
+            memory.append(
+                OWNER,
+                JORDAN.withSession("chat-1"),
+                com.integrallis.memory.api.model.MemoryMessage.user(
+                        "My code is Quillmarsh562", java.time.Instant.now())
+                    .withId("e2")));
+
+    assertThatThrownBy(() -> memory.eraseRecords(OWNER, JORDAN, "jordan", Optional.empty(), "e-1"))
+        .hasMessageContaining("held in working memory but not in its selection");
+    assertThat(status()).isNotEqualTo(PurgeStatus.PURGED);
+  }
+
+  /**
+   * A repository opened before the erasure (another writer over the store) reads the floor the
+   * erasure stored: after a restore rolls the counter back, its writes still count above the
+   * watermark and the restore guards keep them.
+   */
+  @Test
+  void aRepositoryOpenedBeforeTheErasureReadsTheStoredFloor() {
+    open("chat-1", "jordan");
+    say("chat-1", "e1", "Secret Quillmarsh562");
+    var backup = new LinkedHashMap<String, String>();
+    store.keysWithPrefix("").forEach(key -> backup.put(key, store.get(key).orElseThrow()));
+    say("chat-1", "e2", "More Quillmarsh562");
+    try (var other = MemorySessionRepository.builder().documents(store).tenant("acme").build()) {
+      memory.eraseRecords(OWNER, JORDAN, "jordan", Optional.empty(), "e-1");
+      backup.forEach(store::put);
+      other.appendEvent(event("chat-1", "e3", "Written elsewhere Marigoldpass909"));
+    }
+    memory.erasurePurge().resume();
+
+    assertThat(logHolds("chat-1", "Quillmarsh562")).isFalse();
+    assertThat(logHolds("chat-1", "Marigoldpass909")).isTrue();
+  }
+
   /** Another principal's session stays, even when it quotes the author. */
   @Test
   void anotherPrincipalsSessionStays() {

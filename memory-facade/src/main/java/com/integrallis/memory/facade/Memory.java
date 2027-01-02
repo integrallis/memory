@@ -3137,6 +3137,11 @@ public final class Memory implements AutoCloseable {
                                 == com.integrallis.memory.api.erasure.PurgeStatus.PURGED) {
                               return certificate;
                             }
+                            // Before any store's guard runs (#873): a store records where the
+                            // frozen
+                            // selection stands in it, so a guard that fails first cannot leave it
+                            // only in memory.
+                            erasurePurge.freezeRecordErasure(certificate);
                             sessions.eraseRestored(certificate);
                             erasurePurge.eraseRecordGuards(certificate);
                             return certificate;

@@ -132,8 +132,14 @@ owner first stamps the events already written with the owner they had). The eras
 watermark with its selection, and a session's log writes take working memory's lock for the
 session, so none lands inside an erasure; no lock is held while a decorated service's delegate runs,
 so the delegate's work inside an append (Spring AI summarising a compaction with a model) never
-holds up an erasure, and a delegate may append to another session. An event written before the
-restore guards re-check a restored store still counts above every erasure's watermark. The principal's erasure takes, from every
+holds up an erasure, and a delegate may append to another session. The watermark is recorded when
+the selection is frozen, before any store's guard runs, so capture refuses an event from before it
+even when a guard fails and the erasure is retried; a turn of the author's that working memory
+holds below it but the selection does not name refuses the erasure. An event written after a
+restore rolled the event counter back still counts above every watermark the store records. A
+restored store must be re-checked by the restore guards (`erasurePurge().resume()`) before another
+repository writes to it: a repository that was already open reads the floor from the store, and a
+restore can roll that back too. The principal's erasure takes, from every
 session (a deleted one a restore brings back included), each of their events below the watermark
 that it selects, that working memory does not hold, or that is a recall, summary or compaction
 event; promotion counts stay, a turn the erasure keeps as a retained record's evidence stays,
