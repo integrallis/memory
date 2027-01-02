@@ -212,6 +212,12 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     this.ledgerEpochPrefix = root + "fe/";
     this.boundaryPrefix = root + "x/";
     this.counterKey = root + "n";
+    for (var key : documents.keysWithPrefix(boundaryPrefix)) {
+      documents
+          .get(key)
+          .map(Long::parseLong)
+          .ifPresent(mark -> highestWatermark.accumulateAndGet(mark, Math::max));
+    }
   }
 
   public static Builder builder() {
@@ -859,9 +865,22 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     return Boolean.TRUE.equals(codec.fromJsonMap(json).get("erased"));
   }
 
-  /** The tenant's next event count; under the tenant's index lock. */
+  /**
+   * The highest watermark this repository knows of (#872 follow-up), read from the store when it is
+   * opened and raised as erasures record theirs: a restore that rolls the counter back cannot take
+   * it with it.
+   */
+  private final java.util.concurrent.atomic.AtomicLong highestWatermark =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * The tenant's next event count; under the tenant's index lock. Never below the highest
+   * watermark, so a write made after a restore rolled the counter back, before the restore guards
+   * raised it, is a new write and is kept.
+   */
   private long nextCount() {
-    var next = documents.get(counterKey).map(Long::parseLong).orElse(0L);
+    var stored = documents.get(counterKey).map(Long::parseLong).orElse(0L);
+    var next = Math.max(stored, highestWatermark.get());
     documents.put(counterKey, Long.toString(next + 1));
     return next;
   }
@@ -996,6 +1015,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
               var frozen = frozenWatermarks.remove(author);
               var mark = recorded.orElse(frozen != null ? frozen : count);
               documents.put(key, Long.toString(mark));
+              highestWatermark.accumulateAndGet(mark, Math::max);
               // A store restored to before the erasure counts from below the mark again: later
               // events must still be stamped above it.
               if (count < mark) documents.put(counterKey, Long.toString(mark));

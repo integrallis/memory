@@ -241,28 +241,21 @@ public final class SessionEventCapture
 
     @Override
     public void appendEvent(SessionEvent event) {
-      // The append and its capture are one step under the session's lock (#871): an author
-      // erasure sees both or neither.
-      turns.serialized(
-          event.getSessionId(),
-          () -> {
-            delegate.appendEvent(event);
-            capture(delegate, event.getSessionId(), List.of(event));
-            return null;
-          });
+      // No lock is held while the delegate runs (#872 follow-up): its work inside an append (Spring
+      // AI summarising a compaction with a model) never holds up an erasure, and it may append to
+      // another session. The log write itself takes the session's lock, and capture refuses an
+      // event erased or written before an erasure, so an erasure between the two leaves nothing.
+      delegate.appendEvent(event);
+      capture(delegate, event.getSessionId(), List.of(event));
     }
 
     @Override
     public boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
-      return turns.serialized(
-          sessionId,
-          () -> {
-            var appended = delegate.appendEvents(sessionId, events, expectedVersion);
-            if (appended) {
-              capture(delegate, sessionId, events);
-            }
-            return appended;
-          });
+      var appended = delegate.appendEvents(sessionId, events, expectedVersion);
+      if (appended) {
+        capture(delegate, sessionId, events);
+      }
+      return appended;
     }
 
     @Override

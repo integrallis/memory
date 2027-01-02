@@ -129,8 +129,11 @@ principal's Spring AI sessions. Each tool call's and tool result's call id is ke
 rules of the reply paragraph in rest-api.md and covers the session log too. Every event is stamped
 with the tenant's event count when it is written, and belongs to its session's owner (a change of
 owner first stamps the events already written with the owner they had). The erasure freezes a
-watermark with its selection, and a session's log writes and their capture take working memory's
-lock for the session, so none lands inside an erasure. The principal's erasure takes, from every
+watermark with its selection, and a session's log writes take working memory's lock for the
+session, so none lands inside an erasure; no lock is held while a decorated service's delegate runs,
+so the delegate's work inside an append (Spring AI summarising a compaction with a model) never
+holds up an erasure, and a delegate may append to another session. An event written before the
+restore guards re-check a restored store still counts above every erasure's watermark. The principal's erasure takes, from every
 session (a deleted one a restore brings back included), each of their events below the watermark
 that it selects, that working memory does not hold, or that is a recall, summary or compaction
 event; promotion counts stay, a turn the erasure keeps as a retained record's evidence stays,
