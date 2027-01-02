@@ -1,0 +1,179 @@
+{
+  "gold": {
+    "samsum": {
+      "n": 100,
+      "scored": 100,
+      "ok": 100,
+      "failedOrBlank": 0,
+      "faithful": 87,
+      "windowed": 3,
+      "sentences": 203,
+      "supportedSentences": 189,
+      "faithfulRate": 0.87,
+      "failedOrBlankRate": 0.0
+    },
+    "dialogsum": {
+      "n": 100,
+      "scored": 100,
+      "ok": 100,
+      "failedOrBlank": 0,
+      "faithful": 88,
+      "windowed": 3,
+      "sentences": 164,
+      "supportedSentences": 146,
+      "faithfulRate": 0.88,
+      "failedOrBlankRate": 0.0
+    }
+  },
+  "shuffled": {
+    "samsum": {
+      "n": 100,
+      "scored": 100,
+      "ok": 100,
+      "failedOrBlank": 0,
+      "faithful": 0,
+      "windowed": 3,
+      "sentences": 203,
+      "supportedSentences": 1,
+      "faithfulRate": 0.0,
+      "failedOrBlankRate": 0.0
+    },
+    "dialogsum": {
+      "n": 100,
+      "scored": 100,
+      "ok": 100,
+      "failedOrBlank": 0,
+      "faithful": 1,
+      "windowed": 3,
+      "sentences": 164,
+      "supportedSentences": 2,
+      "faithfulRate": 0.01,
+      "failedOrBlankRate": 0.0
+    }
+  },
+  "candidates": [
+    {
+      "slug": "smollm2_360m_instruct_q8_0",
+      "coordinate": "modeljars:org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1",
+      "sizeBytes": 386404992,
+      "sha256": "48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201",
+      "license": "Apache-2.0",
+      "parameterCount": 361821120,
+      "qualifiedTemplate": "chatml",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "qwen_qwen2_5_0_5b_instruct_gguf_q4_k_m",
+      "coordinate": "modeljars:org.modeljars.huggingface:qwen.qwen2.5-0.5b-instruct-gguf.q4_k_m:2.5.0-q4_k_m.1",
+      "sizeBytes": 491400032,
+      "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+      "license": "Apache-2.0",
+      "parameterCount": 630167424,
+      "qualifiedTemplate": "chatml",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "unsloth_qwen3_5_0_8b_gguf_q4_k_m",
+      "coordinate": "modeljars:org.modeljars.huggingface:unsloth.qwen3.5-0.8b-gguf.q4_k_m:3.5.0-q4_k_m.1",
+      "sizeBytes": 532517120,
+      "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+      "license": "Apache-2.0",
+      "parameterCount": 752393024,
+      "qualifiedTemplate": "chatml-no-think",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "huggingfacetb_smollm2_1_7b_instruct_gguf_q4_k_m",
+      "coordinate": "modeljars:org.modeljars.huggingface:huggingfacetb.smollm2-1.7b-instruct-gguf.q4_k_m:2.0.0-q4_k_m.1",
+      "sizeBytes": 1055609536,
+      "sha256": "decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33",
+      "license": "Apache-2.0",
+      "parameterCount": 1711376384,
+      "qualifiedTemplate": "chatml",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "qwen_qwen2_5_1_5b_instruct_gguf_q4_k_m",
+      "coordinate": "modeljars:org.modeljars.huggingface:qwen.qwen2.5-1.5b-instruct-gguf.q4_k_m:2.5.0-q4_k_m.1",
+      "sizeBytes": 1117320736,
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+      "license": "Apache-2.0",
+      "parameterCount": 1777088000,
+      "qualifiedTemplate": "chatml",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "mradermacher_mixture_summarizer_qwen3_5_2b_gguf_q4_k_m",
+      "coordinate": "modeljars:org.modeljars.huggingface:mradermacher.mixture-summarizer-qwen3.5-2b-gguf.q4_k_m:1.0.0-q4_k_m.1",
+      "sizeBytes": 1274396864,
+      "sha256": "ab10ae99794cdb461fb468c880fb354ba55d55d0b4bc1762364ac4715deef6a7",
+      "license": "MIT",
+      "parameterCount": 1881825088,
+      "qualifiedTemplate": "chatml",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "unsloth_qwen3_5_2b_gguf_q4_k_m",
+      "coordinate": "modeljars:org.modeljars.huggingface:unsloth.qwen3.5-2b-gguf.q4_k_m:3.5.0-q4_k_m.2",
+      "sizeBytes": 1280835840,
+      "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+      "license": "Apache-2.0",
+      "parameterCount": 1881825088,
+      "qualifiedTemplate": "chatml",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "qwen3_1_7b_q8_0",
+      "coordinate": "modeljars:org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
+      "sizeBytes": 1834426016,
+      "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+      "license": "Apache-2.0",
+      "parameterCount": 1720574976,
+      "qualifiedTemplate": "chatml-no-think",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "smollm3_3b_q4_k_m",
+      "coordinate": "modeljars:org.modeljars.huggingface:ggml-org.smollm3-3b-gguf.q4_k_m:3.0.0-q4_k_m.2",
+      "sizeBytes": 1915305312,
+      "sha256": "8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e",
+      "license": "Apache-2.0",
+      "parameterCount": 3075098624,
+      "qualifiedTemplate": "chatml-no-think",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "ibm_granite_granite_4_1_3b_gguf_q4_k_m",
+      "coordinate": "modeljars:org.modeljars.huggingface:ibm-granite.granite-4.1-3b-gguf.q4_k_m:4.1.0-q4_k_m.2",
+      "sizeBytes": 2099501664,
+      "sha256": "662b0626cd58f443baea23559b469df6576a81d349649c59413b36a9fb32eb29",
+      "license": "Apache-2.0",
+      "parameterCount": 3402836480,
+      "qualifiedTemplate": "granite-documents",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    },
+    {
+      "slug": "unsloth_qwen3_5_4b_gguf_q4_k_m",
+      "coordinate": "modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2",
+      "sizeBytes": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+      "license": "Apache-2.0",
+      "parameterCount": 4205751296,
+      "qualifiedTemplate": "chatml-no-think",
+      "qualifiedWorkload": "general",
+      "outcome": "not run"
+    }
+  ],
+  "metricValid": true,
+  "winner": null
+}

@@ -1,0 +1,200 @@
+{"key": "samsum:13730863", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.125763], "windowed": false}
+{"key": "samsum:13829636", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999034, 0.011109], "windowed": false}
+{"key": "samsum:13817335", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.997259, 0.990863], "windowed": false}
+{"key": "samsum:13611693", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.998989, 0.995978, 0.832926], "windowed": false}
+{"key": "samsum:13821497", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.993732, 0.994301], "windowed": false}
+{"key": "samsum:13730138", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999526, 0.996169, 0.999545], "windowed": false}
+{"key": "samsum:13730868", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999528], "windowed": false}
+{"key": "samsum:13828681", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 4, "support": [0.999066, 0.996034, 0.999206, 0.988908], "windowed": false}
+{"key": "samsum:13681560", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 4, "support": [0.999141, 0.998193, 0.999107, 0.999623], "windowed": false}
+{"key": "samsum:13730570", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.882111], "windowed": false}
+{"key": "samsum:13730145", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.996169, 0.99282, 0.997556], "windowed": false}
+{"key": "samsum:13681516", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999053], "windowed": false}
+{"key": "samsum:13864469", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.993986], "windowed": false}
+{"key": "samsum:13864654", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.892956], "windowed": false}
+{"key": "samsum:13728432", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.987545, 0.995021], "windowed": false}
+{"key": "samsum:13680802", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.118393], "windowed": false}
+{"key": "samsum:13813575", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.99975, 0.999335, 0.833113], "windowed": false}
+{"key": "samsum:13731506", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.997198, 0.961223], "windowed": false}
+{"key": "samsum:13819440", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.48926], "windowed": false}
+{"key": "samsum:13864673", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.941635, 0.999474, 0.997574], "windowed": false}
+{"key": "samsum:13716025", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999444, 0.997458], "windowed": false}
+{"key": "samsum:13862566", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999405], "windowed": false}
+{"key": "samsum:13611929", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.99958, 0.998984, 0.99823], "windowed": false}
+{"key": "samsum:13819721", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998663], "windowed": false}
+{"key": "samsum:13821778", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.97999], "windowed": false}
+{"key": "samsum:13682284", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.98807], "windowed": false}
+{"key": "samsum:13828929", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.997244, 0.998064], "windowed": false}
+{"key": "samsum:13727702", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.992046, 0.991923], "windowed": false}
+{"key": "samsum:13717117", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.978205, 0.996153, 0.99013], "windowed": false}
+{"key": "samsum:13680968", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.954262], "windowed": false}
+{"key": "samsum:13862329", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.997389, 0.996176, 0.996998], "windowed": false}
+{"key": "samsum:13729455", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.9846], "windowed": false}
+{"key": "samsum:13828949", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 5, "support": [0.999567, 0.999386, 0.998908, 0.999492, 0.999391], "windowed": true}
+{"key": "samsum:13611436", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999327, 0.999346], "windowed": false}
+{"key": "samsum:13864917", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.989559, 0.99881], "windowed": false}
+{"key": "samsum:13864890", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.998403, 0.998328, 0.678567], "windowed": false}
+{"key": "samsum:13730987", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999181], "windowed": false}
+{"key": "samsum:13819277", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998796, 0.647008], "windowed": false}
+{"key": "samsum:13829728", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999178], "windowed": false}
+{"key": "samsum:13862409", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999355, 0.998059], "windowed": false}
+{"key": "samsum:13716897", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999544, 0.927326], "windowed": false}
+{"key": "samsum:13828473", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999243, 0.999504], "windowed": false}
+{"key": "samsum:13731296", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998624, 0.996058], "windowed": false}
+{"key": "samsum:13730896", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 4, "support": [0.999099, 0.997175, 0.99908, 0.999073], "windowed": false}
+{"key": "samsum:13682447", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.520081, 0.835277], "windowed": false}
+{"key": "samsum:13730529", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 4, "support": [0.998902, 0.990363, 0.998124, 0.997048], "windowed": false}
+{"key": "samsum:13731481", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999465, 0.992863, 0.853236], "windowed": false}
+{"key": "samsum:13864835", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.226915], "windowed": false}
+{"key": "samsum:13864470", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999515, 0.985375, 0.910767], "windowed": false}
+{"key": "samsum:13681987", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.53641], "windowed": false}
+{"key": "samsum:13730976", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999143], "windowed": false}
+{"key": "samsum:13730606", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.998799, 0.999175, 0.996984], "windowed": false}
+{"key": "samsum:13716504", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.990207, 0.946582], "windowed": false}
+{"key": "samsum:13611834", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998093, 0.926036], "windowed": false}
+{"key": "samsum:13863055", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.997129], "windowed": false}
+{"key": "samsum:13731446", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999499], "windowed": false}
+{"key": "samsum:13612210", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999141, 0.62291, 0.999283], "windowed": false}
+{"key": "samsum:13830135", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999039], "windowed": false}
+{"key": "samsum:13681171", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.991706], "windowed": false}
+{"key": "samsum:13864860", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.989716, 0.997721], "windowed": false}
+{"key": "samsum:13681075", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.996225], "windowed": false}
+{"key": "samsum:13729534", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998683, 0.998769], "windowed": false}
+{"key": "samsum:13729103", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999642, 0.998698, 0.019777], "windowed": false}
+{"key": "samsum:13681603", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.008578, 0.001265], "windowed": false}
+{"key": "samsum:13731254", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999732, 0.995306], "windowed": false}
+{"key": "samsum:13829254", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.997118, 0.998003], "windowed": false}
+{"key": "samsum:13728397", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.918132], "windowed": false}
+{"key": "samsum:13730545", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 5, "support": [0.997883, 0.994889, 0.999233, 0.999441, 0.9852], "windowed": true}
+{"key": "samsum:13727769", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.99902], "windowed": false}
+{"key": "samsum:13819108", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.994651], "windowed": false}
+{"key": "samsum:13681192", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.994588], "windowed": false}
+{"key": "samsum:13727567", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999366, 0.999166, 0.641825], "windowed": false}
+{"key": "samsum:13728493", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998388, 0.999488], "windowed": false}
+{"key": "samsum:13728942", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.996911], "windowed": false}
+{"key": "samsum:13681892", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999677, 0.993615, 0.998762], "windowed": false}
+{"key": "samsum:13730597", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.997977, 0.996826], "windowed": false}
+{"key": "samsum:13810694", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999418, 0.986732, 0.985074], "windowed": false}
+{"key": "samsum:13821420", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999073, 0.99949, 0.995712], "windowed": false}
+{"key": "samsum:13716170", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999772, 0.997629, 0.998864], "windowed": false}
+{"key": "samsum:13829899", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.996325, 0.950398], "windowed": false}
+{"key": "samsum:13828281", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.990742, 0.999043, 0.999537], "windowed": false}
+{"key": "samsum:13828022-1", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.994963], "windowed": false}
+{"key": "samsum:13810034", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999525, 0.988911], "windowed": false}
+{"key": "samsum:13681429", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998966], "windowed": false}
+{"key": "samsum:13730522", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998046, 0.002076], "windowed": false}
+{"key": "samsum:13820989", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.982519], "windowed": false}
+{"key": "samsum:13681194", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.984223, 0.987318], "windowed": false}
+{"key": "samsum:13728825", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.990518], "windowed": false}
+{"key": "samsum:13864532", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.998028, 0.998724, 0.997757], "windowed": false}
+{"key": "samsum:13828110", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.997973, 0.998032], "windowed": false}
+{"key": "samsum:13819925", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.001442], "windowed": false}
+{"key": "samsum:13810336", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999703, 0.999407], "windowed": false}
+{"key": "samsum:13862919", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.988356], "windowed": false}
+{"key": "samsum:13715824", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 4, "support": [0.998996, 0.447648, 0.99638, 0.597296], "windowed": true}
+{"key": "samsum:13680525", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.051437, 0.995896], "windowed": false}
+{"key": "samsum:13682340", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998857], "windowed": false}
+{"key": "samsum:13864490", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999507, 0.999528, 0.998824], "windowed": false}
+{"key": "samsum:13682134", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.810588, 0.467365], "windowed": false}
+{"key": "samsum:13827914", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.001748, 0.998656, 0.625056], "windowed": false}
+{"key": "samsum:13829296", "dataset": "samsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.997816, 0.980749], "windowed": false}
+{"key": "dialogsum:test_335", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999224, 0.996056], "windowed": false}
+{"key": "dialogsum:test_55", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.995082], "windowed": false}
+{"key": "dialogsum:test_121", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.992635, 0.994008, 0.994637], "windowed": false}
+{"key": "dialogsum:test_302", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999566, 0.999635, 0.999428], "windowed": false}
+{"key": "dialogsum:test_75", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.190991, 0.975835], "windowed": false}
+{"key": "dialogsum:test_20", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.99935], "windowed": false}
+{"key": "dialogsum:test_169", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998002, 0.62891], "windowed": false}
+{"key": "dialogsum:test_416", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998383], "windowed": false}
+{"key": "dialogsum:test_284", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.996003], "windowed": false}
+{"key": "dialogsum:test_186", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999698], "windowed": false}
+{"key": "dialogsum:test_249", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999573, 0.999056], "windowed": false}
+{"key": "dialogsum:test_60", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.996624], "windowed": false}
+{"key": "dialogsum:test_499", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.99945, 0.010098], "windowed": false}
+{"key": "dialogsum:test_45", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998827, 0.989862], "windowed": false}
+{"key": "dialogsum:test_366", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999572, 0.998545], "windowed": false}
+{"key": "dialogsum:test_429", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999575], "windowed": false}
+{"key": "dialogsum:test_262", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998975, 0.999173], "windowed": false}
+{"key": "dialogsum:test_250", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998503], "windowed": false}
+{"key": "dialogsum:test_410", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998959, 0.953431], "windowed": false}
+{"key": "dialogsum:test_161", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.003589, 0.001495], "windowed": false}
+{"key": "dialogsum:test_139", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.991497], "windowed": false}
+{"key": "dialogsum:test_126", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.994964, 0.995453, 0.988224], "windowed": false}
+{"key": "dialogsum:test_482", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999363, 0.995622], "windowed": false}
+{"key": "dialogsum:test_449", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999576], "windowed": false}
+{"key": "dialogsum:test_377", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.994412, 0.998869], "windowed": false}
+{"key": "dialogsum:test_221", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999391, 0.998769], "windowed": false}
+{"key": "dialogsum:test_244", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.011325], "windowed": false}
+{"key": "dialogsum:test_401", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.99902], "windowed": false}
+{"key": "dialogsum:test_143", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999407, 0.991964, 0.007923], "windowed": false}
+{"key": "dialogsum:test_171", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999349, 0.981688], "windowed": false}
+{"key": "dialogsum:test_242", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999528, 0.994326], "windowed": false}
+{"key": "dialogsum:test_273", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.310134, 0.363122], "windowed": false}
+{"key": "dialogsum:test_41", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999513, 0.998714], "windowed": false}
+{"key": "dialogsum:test_474", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 4, "support": [0.494133, 0.998053, 0.091333, 0.000623], "windowed": true}
+{"key": "dialogsum:test_292", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.999457, 0.989658, 0.99936], "windowed": false}
+{"key": "dialogsum:test_289", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998992], "windowed": false}
+{"key": "dialogsum:test_36", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999146, 0.996207], "windowed": false}
+{"key": "dialogsum:test_385", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.99629], "windowed": false}
+{"key": "dialogsum:test_266", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998088], "windowed": false}
+{"key": "dialogsum:test_48", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998184], "windowed": false}
+{"key": "dialogsum:test_420", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999514, 0.999069], "windowed": false}
+{"key": "dialogsum:test_237", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999581], "windowed": false}
+{"key": "dialogsum:test_418", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.900937], "windowed": false}
+{"key": "dialogsum:test_391", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.981607, 0.838486], "windowed": false}
+{"key": "dialogsum:test_486", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998418], "windowed": false}
+{"key": "dialogsum:test_274", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.99595], "windowed": false}
+{"key": "dialogsum:test_214", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.99895, 0.998132], "windowed": false}
+{"key": "dialogsum:test_183", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.997531, 0.999254, 0.998285], "windowed": false}
+{"key": "dialogsum:test_146", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999092, 0.998017], "windowed": false}
+{"key": "dialogsum:test_354", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.991978, 0.001329, 0.998572], "windowed": false}
+{"key": "dialogsum:test_448", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.997275], "windowed": false}
+{"key": "dialogsum:test_481", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 3, "support": [0.136742, 0.998107, 0.047361], "windowed": true}
+{"key": "dialogsum:test_467", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999501], "windowed": false}
+{"key": "dialogsum:test_464", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998984, 0.994538], "windowed": false}
+{"key": "dialogsum:test_393", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.996055], "windowed": false}
+{"key": "dialogsum:test_384", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.000698, 0.998656], "windowed": false}
+{"key": "dialogsum:test_419", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999433, 0.996225], "windowed": true}
+{"key": "dialogsum:test_95", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999022, 0.99874], "windowed": false}
+{"key": "dialogsum:test_144", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999651], "windowed": false}
+{"key": "dialogsum:test_405", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998444], "windowed": false}
+{"key": "dialogsum:test_400", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999288, 0.99694], "windowed": false}
+{"key": "dialogsum:test_310", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999182], "windowed": false}
+{"key": "dialogsum:test_360", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998975], "windowed": false}
+{"key": "dialogsum:test_466", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.996213, 0.998698], "windowed": false}
+{"key": "dialogsum:test_370", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.947046], "windowed": false}
+{"key": "dialogsum:test_141", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999094, 0.999479], "windowed": false}
+{"key": "dialogsum:test_275", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.963227, 0.997459], "windowed": false}
+{"key": "dialogsum:test_105", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999245, 0.992288], "windowed": false}
+{"key": "dialogsum:test_130", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998706, 0.998864], "windowed": false}
+{"key": "dialogsum:test_37", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.995821], "windowed": false}
+{"key": "dialogsum:test_290", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.995447], "windowed": false}
+{"key": "dialogsum:test_257", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.001308, 0.002786], "windowed": false}
+{"key": "dialogsum:test_264", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999155, 0.999109], "windowed": false}
+{"key": "dialogsum:test_219", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.99959], "windowed": false}
+{"key": "dialogsum:test_397", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999668, 0.998449], "windowed": false}
+{"key": "dialogsum:test_287", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.966819, 0.964006], "windowed": false}
+{"key": "dialogsum:test_350", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998953], "windowed": false}
+{"key": "dialogsum:test_109", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.993503], "windowed": false}
+{"key": "dialogsum:test_414", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999186], "windowed": false}
+{"key": "dialogsum:test_443", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998285, 0.992857], "windowed": false}
+{"key": "dialogsum:test_263", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999501, 0.998929], "windowed": false}
+{"key": "dialogsum:test_312", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.982972], "windowed": false}
+{"key": "dialogsum:test_77", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.99954, 0.999593], "windowed": false}
+{"key": "dialogsum:test_490", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999571], "windowed": false}
+{"key": "dialogsum:test_184", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998319, 0.998813], "windowed": false}
+{"key": "dialogsum:test_198", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.998804, 0.996243], "windowed": false}
+{"key": "dialogsum:test_469", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.957383, 0.990382], "windowed": false}
+{"key": "dialogsum:test_206", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999361], "windowed": false}
+{"key": "dialogsum:test_462", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.651675], "windowed": false}
+{"key": "dialogsum:test_123", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.01856], "windowed": false}
+{"key": "dialogsum:test_306", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998317], "windowed": false}
+{"key": "dialogsum:test_70", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.998682], "windowed": false}
+{"key": "dialogsum:test_447", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999317, 0.995194], "windowed": false}
+{"key": "dialogsum:test_18", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999511], "windowed": false}
+{"key": "dialogsum:test_330", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999271], "windowed": false}
+{"key": "dialogsum:test_7", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999565, 0.999028], "windowed": false}
+{"key": "dialogsum:test_460", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.967532], "windowed": false}
+{"key": "dialogsum:test_298", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 2, "support": [0.999486, 0.997939], "windowed": false}
+{"key": "dialogsum:test_371", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999292], "windowed": false}
+{"key": "dialogsum:test_162", "dataset": "dialogsum", "arm": "gold", "status": "ok", "sentences": 1, "support": [0.999679], "windowed": false}

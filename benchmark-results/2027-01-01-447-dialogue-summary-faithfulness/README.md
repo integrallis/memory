@@ -164,3 +164,10 @@ python3 -I select_items.py <samsum test.csv> <dialogsum test.csv> 100 items.json
 ```
 
 ## Log
+
+- **2027-01-01, stage 1.** `select_items.py` drew 100 + 100 items; `inputs.json` holds the keys and
+  the items file's sha256.
+- **2027-01-01, stage 2.** Gold faithful rate 87/100 (SAMSum) and 88/100 (DialogSum); shuffled
+  0/100 and 1/100 (`scores/gold.jsonl`, `scores/shuffled.jsonl`, `results.json`). The validity gate
+  (gap ≥ 0.40 on both) passes, so candidates run. A candidate's bar is therefore 0.77 on SAMSum and
+  0.78 on DialogSum.
