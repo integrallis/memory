@@ -142,11 +142,30 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   private final String ledgerEpochPrefix;
 
   /**
-   * Where a selected erasure's boundary in each session is kept (#871): how many events the session
-   * held when the erasure first ran, so a re-run (a purge pass, a restore) never takes an event
-   * appended after it.
+   * Where each selected erasure's watermark is kept (#871), under its author and request id: the
+   * tenant's event counter when the erasure ran, inside its segment's exclusion, so an event
+   * stamped below it predates the erasure and one at or above it is a new write, in every session,
+   * deleted or restored ones included.
    */
   private final String boundaryPrefix;
+
+  /**
+   * The watermark each author's erasure froze with its selection (#871): taken by the pre-check,
+   * inside the segment's exclusion, just before the selection is frozen, and adopted by the
+   * erasure's first run, so an event appended between the freeze and the run is a new write.
+   */
+  private final Map<String, Long> frozenWatermarks = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** The tenant's event counter (#871): every appended event is stamped with the next value. */
+  private final String counterKey;
+
+  /**
+   * Runs a write to a session under working memory's lock for the session's scope (#871), so that
+   * an author erasure, which holds its segment's exclusion, sees no append or capture begin or end
+   * inside it; identity until a memory is bound.
+   */
+  private volatile java.util.function.BiFunction<MemoryScope, Supplier<Object>, Object> serializer =
+      (scope, body) -> body.get();
 
   private final AutoCloseable[] owned;
 
@@ -192,6 +211,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     this.ledgerPrefix = root + "f/";
     this.ledgerEpochPrefix = root + "fe/";
     this.boundaryPrefix = root + "x/";
+    this.counterKey = root + "n";
   }
 
   public static Builder builder() {
@@ -248,6 +268,23 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
 
   /** The memory this repository serves, the first one registered; null before. */
   private Object served;
+
+  /** Binds the lock a session's writes take ({@link #serializer}); SessionErasure sets it. */
+  void serializeWith(java.util.function.BiFunction<MemoryScope, Supplier<Object>, Object> run) {
+    this.serializer = Objects.requireNonNull(run, "run");
+  }
+
+  /** Runs {@code body} under working memory's lock for {@code sessionId}'s current owner. */
+  @SuppressWarnings("unchecked")
+  private <T> T serialized(String sessionId, Supplier<T> body) {
+    var subject = defaultSubject;
+    var stored = readSession(sessionId);
+    if (subject == null || stored == null) return body.get();
+    var owner = principalName(stored.session()).orElse(subject);
+    return (T)
+        serializer.apply(
+            MemoryScope.of(tenant, owner).withSession(sessionId), () -> (Object) body.get());
+  }
 
   /** Whether {@code memory}'s erasures reach this repository: it is the memory it serves. */
   public boolean erasedBy(Object memory) {
@@ -354,6 +391,21 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                       .expiresAt(session.expiresAt())
                       .metadata(session.metadata())
                       .build();
+              if (!sameOwner(existing.session(), updated)) {
+                // An event names no principal and is read as its session owner's (#871): before the
+                // owner changes, each one is stamped with the owner it had.
+                var previous = principalName(existing.session()).orElse("");
+                for (long sequence = 0; sequence < existing.count(); sequence++) {
+                  var eventKey = eventKey(session.id(), sequence);
+                  var json = documents.get(eventKey).orElse(null);
+                  if (json == null || isErased(json)) continue;
+                  var record = codec.fromJsonMap(json);
+                  if (record.containsKey("owner")) continue;
+                  var stamped = new LinkedHashMap<String, Object>(record);
+                  stamped.put("owner", previous);
+                  documents.put(eventKey, codec.toJson(stamped));
+                }
+              }
               writeSession(
                   new Stored(
                       updated,
@@ -493,7 +545,12 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   public void appendEvent(SessionEvent event) {
     Objects.requireNonNull(event, "event");
     var sessionId = event.getSessionId();
-    locked(
+    serialized(sessionId, () -> appendOne(sessionId, event));
+    compactIfDue();
+  }
+
+  private Object appendOne(String sessionId, SessionEvent event) {
+    return locked(
         sessionId,
         () -> {
           var stored = readSession(sessionId);
@@ -510,7 +567,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                   throw new IllegalStateException(
                       "Event id '" + event.getId() + "' is used by another session");
                 }
-                writeEvent(stored.count(), event);
+                writeEvent(stored.count(), event, stored.session());
                 writeSession(
                     new Stored(
                         stored.session(),
@@ -521,7 +578,6 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                 return null;
               });
         });
-    compactIfDue();
   }
 
   @Override
@@ -532,20 +588,25 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
       throw new IllegalArgumentException("events must not be empty");
     }
     boolean appended =
-        locked(
+        serialized(
             sessionId,
-            () -> {
-              var stored = readSession(sessionId);
-              if (stored == null) {
-                throw new IllegalArgumentException("Session not found: " + sessionId);
-              }
-              if (stored.version() != expectedVersion) {
-                return false;
-              }
-              // Everything is checked before anything is written, and the ids are claimed under the
-              // tenant's index lock, so another session cannot take one between check and commit.
-              return indexed(() -> appendChecked(sessionId, stored, events));
-            });
+            () ->
+                locked(
+                    sessionId,
+                    () -> {
+                      var stored = readSession(sessionId);
+                      if (stored == null) {
+                        throw new IllegalArgumentException("Session not found: " + sessionId);
+                      }
+                      if (stored.version() != expectedVersion) {
+                        return false;
+                      }
+                      // Everything is checked before anything is written, and the ids are claimed
+                      // under the
+                      // tenant's index lock, so another session cannot take one between check and
+                      // commit.
+                      return indexed(() -> appendChecked(sessionId, stored, events));
+                    }));
     compactIfDue();
     return appended;
   }
@@ -574,7 +635,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     }
     long sequence = stored.count();
     for (var event : SummaryProvenance.annotate(events)) {
-      writeEvent(sequence++, event);
+      writeEvent(sequence++, event, stored.session());
     }
     writeSession(
         new Stored(
@@ -702,11 +763,17 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
         epoch == null ? null : ((Number) epoch).longValue());
   }
 
-  /** Writes the event at {@code sequence} and its id's index record; the caller commits. */
-  private void writeEvent(long sequence, SessionEvent event) {
+  /**
+   * Writes an event stamped with the tenant's next event count (#871), so author erasure bounds it
+   * by when it was written, and its id's index record. An event is its session owner's; an owner
+   * change stamps the events already written with the owner they had ({@link #save}). The caller
+   * commits; under the tenant's index lock.
+   */
+  private void writeEvent(long sequence, SessionEvent event, Session session) {
     var encoded = codec.encode(event);
     var record = new LinkedHashMap<String, Object>();
     record.put("id", event.getId());
+    record.put("count", Long.toString(nextCount()));
     record.put("sessionId", event.getSessionId());
     record.put("timestamp", micros(event.getTimestamp()).toString());
     record.put("type", encoded.type().name());
@@ -792,13 +859,81 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     return Boolean.TRUE.equals(codec.fromJsonMap(json).get("erased"));
   }
 
+  /** The tenant's next event count; under the tenant's index lock. */
+  private long nextCount() {
+    var next = documents.get(counterKey).map(Long::parseLong).orElse(0L);
+    documents.put(counterKey, Long.toString(next + 1));
+    return next;
+  }
+
+  /** The tenant's event counter now: every event stamped so far is below it. */
+  private long currentCount() {
+    return indexed(() -> documents.get(counterKey).map(Long::parseLong).orElse(0L));
+  }
+
+  /**
+   * Who an event's words are (#871): the principal an owner change stamped on it, the default
+   * subject for a session that named none; otherwise its session's owner, as it has been since the
+   * event was written.
+   */
+  private static String ownerOf(Map<String, Object> record, Stored stored, String defaultSubject) {
+    var stamped = record.get("owner");
+    if (stamped instanceof String owner) return owner.isEmpty() ? defaultSubject : owner;
+    return principalName(stored.session()).orElse(defaultSubject);
+  }
+
+  /** An event's stamped count; -1 (before every erasure) for one written before stamps existed. */
+  private static long countOf(Map<String, Object> record) {
+    return record.get("count") instanceof String count ? Long.parseLong(count) : -1L;
+  }
+
+  private String watermarkKey(String author, String requestId) {
+    return boundaryPrefix + encode(author) + "/" + encode(requestId);
+  }
+
+  /** The watermarks of {@code author}'s selected erasures this repository has applied. */
+  private java.util.List<Long> watermarksOf(String author) {
+    var out = new ArrayList<Long>();
+    for (var key : documents.keysWithPrefix(boundaryPrefix + encode(author) + "/"))
+      documents.get(key).map(Long::parseLong).ifPresent(out::add);
+    return out;
+  }
+
+  /**
+   * Whether the event {@code eventId} of {@code sessionId} must never enter working memory (#871):
+   * it was erased (a tombstone), or it was written before a selected erasure of its author. Capture
+   * asks before it takes an event in, so one logged before an erasure and captured after it is
+   * refused, as the erasure took it from the log.
+   */
+  boolean erasedEvent(String sessionId, String eventId) {
+    return locked(
+        sessionId,
+        () -> {
+          var stored = readSession(sessionId);
+          var subject = defaultSubject;
+          if (stored == null || subject == null) return false;
+          var index = documents.get(idKey(eventId)).orElse(null);
+          if (index == null || !sessionId.equals(indexedSession(index))) return false;
+          var sequence = Long.parseLong(index.substring(0, index.indexOf(' ')));
+          var json = documents.get(eventKey(sessionId, sequence)).orElse(null);
+          if (json == null) return false;
+          if (isErased(json)) return true;
+          var record = codec.fromJsonMap(json);
+          if (!eventId.equals(record.get("id"))) return false;
+          var count = countOf(record);
+          return watermarksOf(ownerOf(record, stored, subject)).stream()
+              .anyMatch(watermark -> count < watermark);
+        });
+  }
+
   /**
    * Refuses, before anything is mutated, a selected-record erasure of {@code author} in {@code
-   * segment} this log cannot cover (#871): a session of the author's holding an event of a type
-   * this module does not classify, whose words nobody can tell.
+   * segment} this log cannot cover (#871): an event of the author's of a type this module does not
+   * classify, whose words nobody can tell.
    */
   void requireRecordErasure(MemoryScope segment, String author, String defaultSubject) {
     if (!tenant.equals(segment.tenantId())) return;
+    frozenWatermarks.put(author, currentCount());
     for (var key : documents.keysWithPrefix(sessionPrefix)) {
       var sessionId = decode(key.substring(sessionPrefix.length()));
       locked(
@@ -806,13 +941,14 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
           () -> {
             var stored = readSession(sessionId);
             if (stored == null) return null;
-            var owner = principalName(stored.session()).orElse(defaultSubject);
-            if (!owner.equals(author)
-                || !MemoryScope.of(tenant, owner).segment().equals(segment.segment())) return null;
             for (long sequence = 0; sequence < stored.count(); sequence++) {
               var json = documents.get(eventKey(sessionId, sequence)).orElse(null);
               if (json == null || isErased(json)) continue;
-              var type = (String) codec.fromJsonMap(json).get("type");
+              var record = codec.fromJsonMap(json);
+              var owner = ownerOf(record, stored, defaultSubject);
+              if (!owner.equals(author)
+                  || !MemoryScope.of(tenant, owner).segment().equals(segment.segment())) continue;
+              var type = (String) record.get("type");
               if (!CLASSIFIED_TYPES.contains(type)) {
                 throw new UnsupportedOperationException(
                     "the Spring AI session log holds an event of type "
@@ -826,15 +962,19 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   }
 
   /**
-   * Erases a selected-record (author) erasure from the log (#871). Every turn of a Spring AI
-   * session is its principal's, so in each session of the author's in the segment it erases, up to
-   * the erasure's boundary: every message event the selection names or working memory does not hold
-   * as a turn (a summary, an event never taken in), and every recall and compaction event; a turn
-   * the selection keeps (the evidence of the author's retained record) and promotion counts stay.
-   * An event in another principal's session is erased only when the selection names it. An erased
-   * event leaves a tombstone holding only its id, so the id cannot be appended again.
+   * Erases a selected-record (author) erasure from the log (#871). Every event is stamped with the
+   * principal it was written under and the tenant's event count, so this takes, in every session,
+   * deleted and restored ones included, each event written before the erasure's watermark: the ones
+   * the selection names and, of the author's, every message working memory does not hold as a turn
+   * (a summary, one never taken in) and every recall and compaction event. A turn the selection
+   * keeps (the evidence of the author's retained record) and promotion counts stay. The watermark
+   * is the tenant's event count when the selection was frozen ({@link #requireRecordErasure},
+   * inside the segment's exclusion, where no other append or capture can run), or when the erasure
+   * first ran if the process restarted in between; it is kept under the author and request, so a
+   * re-run (a purge pass, a restore guard) takes exactly what predated the erasure. An erased event
+   * leaves a tombstone holding only its id, so the id cannot be appended again.
    *
-   * @param held the ids of the turns working memory holds for a session, transcript and summary
+   * @param held the ids of the turns working memory holds for a session
    * @return how many events were erased
    */
   int eraseSelected(
@@ -843,49 +983,56 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
       java.util.function.Function<MemoryScope, Set<String>> held) {
     var selection = certificate.selection().orElseThrow();
     if (!tenant.equals(certificate.segment().tenantId())) return 0;
+    var author = selection.author();
     var named = new HashMap<String, Set<String>>();
     for (var turn : selection.sourceTurns())
       named.computeIfAbsent(turn.sessionId(), id -> new HashSet<>()).add(turn.turnId());
-    // Once the erasure has run, a session it recorded no boundary for was opened after it: a new
-    // write, never taken (clock-free, #871). A store restored from before the first run has lost
-    // the mark too, and every session it holds predates the erasure.
-    var appliedKey = boundaryPrefix + encode(certificate.requestId());
-    var applied = documents.contains(appliedKey);
+    var key = watermarkKey(author, certificate.requestId());
+    long watermark =
+        indexed(
+            () -> {
+              var recorded = documents.get(key).map(Long::parseLong);
+              var count = documents.get(counterKey).map(Long::parseLong).orElse(0L);
+              var frozen = frozenWatermarks.remove(author);
+              var mark = recorded.orElse(frozen != null ? frozen : count);
+              documents.put(key, Long.toString(mark));
+              // A store restored to before the erasure counts from below the mark again: later
+              // events must still be stamped above it.
+              if (count < mark) documents.put(counterKey, Long.toString(mark));
+              return mark;
+            });
     int erased = 0;
-    for (var key : documents.keysWithPrefix(sessionPrefix)) {
-      var sessionId = decode(key.substring(sessionPrefix.length()));
+    for (var sessionKey : documents.keysWithPrefix(sessionPrefix)) {
+      var sessionId = decode(sessionKey.substring(sessionPrefix.length()));
       erased +=
           locked(
               sessionId,
               () -> {
                 var stored = readSession(sessionId);
                 if (stored == null) return 0;
-                var owner = principalName(stored.session()).orElse(defaultSubject);
-                var scope = MemoryScope.of(tenant, owner);
-                if (!scope.segment().equals(certificate.segment().segment())) return 0;
                 var selected = named.getOrDefault(sessionId, Set.of());
-                var authors = owner.equals(selection.author());
-                if (!authors && selected.isEmpty()) return 0;
-                var boundaryKey =
-                    boundaryPrefix + encode(certificate.requestId()) + "/" + encode(sessionId);
-                var recorded = documents.get(boundaryKey).map(Long::parseLong);
-                if (recorded.isEmpty() && applied) return 0;
-                var boundary = recorded.orElse(stored.count());
-                documents.put(boundaryKey, Long.toString(boundary));
-                var turns = held.apply(scope.withSession(sessionId));
+                var turnsByOwner = new HashMap<String, Set<String>>();
                 int count = 0;
-                for (long sequence = 0; sequence < Math.min(boundary, stored.count()); sequence++) {
+                for (long sequence = 0; sequence < stored.count(); sequence++) {
                   var eventKey = eventKey(sessionId, sequence);
                   var json = documents.get(eventKey).orElse(null);
                   if (json == null || isErased(json)) continue;
                   var record = codec.fromJsonMap(json);
+                  if (countOf(record) >= watermark) continue;
                   var id = (String) record.get("id");
+                  var owner = ownerOf(record, stored, defaultSubject);
+                  var scope = MemoryScope.of(tenant, owner);
+                  if (!scope.segment().equals(certificate.segment().segment())) continue;
                   var type = (String) record.get("type");
+                  var authors = owner.equals(author);
                   var erase =
                       selected.contains(id)
                           || (authors
                               && (EventType.MESSAGE.name().equals(type)
-                                  ? !turns.contains(id)
+                                  ? !turnsByOwner
+                                      .computeIfAbsent(
+                                          owner, o -> held.apply(scope.withSession(sessionId)))
+                                      .contains(id)
                                   : !SessionMemoryEvents.ADMIT.name().equals(type)));
                   if (!erase) continue;
                   var tombstone = new LinkedHashMap<String, Object>();
@@ -906,7 +1053,6 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                 return count;
               });
     }
-    documents.put(appliedKey, "applied");
     if (erased > 0) documents.compact();
     return erased;
   }

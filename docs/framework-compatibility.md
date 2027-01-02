@@ -126,13 +126,18 @@ as the turn id, through the facade's write checks; a persistent ledger keeps a c
 forgotten turn, or one from before an erasure, from coming back, and an erasure deletes the erased
 principal's Spring AI sessions. Each tool call's and tool result's call id is kept with its turn
 (#871), so an author-scoped erasure (`eraseRecords`) binds every tool result to its call by the
-rules of the reply paragraph in rest-api.md and covers the session log too: every turn of a Spring
-AI session is its principal's, so the principal's erasure takes from the log the events it selects,
-the events working memory does not hold, and the recall, summary and compaction events made before
-it; promotion counts stay, a turn the erasure keeps as a retained record's evidence stays, another
-principal's sessions are untouched, and an erased event leaves a tombstone holding only its id, so
-it cannot be appended again. A session log holding an event of a kind the module does not classify
-refuses the request. The `CompactionForwarding` bean wraps a strategy where the application configures
+rules of the reply paragraph in rest-api.md and covers the session log too. Every event is stamped
+with the tenant's event count when it is written, and belongs to its session's owner (a change of
+owner first stamps the events already written with the owner they had). The erasure freezes a
+watermark with its selection, and a session's log writes and their capture take working memory's
+lock for the session, so none lands inside an erasure. The principal's erasure takes, from every
+session (a deleted one a restore brings back included), each of their events below the watermark
+that it selects, that working memory does not hold, or that is a recall, summary or compaction
+event; promotion counts stay, a turn the erasure keeps as a retained record's evidence stays,
+another principal's events are untouched, an event written after the erasure stays, and an erased
+event leaves a tombstone holding only its id, so it cannot be appended again. Capture refuses an
+event that was erased or written before an erasure of its owner, however late it comes. A session
+log holding an event of a kind the module does not classify refuses the request. The `CompactionForwarding` bean wraps a strategy where the application configures
 compaction: `SessionAdvisors.builder(service).compaction(trigger, forwarding.wrap(strategy))`.
 
 With `memory-spring-ai-session` and Spring AI's session auto-configuration, turns are captured from

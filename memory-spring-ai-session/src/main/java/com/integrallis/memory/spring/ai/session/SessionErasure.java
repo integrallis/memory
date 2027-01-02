@@ -81,6 +81,9 @@ public final class SessionErasure {
               // Before any erasure runs (#871): the turns' tool-call ids are turn data author
               // erasure reads, whether or not this process has captured a turn yet.
               WorkingMemoryTurns.register(memory.sessions());
+              // A session's log writes take its working-memory lock (#871), so an author erasure,
+              // holding its segment's exclusion, sees none begin or end inside it.
+              repository.serializeWith((scope, body) -> memory.sessions().serialized(scope, body));
             })
         .erasureStep(
             new ErasurePurge.RestoreGuard() {

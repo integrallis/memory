@@ -116,6 +116,15 @@ final class WorkingMemoryTurns {
     this.defaultSubject = Objects.requireNonNull(defaultSubject, "defaultSubject");
   }
 
+  /**
+   * Runs {@code body} under working memory's lock for {@code sessionId}'s scope (#871): how a log
+   * append and its capture are one step, so no erasure falls between them.
+   */
+  <T> T serialized(String sessionId, java.util.function.Supplier<T> body) {
+    var session = repository.findById(sessionId);
+    return session == null ? body.get() : memory.sessions().serialized(scopeOf(session), body);
+  }
+
   /** The working-memory session a Spring AI session's turns belong to. */
   MemoryScope scopeOf(Session session) {
     return SessionScopes.principalOr(repository, defaultSubject).apply(session);
@@ -177,6 +186,11 @@ final class WorkingMemoryTurns {
                 handled.add(event.getId());
                 decided.add(event.getId());
                 if (held.contains(event.getId())) {
+                  continue;
+                }
+                // Erased from the log, or written before an erasure of its author (#871): never
+                // taken in, however late it is captured.
+                if (repository.erasedEvent(session.id(), event.getId())) {
                   continue;
                 }
                 var message = toMemoryMessage(event);
