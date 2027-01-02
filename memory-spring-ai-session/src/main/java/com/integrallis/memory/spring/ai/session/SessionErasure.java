@@ -107,6 +107,11 @@ public final class SessionErasure {
               }
 
               @Override
+              public void freezeRecordErasure(ErasureCertificate frozen) {
+                repository.freezeSelected(frozen);
+              }
+
+              @Override
               public void requireRecordErasure(
                   MemoryScope scope, ErasureCertificate.Selection selection) {
                 repository.requireRecordErasure(scope, selection.author(), defaultSubject);

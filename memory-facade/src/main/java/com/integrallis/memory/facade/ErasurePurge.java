@@ -118,6 +118,15 @@ public final class ErasurePurge implements AutoCloseable {
     default void requireRecordErasure(
         com.integrallis.memory.api.model.MemoryScope scope,
         ErasureCertificate.Selection selection) {}
+
+    /**
+     * Records, durably, where a selected-record erasure that was just frozen stands in this store
+     * (#873), before any store's guard runs and inside the same exclusion: what it holds from
+     * before the freeze is the erasure's, what comes after is not, even if a guard then fails and
+     * the erasure stays {@code BEGUN}. Called again on a retry, so it must keep what it recorded
+     * first; nothing by default.
+     */
+    default void freezeRecordErasure(ErasureCertificate frozen) {}
   }
 
   /** What {@link #resume()} found and did. */
@@ -217,6 +226,11 @@ public final class ErasurePurge implements AutoCloseable {
       com.integrallis.memory.api.model.MemoryScope scope, ErasureCertificate.Selection selection) {
     requireRecordErasureSupport();
     for (var guard : guards) guard.requireRecordErasure(scope, selection);
+  }
+
+  /** Each record-erasure guard's record of where {@code frozen} stands in its store (#873). */
+  void freezeRecordErasure(ErasureCertificate frozen) {
+    for (var guard : guards) if (guard.supportsRecordErasure()) guard.freezeRecordErasure(frozen);
   }
 
   void eraseRecordGuards(ErasureCertificate entry) {

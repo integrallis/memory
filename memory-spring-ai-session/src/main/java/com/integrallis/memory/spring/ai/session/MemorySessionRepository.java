@@ -149,15 +149,11 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
    */
   private final String boundaryPrefix;
 
-  /**
-   * The watermark each author's erasure froze with its selection (#871): taken by the pre-check,
-   * inside the segment's exclusion, just before the selection is frozen, and adopted by the
-   * erasure's first run, so an event appended between the freeze and the run is a new write.
-   */
-  private final Map<String, Long> frozenWatermarks = new java.util.concurrent.ConcurrentHashMap<>();
-
   /** The tenant's event counter (#871): every appended event is stamped with the next value. */
   private final String counterKey;
+
+  /** The highest watermark recorded, beside the counter (#873): the floor of every next count. */
+  private final String floorKey;
 
   /**
    * Runs a write to a session under working memory's lock for the session's scope (#871), so that
@@ -212,6 +208,13 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     this.ledgerEpochPrefix = root + "fe/";
     this.boundaryPrefix = root + "x/";
     this.counterKey = root + "n";
+    this.floorKey = root + "nf";
+    for (var key : documents.keysWithPrefix(boundaryPrefix)) {
+      documents
+          .get(key)
+          .map(Long::parseLong)
+          .ifPresent(mark -> highestWatermark.accumulateAndGet(mark, Math::max));
+    }
   }
 
   public static Builder builder() {
@@ -859,11 +862,64 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     return Boolean.TRUE.equals(codec.fromJsonMap(json).get("erased"));
   }
 
-  /** The tenant's next event count; under the tenant's index lock. */
+  /**
+   * The highest watermark this repository knows of (#872 follow-up), read from the store when it is
+   * opened and raised as erasures record theirs: a restore that rolls the counter back cannot take
+   * it with it.
+   */
+  private final java.util.concurrent.atomic.AtomicLong highestWatermark =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * The tenant's next event count; under the tenant's index lock. Never below the highest
+   * watermark, so a write made after a restore rolled the counter back, before the restore guards
+   * raised it, is a new write and is kept.
+   */
   private long nextCount() {
-    var next = documents.get(counterKey).map(Long::parseLong).orElse(0L);
+    var stored = documents.get(counterKey).map(Long::parseLong).orElse(0L);
+    var next = Math.max(stored, floor());
     documents.put(counterKey, Long.toString(next + 1));
     return next;
+  }
+
+  /**
+   * The lowest count the next event may take (#873): the highest watermark this repository has
+   * seen, or the one stored beside the counter, whichever is higher. The stored one is raised with
+   * every watermark recorded, so a repository opened before an erasure reads it; a restore that
+   * rolls it back is repaired by the restore guards, which run before anything else writes to a
+   * restored store.
+   */
+  private long floor() {
+    return Math.max(
+        highestWatermark.get(), documents.get(floorKey).map(Long::parseLong).orElse(0L));
+  }
+
+  /** Raises the floor to {@code mark}, in memory and in the store; under the index lock. */
+  private void raiseFloor(long mark) {
+    highestWatermark.accumulateAndGet(mark, Math::max);
+    if (documents.get(floorKey).map(Long::parseLong).orElse(0L) < mark)
+      documents.put(floorKey, Long.toString(mark));
+  }
+
+  /**
+   * Records the watermark of a selected-record erasure that was just frozen (#873): the count the
+   * next event would take, kept under the erasure's author and request before any guard runs, so
+   * capture refuses what predates it at once and a restart or retry finds it. A retry keeps the
+   * first.
+   */
+  void freezeSelected(ErasureCertificate frozen) {
+    var selection = frozen.selection().orElse(null);
+    if (selection == null || !tenant.equals(frozen.segment().tenantId())) return;
+    var key = watermarkKey(selection.author(), frozen.requestId());
+    indexed(
+        () -> {
+          if (documents.get(key).isPresent()) return null;
+          var count = documents.get(counterKey).map(Long::parseLong).orElse(0L);
+          var mark = Math.max(count, floor());
+          documents.put(key, Long.toString(mark));
+          raiseFloor(mark);
+          return null;
+        });
   }
 
   /** The tenant's event counter now: every event stamped so far is below it. */
@@ -933,7 +989,6 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
    */
   void requireRecordErasure(MemoryScope segment, String author, String defaultSubject) {
     if (!tenant.equals(segment.tenantId())) return;
-    frozenWatermarks.put(author, currentCount());
     for (var key : documents.keysWithPrefix(sessionPrefix)) {
       var sessionId = decode(key.substring(sessionPrefix.length()));
       locked(
@@ -968,11 +1023,12 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
    * the selection names and, of the author's, every message working memory does not hold as a turn
    * (a summary, one never taken in) and every recall and compaction event. A turn the selection
    * keeps (the evidence of the author's retained record) and promotion counts stay. The watermark
-   * is the tenant's event count when the selection was frozen ({@link #requireRecordErasure},
-   * inside the segment's exclusion, where no other append or capture can run), or when the erasure
-   * first ran if the process restarted in between; it is kept under the author and request, so a
-   * re-run (a purge pass, a restore guard) takes exactly what predated the erasure. An erased event
-   * leaves a tombstone holding only its id, so the id cannot be appended again.
+   * is the tenant's event count when the selection was frozen ({@link #freezeSelected}, inside the
+   * segment's exclusion, where no log write can run), or when the erasure first ran if it was not
+   * recorded then; it is kept under the author and request, so a re-run (a purge pass, a restore
+   * guard) takes exactly what predated the erasure. A turn of the author's below it that working
+   * memory holds but an untyped selection does not name entered after the freeze: refused. An
+   * erased event leaves a tombstone holding only its id, so the id cannot be appended again.
    *
    * @param held the ids of the turns working memory holds for a session
    * @return how many events were erased
@@ -993,9 +1049,9 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
             () -> {
               var recorded = documents.get(key).map(Long::parseLong);
               var count = documents.get(counterKey).map(Long::parseLong).orElse(0L);
-              var frozen = frozenWatermarks.remove(author);
-              var mark = recorded.orElse(frozen != null ? frozen : count);
+              var mark = recorded.orElse(Math.max(count, floor()));
               documents.put(key, Long.toString(mark));
+              raiseFloor(mark);
               // A store restored to before the erasure counts from below the mark again: later
               // events must still be stamped above it.
               if (count < mark) documents.put(counterKey, Long.toString(mark));
@@ -1025,6 +1081,20 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                   if (!scope.segment().equals(certificate.segment().segment())) continue;
                   var type = (String) record.get("type");
                   var authors = owner.equals(author);
+                  if (authors
+                      && selection.typeId().isEmpty()
+                      && EventType.MESSAGE.name().equals(type)
+                      && !selected.contains(id)
+                      && turnsByOwner
+                          .computeIfAbsent(owner, o -> held.apply(scope.withSession(sessionId)))
+                          .contains(id)) {
+                    // Every turn of the author's is in an untyped selection (#873): one held but
+                    // not selected entered working memory after the freeze, and is refused rather
+                    // than kept.
+                    throw new UnsupportedOperationException(
+                        "a turn of the erased author's, logged before the erasure, is held in"
+                            + " working memory but not in its selection");
+                  }
                   var erase =
                       selected.contains(id)
                           || (authors
