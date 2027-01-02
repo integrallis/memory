@@ -201,6 +201,7 @@ class SessionErasureCertificationTest {
           if (calls.incrementAndGet() == 1) {
             throw new IllegalStateException("step fails once");
           }
+          return 0;
         });
     try (var memory = builder.build()) {
       assertThatThrownBy(() -> memory.erase(JORDAN, SEGMENT, "req-b"))
@@ -485,6 +486,7 @@ class SessionErasureCertificationTest {
             if (failing.get()) {
               throw new IllegalStateException("transient");
             }
+            return 0;
           });
       SessionErasure.register(builder, repository, "anonymous");
       try (var memory = builder.build()) {

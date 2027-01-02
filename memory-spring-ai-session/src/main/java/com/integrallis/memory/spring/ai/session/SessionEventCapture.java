@@ -241,17 +241,28 @@ public final class SessionEventCapture
 
     @Override
     public void appendEvent(SessionEvent event) {
-      delegate.appendEvent(event);
-      capture(delegate, event.getSessionId(), List.of(event));
+      // The append and its capture are one step under the session's lock (#871): an author
+      // erasure sees both or neither.
+      turns.serialized(
+          event.getSessionId(),
+          () -> {
+            delegate.appendEvent(event);
+            capture(delegate, event.getSessionId(), List.of(event));
+            return null;
+          });
     }
 
     @Override
     public boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
-      var appended = delegate.appendEvents(sessionId, events, expectedVersion);
-      if (appended) {
-        capture(delegate, sessionId, events);
-      }
-      return appended;
+      return turns.serialized(
+          sessionId,
+          () -> {
+            var appended = delegate.appendEvents(sessionId, events, expectedVersion);
+            if (appended) {
+              capture(delegate, sessionId, events);
+            }
+            return appended;
+          });
     }
 
     @Override

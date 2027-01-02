@@ -19,12 +19,14 @@ import com.integrallis.memory.api.erasure.ErasureCertificate;
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.core.WorkingMemorySessions;
 import com.integrallis.memory.facade.Memory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -63,10 +65,64 @@ final class WorkingMemoryTurns {
   private final MemorySessionRepository repository;
   private final String defaultSubject;
 
+  /**
+   * Prefix of the session data naming a turn's tool-call ids (#871): an assistant turn's calls, or
+   * the calls a tool turn answers, base64url-encoded and comma-separated, after the turn's id.
+   */
+  static final String TOOL_CALL_IDS = "spring-ai-session.toolCalls:";
+
+  /**
+   * Registers this module's turn data with {@code sessions}: kept with its turn, and read as
+   * tool-call ids by author erasure ({@link WorkingMemorySessions#registerToolCallIds}).
+   */
+  static void register(WorkingMemorySessions sessions) {
+    sessions.registerTurnData(TOOL_CALL_IDS);
+    sessions.registerToolCallIds(TOOL_CALL_IDS, WorkingMemoryTurns::decode);
+  }
+
+  /** The tool-call ids a message opens (an assistant's calls) or answers (a tool response). */
+  static List<String> toolCallIds(Message message) {
+    var ids = new ArrayList<String>();
+    if (message instanceof AssistantMessage assistant && assistant.hasToolCalls()) {
+      for (var call : assistant.getToolCalls()) if (call.id() != null) ids.add(call.id());
+    }
+    if (message instanceof ToolResponseMessage results) {
+      for (var response : results.getResponses()) if (response.id() != null) ids.add(response.id());
+    }
+    ids.removeIf(String::isBlank);
+    return ids;
+  }
+
+  static String encode(List<String> ids) {
+    var encoder = java.util.Base64.getUrlEncoder().withoutPadding();
+    return ids.stream()
+        .map(id -> encoder.encodeToString(id.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+        .collect(Collectors.joining(","));
+  }
+
+  static Set<String> decode(String value) {
+    var decoder = java.util.Base64.getUrlDecoder();
+    var ids = new HashSet<String>();
+    if (!value.isEmpty())
+      for (var one : value.split(",", -1))
+        ids.add(new String(decoder.decode(one), java.nio.charset.StandardCharsets.UTF_8));
+    return ids;
+  }
+
   WorkingMemoryTurns(Memory memory, MemorySessionRepository repository, String defaultSubject) {
     this.memory = Objects.requireNonNull(memory, "memory");
+    register(memory.sessions());
     this.repository = Objects.requireNonNull(repository, "repository");
     this.defaultSubject = Objects.requireNonNull(defaultSubject, "defaultSubject");
+  }
+
+  /**
+   * Runs {@code body} under working memory's lock for {@code sessionId}'s scope (#871): how a log
+   * append and its capture are one step, so no erasure falls between them.
+   */
+  <T> T serialized(String sessionId, java.util.function.Supplier<T> body) {
+    var session = repository.findById(sessionId);
+    return session == null ? body.get() : memory.sessions().serialized(scopeOf(session), body);
   }
 
   /** The working-memory session a Spring AI session's turns belong to. */
@@ -132,9 +188,21 @@ final class WorkingMemoryTurns {
                 if (held.contains(event.getId())) {
                   continue;
                 }
+                // Erased from the log, or written before an erasure of its author (#871): never
+                // taken in, however late it is captured.
+                if (repository.erasedEvent(session.id(), event.getId())) {
+                  continue;
+                }
                 var message = toMemoryMessage(event);
                 if (message.isPresent()) {
-                  memory.append(owner, scope, message.get());
+                  // The tool-call ids it opens or answers (#871), so author erasure binds each
+                  // result to its call.
+                  var ids = toolCallIds(event.getMessage());
+                  memory.append(
+                      owner,
+                      scope,
+                      message.get(),
+                      ids.isEmpty() ? Map.of() : Map.of(TOOL_CALL_IDS, encode(ids)));
                   appended.add(message.get());
                 }
               }

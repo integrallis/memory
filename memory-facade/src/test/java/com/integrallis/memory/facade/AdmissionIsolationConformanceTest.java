@@ -422,6 +422,7 @@ class AdmissionIsolationConformanceTest {
       Set.of(
           "Memory.acceptProposal(Principal,MemoryScope,String)",
           "Memory.append(Principal,MemoryScope,MemoryMessage)",
+          "Memory.append(Principal,MemoryScope,MemoryMessage,Map)",
           "Memory.applyEvent(Principal,MemoryScope,InvalidationEvent)",
           // #293: retires and reinstates records the named writer's task touched, by id; refused
           // for another agent's task by a direct cell in AgentIsolationConformanceTest.

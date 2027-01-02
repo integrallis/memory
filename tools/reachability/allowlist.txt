@@ -174,7 +174,6 @@ com.integrallis.memory.core.WorkingMemorySessions#appendTurn  debt-2026-12-02 #4
 com.integrallis.memory.core.WorkingMemorySessions#expireIdle  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory#expireSessions  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory#recall  debt-2026-12-02 #448
-com.integrallis.memory.facade.Memory#session  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#accessEvaluator  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#clock  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#dreamTicker  debt-2026-12-02 #448

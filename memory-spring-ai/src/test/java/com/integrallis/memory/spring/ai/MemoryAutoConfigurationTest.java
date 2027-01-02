@@ -81,7 +81,11 @@ class MemoryAutoConfigurationTest {
     @Bean
     MemoryBuilderCustomizer erasureRecorder() {
       return builder ->
-          builder.erasureStep(certificate -> ERASED.add(certificate.segment().segmentKey()));
+          builder.erasureStep(
+              certificate -> {
+                ERASED.add(certificate.segment().segmentKey());
+                return 0;
+              });
     }
   }
 

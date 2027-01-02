@@ -52,6 +52,7 @@ class SessionTurnRedactionConformanceTest {
           "append/4",
           "append/5",
           "append/6",
+          "append/7",
           "appendTurn/3",
           "appendTurn/4",
           "appendTurn/6",

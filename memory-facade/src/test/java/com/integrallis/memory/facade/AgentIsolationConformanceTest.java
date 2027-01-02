@@ -761,6 +761,17 @@ class AgentIsolationConformanceTest {
                             MemoryMessage.user("injected", later())))));
     f.add(
         cell(
+            "Memory.append(Principal,MemoryScope,MemoryMessage,Map)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.append(
+                            who,
+                            JORDAN.withSession("plan-1"),
+                            MemoryMessage.user("injected", later()),
+                            java.util.Map.of()))));
+    f.add(
+        cell(
             "Memory.session(Principal,MemoryScope)",
             (x, who) -> unlessDenied(() -> x.memory.session(who, JORDAN.withSession("plan-1")))));
     f.add(

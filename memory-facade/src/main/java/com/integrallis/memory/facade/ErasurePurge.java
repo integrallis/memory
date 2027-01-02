@@ -109,6 +109,15 @@ public final class ErasurePurge implements AutoCloseable {
     default String recordErasureRefusal() {
       return "it keeps data with no author or source-record link";
     }
+
+    /**
+     * Refuses, before anything is mutated, a selected-record erasure of {@code scope} this store
+     * cannot cover for {@code selection} (#871), naming why; nothing by default. Called only on a
+     * guard that {@linkplain #supportsRecordErasure supports} record erasure.
+     */
+    default void requireRecordErasure(
+        com.integrallis.memory.api.model.MemoryScope scope,
+        ErasureCertificate.Selection selection) {}
   }
 
   /** What {@link #resume()} found and did. */
@@ -201,6 +210,13 @@ public final class ErasurePurge implements AutoCloseable {
                 + guard.recordErasureRefusal());
       }
     }
+  }
+
+  /** Each guard's pre-check of {@code selection} (#871), after every guard said it supports it. */
+  void requireRecordErasure(
+      com.integrallis.memory.api.model.MemoryScope scope, ErasureCertificate.Selection selection) {
+    requireRecordErasureSupport();
+    for (var guard : guards) guard.requireRecordErasure(scope, selection);
   }
 
   void eraseRecordGuards(ErasureCertificate entry) {
