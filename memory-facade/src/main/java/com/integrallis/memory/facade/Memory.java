@@ -376,14 +376,14 @@ public final class Memory implements AutoCloseable {
     // store's restore guard (so a pass and a roll-forward re-run it; one that throws leaves the
     // erasure BEGUN, uncertified), and each purge step rewrites its store in every pass. Registered
     // before the resume below, so an erasure resumed on build reaches them too.
-    this.erasureSteps = List.copyOf(builder.erasureSteps);
-    for (var step : erasureSteps) {
-      erasurePurge.addRestoreGuard(
-          erasure -> {
-            step.accept(erasure);
-            return 0;
-          });
+    // Each step is its store's restore guard (#871): whether it covers selected-record erasure,
+    // and its pre-check, are the store's own.
+    var steps = new java.util.ArrayList<java.util.function.Consumer<ErasureCertificate>>();
+    for (var guard : builder.erasureSteps) {
+      erasurePurge.addRestoreGuard(guard);
+      steps.add(guard::eraseRestored);
     }
+    this.erasureSteps = List.copyOf(steps);
     builder.purgeSteps.forEach(erasurePurge::addStep);
     // Before the resume below (fifth review): a store beside the facade binds to this memory's
     // erasure epochs first, so its restore guard can check its stamps against them on resume.
@@ -3060,6 +3060,7 @@ public final class Memory implements AutoCloseable {
             sessions.authoredStaged(scope, author, typeId),
             sessions.replies(scope));
     sessions.requireSelectedErasureSupport(scope, selection);
+    erasurePurge.requireRecordErasure(scope, selection);
     return selection;
   }
 
@@ -3128,8 +3129,10 @@ public final class Memory implements AutoCloseable {
                                     authoredTurns,
                                     authoredStaged,
                                     replies,
-                                    selection ->
-                                        sessions.requireSelectedErasureSupport(scope, selection));
+                                    selection -> {
+                                      sessions.requireSelectedErasureSupport(scope, selection);
+                                      erasurePurge.requireRecordErasure(scope, selection);
+                                    });
                             if (certificate.purgeStatus()
                                 == com.integrallis.memory.api.erasure.PurgeStatus.PURGED) {
                               return certificate;
@@ -3507,6 +3510,20 @@ public final class Memory implements AutoCloseable {
    * path for a caller that does not own the session, such as a tool call.
    */
   public void append(Principal who, MemoryScope session, MemoryMessage message) {
+    append(who, session, message, Map.of());
+  }
+
+  /**
+   * As {@link #append(Principal, MemoryScope, MemoryMessage)}, keeping {@code turnData} with the
+   * turn (#871): what a framework adapter needs to rebuild it or to bind it (a tool call's id).
+   * Each key is a prefix the adapter registered ({@link WorkingMemorySessions#registerTurnData});
+   * the value is stored under that prefix followed by the stored turn's id, and goes with the turn.
+   *
+   * @throws IllegalArgumentException when a key is not a registered turn-data prefix
+   */
+  public void append(
+      Principal who, MemoryScope session, MemoryMessage message, Map<String, String> turnData) {
+    Objects.requireNonNull(turnData, "turnData");
     requireWritable(who, session, "append to session");
     secured.requireComponents(
         ownerOf(session, sessions.get(session, clock.instant())),
@@ -3518,7 +3535,9 @@ public final class Memory implements AutoCloseable {
         message,
         clock.instant(),
         writerTrustFor(who, session),
-        com.integrallis.memory.api.provenance.Authorship.of(who));
+        com.integrallis.memory.api.provenance.Authorship.of(who),
+        null,
+        turnData);
   }
 
   /**
@@ -5955,7 +5974,7 @@ public final class Memory implements AutoCloseable {
       return this;
     }
 
-    private final java.util.List<java.util.function.Consumer<ErasureCertificate>> erasureSteps =
+    private final java.util.List<ErasurePurge.RestoreGuard> erasureSteps =
         new java.util.ArrayList<>();
 
     private final java.util.Map<String, Runnable> purgeSteps = new java.util.LinkedHashMap<>();
@@ -5972,8 +5991,15 @@ public final class Memory implements AutoCloseable {
      * included, so it must remove only what the store held before {@code erasure.erasedAt()} (or
      * below its epoch), never what was written after. One that fails on start is logged and counted
      * ({@link ErasurePurge#guardFailures}) and does not stop the build.
+     *
+     * <p>A step receives selected-record (author) certificates only when it says it supports them
+     * ({@link ErasurePurge.RestoreGuard#supportsRecordErasure}, #871); it then refuses, before
+     * anything is mutated, what it cannot cover ({@link
+     * ErasurePurge.RestoreGuard#requireRecordErasure}) and removes exactly what a selection names,
+     * never what was written after it was frozen. A step that does not makes every author erasure
+     * refuse, naming its {@link ErasurePurge.RestoreGuard#recordErasureRefusal}.
      */
-    public Builder erasureStep(java.util.function.Consumer<ErasureCertificate> step) {
+    public Builder erasureStep(ErasurePurge.RestoreGuard step) {
       this.erasureSteps.add(Objects.requireNonNull(step, "step"));
       return this;
     }

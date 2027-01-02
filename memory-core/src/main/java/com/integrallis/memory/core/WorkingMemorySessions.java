@@ -758,9 +758,34 @@ public final class WorkingMemorySessions {
       com.integrallis.memory.api.provenance.Trust writerTrust,
       Map<String, String> authorship,
       String answers) {
+    return append(session, given, now, writerTrust, authorship, answers, Map.of());
+  }
+
+  /**
+   * As {@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust, Map, String)}, keeping {@code turnData} with the
+   * appended turn in the same step (#871): each key is a prefix registered with {@link
+   * #registerTurnData}, and its value is stored under that prefix followed by the turn's id.
+   *
+   * @throws IllegalArgumentException when a key is not a registered turn-data prefix
+   */
+  public WorkingMemory append(
+      MemoryScope session,
+      MemoryMessage given,
+      Instant now,
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      Map<String, String> authorship,
+      String answers,
+      Map<String, String> turnData) {
     Objects.requireNonNull(session, "session");
     Objects.requireNonNull(writerTrust, "writerTrust");
     Objects.requireNonNull(authorship, "authorship");
+    Objects.requireNonNull(turnData, "turnData");
+    for (var prefix : turnData.keySet()) {
+      if (!turnDataPrefixes.contains(prefix)) {
+        throw new IllegalArgumentException(prefix + " is not a registered turn-data prefix");
+      }
+    }
     var message = written(Objects.requireNonNull(given, "message"));
     return serialized(
         session,
@@ -785,6 +810,11 @@ public final class WorkingMemorySessions {
                   "only an assistant turn can answer, and only a user turn of this session");
             }
             authors.put(REPLY_TO_PREFIX + turn.turnId(), answers);
+          }
+          if (!turnData.isEmpty()) {
+            var data = new java.util.LinkedHashMap<>(updated.data());
+            turnData.forEach((prefix, value) -> data.put(prefix + turn.turnId(), value));
+            updated = withData(updated, data);
           }
           updated = writeAuthored(updated, authors);
           announce(() -> listener.messageAppended(session, message));

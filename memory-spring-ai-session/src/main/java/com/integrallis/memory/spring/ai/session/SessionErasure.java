@@ -15,6 +15,9 @@
  */
 package com.integrallis.memory.spring.ai.session;
 
+import com.integrallis.memory.api.erasure.ErasureCertificate;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.facade.ErasurePurge;
 import com.integrallis.memory.facade.Memory;
 import java.util.Objects;
 
@@ -44,6 +47,18 @@ public final class SessionErasure {
   private SessionErasure() {}
 
   /**
+   * The turns working memory holds in {@code scope}'s transcript. A turn folded into a summary is
+   * not among them, so its event is erased with the rest of the author's log, never kept.
+   */
+  private static java.util.Set<String> heldTurns(Memory memory, MemoryScope scope) {
+    var held = new java.util.HashSet<String>();
+    memory
+        .session(scope)
+        .ifPresent(session -> session.messages().forEach(turn -> held.add(turn.turnId())));
+    return held;
+  }
+
+  /**
    * Registers the erasure and purge steps for {@code repository} on {@code builder}.
    *
    * @param defaultSubject the subject a session that names no principal belongs to
@@ -63,15 +78,37 @@ public final class SessionErasure {
             memory -> {
               built.set(memory);
               repository.attach(memory, memory.engine()::erasureEpoch, defaultSubject);
+              // Before any erasure runs (#871): the turns' tool-call ids are turn data author
+              // erasure reads, whether or not this process has captured a turn yet.
+              WorkingMemoryTurns.register(memory.sessions());
             })
         .erasureStep(
-            certificate ->
-                repository.eraseSegment(
+            new ErasurePurge.RestoreGuard() {
+              @Override
+              public int eraseRestored(ErasureCertificate certificate) {
+                if (certificate.selection().isPresent()) {
+                  return repository.eraseSelected(
+                      certificate, defaultSubject, scope -> heldTurns(built.get(), scope));
+                }
+                return repository.eraseSegment(
                     certificate.segment(),
                     defaultSubject,
                     certificate.erasedAt(),
                     certificate.segmentEpoch(),
-                    built.get()))
+                    built.get());
+              }
+
+              @Override
+              public boolean supportsRecordErasure() {
+                return true;
+              }
+
+              @Override
+              public void requireRecordErasure(
+                  MemoryScope scope, ErasureCertificate.Selection selection) {
+                repository.requireRecordErasure(scope, selection.author(), defaultSubject);
+              }
+            })
         .purgeStep(
             "spring-ai-session log (tenant " + repository.tenant() + ")", repository::compactStore);
   }

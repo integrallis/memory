@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.spring.ai.session;
 
+import com.integrallis.memory.api.erasure.ErasureCertificate;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.store.DocumentStore;
@@ -35,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
@@ -138,6 +140,14 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   private final String idPrefix;
   private final String ledgerPrefix;
   private final String ledgerEpochPrefix;
+
+  /**
+   * Where a selected erasure's boundary in each session is kept (#871): how many events the session
+   * held when the erasure first ran, so a re-run (a purge pass, a restore) never takes an event
+   * appended after it.
+   */
+  private final String boundaryPrefix;
+
   private final AutoCloseable[] owned;
 
   /** Told the id of every session removed: deleted, expired or erased (third review). */
@@ -181,6 +191,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     this.idPrefix = root + "i/";
     this.ledgerPrefix = root + "f/";
     this.ledgerEpochPrefix = root + "fe/";
+    this.boundaryPrefix = root + "x/";
   }
 
   public static Builder builder() {
@@ -598,6 +609,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
           for (long sequence = 0; sequence < stored.count(); sequence++) {
             documents
                 .get(eventKey(sessionId, sequence))
+                .filter(json -> !isErased(json))
                 .ifPresent(json -> events.add(decodeEvent(json)));
           }
           return events;
@@ -766,6 +778,138 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   }
 
   // ---------------------------------------------------------------- erasure and the turn ledger
+
+  /** Event types whose words are the session principal's, or hold none (#871). */
+  private static final Set<String> CLASSIFIED_TYPES =
+      Set.of(
+          EventType.MESSAGE.name(),
+          EventType.COMPACTION.name(),
+          SessionMemoryEvents.RECALL.name(),
+          SessionMemoryEvents.ADMIT.name());
+
+  /** Whether a stored event record is an erased event's tombstone, which keeps only its id. */
+  private boolean isErased(String json) {
+    return Boolean.TRUE.equals(codec.fromJsonMap(json).get("erased"));
+  }
+
+  /**
+   * Refuses, before anything is mutated, a selected-record erasure of {@code author} in {@code
+   * segment} this log cannot cover (#871): a session of the author's holding an event of a type
+   * this module does not classify, whose words nobody can tell.
+   */
+  void requireRecordErasure(MemoryScope segment, String author, String defaultSubject) {
+    if (!tenant.equals(segment.tenantId())) return;
+    for (var key : documents.keysWithPrefix(sessionPrefix)) {
+      var sessionId = decode(key.substring(sessionPrefix.length()));
+      locked(
+          sessionId,
+          () -> {
+            var stored = readSession(sessionId);
+            if (stored == null) return null;
+            var owner = principalName(stored.session()).orElse(defaultSubject);
+            if (!owner.equals(author)
+                || !MemoryScope.of(tenant, owner).segment().equals(segment.segment())) return null;
+            for (long sequence = 0; sequence < stored.count(); sequence++) {
+              var json = documents.get(eventKey(sessionId, sequence)).orElse(null);
+              if (json == null || isErased(json)) continue;
+              var type = (String) codec.fromJsonMap(json).get("type");
+              if (!CLASSIFIED_TYPES.contains(type)) {
+                throw new UnsupportedOperationException(
+                    "the Spring AI session log holds an event of type "
+                        + type
+                        + ", which author erasure does not classify");
+              }
+            }
+            return null;
+          });
+    }
+  }
+
+  /**
+   * Erases a selected-record (author) erasure from the log (#871). Every turn of a Spring AI
+   * session is its principal's, so in each session of the author's in the segment it erases, up to
+   * the erasure's boundary: every message event the selection names or working memory does not hold
+   * as a turn (a summary, an event never taken in), and every recall and compaction event; a turn
+   * the selection keeps (the evidence of the author's retained record) and promotion counts stay.
+   * An event in another principal's session is erased only when the selection names it. An erased
+   * event leaves a tombstone holding only its id, so the id cannot be appended again.
+   *
+   * @param held the ids of the turns working memory holds for a session, transcript and summary
+   * @return how many events were erased
+   */
+  int eraseSelected(
+      ErasureCertificate certificate,
+      String defaultSubject,
+      java.util.function.Function<MemoryScope, Set<String>> held) {
+    var selection = certificate.selection().orElseThrow();
+    if (!tenant.equals(certificate.segment().tenantId())) return 0;
+    var named = new HashMap<String, Set<String>>();
+    for (var turn : selection.sourceTurns())
+      named.computeIfAbsent(turn.sessionId(), id -> new HashSet<>()).add(turn.turnId());
+    // Once the erasure has run, a session it recorded no boundary for was opened after it: a new
+    // write, never taken (clock-free, #871). A store restored from before the first run has lost
+    // the mark too, and every session it holds predates the erasure.
+    var appliedKey = boundaryPrefix + encode(certificate.requestId());
+    var applied = documents.contains(appliedKey);
+    int erased = 0;
+    for (var key : documents.keysWithPrefix(sessionPrefix)) {
+      var sessionId = decode(key.substring(sessionPrefix.length()));
+      erased +=
+          locked(
+              sessionId,
+              () -> {
+                var stored = readSession(sessionId);
+                if (stored == null) return 0;
+                var owner = principalName(stored.session()).orElse(defaultSubject);
+                var scope = MemoryScope.of(tenant, owner);
+                if (!scope.segment().equals(certificate.segment().segment())) return 0;
+                var selected = named.getOrDefault(sessionId, Set.of());
+                var authors = owner.equals(selection.author());
+                if (!authors && selected.isEmpty()) return 0;
+                var boundaryKey =
+                    boundaryPrefix + encode(certificate.requestId()) + "/" + encode(sessionId);
+                var recorded = documents.get(boundaryKey).map(Long::parseLong);
+                if (recorded.isEmpty() && applied) return 0;
+                var boundary = recorded.orElse(stored.count());
+                documents.put(boundaryKey, Long.toString(boundary));
+                var turns = held.apply(scope.withSession(sessionId));
+                int count = 0;
+                for (long sequence = 0; sequence < Math.min(boundary, stored.count()); sequence++) {
+                  var eventKey = eventKey(sessionId, sequence);
+                  var json = documents.get(eventKey).orElse(null);
+                  if (json == null || isErased(json)) continue;
+                  var record = codec.fromJsonMap(json);
+                  var id = (String) record.get("id");
+                  var type = (String) record.get("type");
+                  var erase =
+                      selected.contains(id)
+                          || (authors
+                              && (EventType.MESSAGE.name().equals(type)
+                                  ? !turns.contains(id)
+                                  : !SessionMemoryEvents.ADMIT.name().equals(type)));
+                  if (!erase) continue;
+                  var tombstone = new LinkedHashMap<String, Object>();
+                  tombstone.put("id", id);
+                  tombstone.put("sessionId", sessionId);
+                  tombstone.put("erased", true);
+                  documents.put(eventKey, codec.toJson(tombstone));
+                  count++;
+                }
+                if (count > 0)
+                  writeSession(
+                      new Stored(
+                          stored.session(),
+                          stored.version() + 1,
+                          stored.count(),
+                          stored.storedAt(),
+                          stored.epoch()));
+                return count;
+              });
+    }
+    documents.put(appliedKey, "applied");
+    if (erased > 0) documents.compact();
+    return erased;
+  }
 
   /**
    * Deletes every session of this tenant that belongs to {@code segment} and that this repository

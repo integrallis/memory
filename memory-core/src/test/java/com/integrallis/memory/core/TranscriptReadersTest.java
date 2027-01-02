@@ -184,6 +184,15 @@ class TranscriptReadersTest {
                       + " that question (#460); no turn's text is read or handed back",
                   "getLast().turnId()")),
           Map.entry(
+              "memory-spring-ai-session/src/main/java/com/integrallis/memory/spring/ai/session/SessionErasure.java",
+              new Reviewed(
+                  1,
+                  Kind.SESSION_LIFECYCLE,
+                  "reads only the ids of the turns a session holds, failed and hidden turns included,"
+                      + " so that author erasure keeps in the Spring AI log exactly the turns it keeps"
+                      + " in working memory (#871); no turn's text is read or handed back",
+                  "turn.turnId()")),
+          Map.entry(
               "memory-spring-ai-session/src/main/java/com/integrallis/memory/spring/ai/session/WorkingMemoryTurns.java",
               new Reviewed(
                   1,
